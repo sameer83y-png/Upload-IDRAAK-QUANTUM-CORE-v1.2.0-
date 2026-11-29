@@ -87,7 +87,8 @@ class OnDeviceVoiceController(
                 }
                 try {
                     onComplete?.invoke()
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    IdraakDiagnostics.recordNonFatal(appContext, "voice.completion_callback", error)
                     // Completion notification must not crash the voice worker.
                 }
             }
@@ -210,7 +211,8 @@ class OnDeviceVoiceController(
         recognizer = null
         try {
             active?.release()
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(appContext, "voice.recognizer_cleanup", error)
             // Cleanup must not crash the activity or foreground voice service.
         }
     }
