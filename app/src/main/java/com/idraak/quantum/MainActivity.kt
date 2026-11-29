@@ -517,12 +517,14 @@ class MainActivity : FragmentActivity() {
             packageManager.queryIntentActivities(launcherIntent, 0)
                 .filter { it.activityInfo.packageName in com.idraak.quantum.core.AppPluginRegistry.connectedPackages(this) }
                 .map { it.loadLabel(packageManager).toString() }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "dashboard.connected_apps", error)
             emptyList()
         }
         val batteryIntent = try {
             registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "dashboard.battery_status", error)
             null
         }
         val batteryLevel = batteryIntent?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
@@ -538,7 +540,8 @@ class MainActivity : FragmentActivity() {
             val capabilities = activeNetwork?.let(connectivity::getNetworkCapabilities)
             capabilities?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
                 capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "dashboard.network_status", error)
             false
         }
         val suggestionCategories = com.idraak.quantum.core.CommandSuggestionEngine.dashboardSuggestions(
