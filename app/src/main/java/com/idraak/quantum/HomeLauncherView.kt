@@ -25,6 +25,9 @@ class HomeLauncherView(context: Context) : View(context) {
         isDither = true
     }
     private val panel = RectF()
+    private val themePreferences = context.getSharedPreferences("idraak_settings", Context.MODE_PRIVATE)
+    private val themeAccent = themePreferences.getInt("accent", Color.rgb(67, 218, 255))
+    private val themeBackground = themePreferences.getInt("background", Color.rgb(5, 10, 23))
     private var mode = "idle"
     private var detail = ""
     private var backgroundBitmap: Bitmap? = loadBackground()
@@ -52,7 +55,7 @@ class HomeLauncherView(context: Context) : View(context) {
         if (image != null && !image.isRecycled) {
             // Keep the complete supplied portrait visible. Letterbox areas stay dark
             // instead of zooming/cropping the person at the screen edges.
-            canvas.drawColor(0xFF050B14.toInt())
+            canvas.drawColor(themeBackground)
             val scale = min(w / image.width, h / image.height)
             val dw = image.width * scale
             val dh = image.height * scale
@@ -62,7 +65,7 @@ class HomeLauncherView(context: Context) : View(context) {
             canvas.drawRect(0f, 0f, w, h, paint)
             paint.shader = null
         } else {
-            paint.shader = LinearGradient(0f, 0f, w, h, 0xFF06142B.toInt(), 0xFF120A27.toInt(), Shader.TileMode.CLAMP)
+            paint.shader = LinearGradient(0f, 0f, w, h, themeBackground, Color.rgb(Color.red(themeBackground) / 2, Color.green(themeBackground) / 2, Color.blue(themeBackground) / 2), Shader.TileMode.CLAMP)
             canvas.drawRect(0f, 0f, w, h, paint)
             paint.shader = null
             drawFallbackCity(canvas, w, h)
@@ -97,8 +100,8 @@ class HomeLauncherView(context: Context) : View(context) {
         canvas.drawRoundRect(panel, 16f, 16f, paint)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 2f
-        paint.color = 0xFF20CFFF.toInt()
-        paint.setShadowLayer(10f, 0f, 0f, 0xFF087DFF.toInt())
+        paint.color = themeAccent
+        paint.setShadowLayer(10f, 0f, 0f, themeAccent)
         canvas.drawRoundRect(panel, 16f, 16f, paint)
         paint.clearShadowLayer()
         paint.style = Paint.Style.FILL
@@ -106,7 +109,7 @@ class HomeLauncherView(context: Context) : View(context) {
         val titleSize = min(w * 0.042f, 17f)
         paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         paint.textSize = titleSize
-        paint.color = 0xFF8DEBFF.toInt()
+        paint.color = themeAccent
         paint.setShadowLayer(5f, 0f, 0f, 0xFF087DFF.toInt())
         canvas.drawText("IDRAAK  //  QUANTUM CORE", left + 15f, top + 27f, paint)
         paint.clearShadowLayer()
@@ -136,7 +139,7 @@ class HomeLauncherView(context: Context) : View(context) {
             "completed" -> 0xFF70F0B0.toInt()
             "processing", "executing" -> 0xFF55C8FF.toInt()
             "speaking", "explaining" -> 0xFFB88CFF.toInt()
-            else -> 0xFF38DFFF.toInt()
+            else -> themeAccent
         }
 
         // A compact animated signal trace reacts to the current assistant state.
