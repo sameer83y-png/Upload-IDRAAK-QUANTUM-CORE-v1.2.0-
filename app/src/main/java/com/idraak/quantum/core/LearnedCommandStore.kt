@@ -6,7 +6,8 @@ import java.util.Locale
 
 /** Local, explicit phrase-to-command learning. It stores aliases, not executable code. */
 class LearnedCommandStore(context: Context) {
-    private val preferences = context.applicationContext.getSharedPreferences("idraak_learned_commands", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val preferences = appContext.getSharedPreferences("idraak_learned_commands", Context.MODE_PRIVATE)
 
     fun remember(phrase: String, supportedCommand: String) {
         val key = normalize(phrase)
@@ -42,7 +43,10 @@ class LearnedCommandStore(context: Context) {
                 if (key.isNotBlank() && value.isNotBlank()) result[key] = value
             }
             result
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            com.idraak.quantum.IdraakDiagnostics.recordNonFatal(
+                appContext, "diagnostics.learned_command_store_read", error
+            )
             linkedMapOf()
         }
     }
