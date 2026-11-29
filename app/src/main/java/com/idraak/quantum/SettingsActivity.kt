@@ -91,6 +91,13 @@ class SettingsActivity : Activity() {
         addVoiceControlSection(root)
 
         root.addView(Button(this).apply {
+            text = "SET UP OFFLINE URDU NEURAL VOICE"
+            setOnClickListener {
+                startActivity(Intent(this@SettingsActivity, OfflineUrduNeuralVoiceActivity::class.java))
+            }
+        }, matchWrap().apply { topMargin = 10 })
+
+        root.addView(Button(this).apply {
             text = "CHECK & INSTALL IDRAAK UPDATES"
             setOnClickListener {
                 android.widget.Toast.makeText(
