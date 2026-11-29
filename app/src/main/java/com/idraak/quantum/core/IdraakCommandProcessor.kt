@@ -31,7 +31,17 @@ class IdraakCommandProcessor(
         if (command.isBlank()) return IdraakProcessingResult(true, "براہ کرم اپنا حکم واضح بتائیں۔")
 
         val direct = handleAccessibility(command)
-        if (direct != null) return completed(command, direct)
+        if (direct != null) {
+            if (ActionRecoveryPolicy.isExecutionFailure(direct)) {
+                onExecutionState?.invoke("error", command)
+                errorStore.record(command, direct)
+                return IdraakProcessingResult(
+                    true,
+                    ActionRecoveryPolicy.responseForExecutionFailure(command, direct)
+                )
+            }
+            return completed(command, direct)
+        }
 
         val memory = handleMemory(command)
         if (memory != null) return completed(command, memory)
