@@ -129,6 +129,9 @@ class IdraakWakeWordService : Service() {
     private fun listenForWakeWord() {
         var stream: com.k2fsa.sherpa.onnx.OnlineStream? = null
         var kws: KeywordSpotter? = null
+        // Once the wake phrase is handed to command capture, its completion callback
+        // owns the next listener restart. The old worker must not stop the service.
+        var commandHandoffStarted = false
         try {
             val files = WakeWordModelManager(this).prepare()
             if (stopping.get()) return
@@ -198,7 +201,13 @@ class IdraakWakeWordService : Service() {
                         spotter = null
                         activeSpotter.release()
                         kws = null
-                        captureCommand()
+                        commandHandoffStarted = true
+                        try {
+                            captureCommand()
+                        } catch (error: Exception) {
+                            commandHandoffStarted = false
+                            throw error
+                        }
                         return
                     }
                 }
@@ -216,8 +225,10 @@ class IdraakWakeWordService : Service() {
             kws?.let { try { it.release() } catch (_: Exception) { } }
             wakeStream = null
             spotter = null
-            if (!stopping.get() && active && voiceController == null) {
-                // If initialization fails, keep the foreground service visible but do not spin/retry.
+            if (!stopping.get() && active && voiceController == null && !commandHandoffStarted) {
+                // Stop only when wake-word setup failed before a command recognizer
+                // successfully took ownership. A completed capture may already have
+                // scheduled the next wake-word worker.
                 stopAssistant()
             }
         }
@@ -253,7 +264,15 @@ class IdraakWakeWordService : Service() {
             }
         )
         voiceController = controller
-        controller.start()
+        try {
+            if (!controller.start()) {
+                throw IllegalStateException("Offline command capture could not start.")
+            }
+        } catch (error: Exception) {
+            if (voiceController === controller) voiceController = null
+            controller.destroy()
+            throw error
+        }
     }
 
     @Synchronized
