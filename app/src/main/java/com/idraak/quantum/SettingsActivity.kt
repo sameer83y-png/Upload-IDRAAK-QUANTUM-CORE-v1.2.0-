@@ -569,6 +569,11 @@ class SettingsActivity : Activity() {
         }, matchWrap())
         root.addView(voicePicker, matchWrap())
         root.addView(voiceStatus, matchWrap())
+        val previewVoiceButton = Button(this).apply {
+            text = "TEST SELECTED URDU VOICE"
+            isEnabled = false
+        }
+        root.addView(previewVoiceButton, matchWrap())
         var availableVoiceNames: List<String> = emptyList()
         var voiceSelectionReady = false
         val savedVoiceName = preferences.getString("voice_tts_name", null)
@@ -603,6 +608,7 @@ class SettingsActivity : Activity() {
                         val selectedIndex = availableVoiceNames.indexOf(savedVoiceName).takeIf { it >= 0 } ?: 0
                         voicePicker.setSelection(selectedIndex, false)
                         voiceSelectionReady = true
+                        previewVoiceButton.isEnabled = true
                         voiceStatus.text = "Only voices already installed in Android are listed. Selection stays on this device."
                     }
                     voicePicker.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
@@ -624,7 +630,40 @@ class SettingsActivity : Activity() {
                 runOnUiThread {
                     voiceStatus.text = "Android Text-to-Speech engine is unavailable. Check your phone's TTS settings."
                     voicePicker.isEnabled = false
+                    previewVoiceButton.isEnabled = false
                 }
+            }
+        }
+        previewVoiceButton.setOnClickListener {
+            val engine = voiceDiscoveryEngine
+            val selectedIndex = voicePicker.selectedItemPosition
+            val selectedName = availableVoiceNames.getOrNull(selectedIndex)
+            val selectedVoice = engine?.voices?.firstOrNull { it.name == selectedName }
+            if (engine == null || selectedVoice == null) {
+                voiceStatus.text = "Selected Urdu voice is not available. Refresh the voice list from Android TTS settings."
+                return@setOnClickListener
+            }
+
+            val voiceResult = engine.setVoice(selectedVoice)
+            if (voiceResult != TextToSpeech.SUCCESS) {
+                voiceStatus.text = "Android could not activate this voice. Try another installed Urdu voice."
+                return@setOnClickListener
+            }
+            engine.setSpeechRate(
+                preferences.getFloat("voice_speech_rate", 1.0f).coerceIn(0.7f, 1.3f)
+            )
+            engine.setPitch(
+                preferences.getFloat("voice_pitch", 1.0f).coerceIn(0.7f, 1.3f)
+            )
+            voiceStatus.text = "Playing a short Urdu voice preview…"
+            val result = engine.speak(
+                "السلام علیکم، میں ادراک ہوں۔ آپ کی منتخب کردہ آواز کا یہ ایک نمونہ ہے۔",
+                TextToSpeech.QUEUE_FLUSH,
+                null,
+                "idraak-urdu-voice-preview"
+            )
+            if (result == TextToSpeech.ERROR) {
+                voiceStatus.text = "Voice preview could not start. Check Android Text-to-Speech settings."
             }
         }
         root.addView(Button(this).apply {
