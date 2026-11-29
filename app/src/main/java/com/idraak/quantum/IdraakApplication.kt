@@ -1,6 +1,9 @@
 package com.idraak.quantum
 
 import android.app.Application
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
+import android.content.Context
 import android.os.Build
 import java.io.File
 import java.io.FileOutputStream
@@ -21,6 +24,7 @@ class IdraakApplication : Application() {
         super.onCreate()
         IdraakDiagnostics.install(this)
         IdraakDiagnostics.recordEvent(this, "application_started")
+        IdraakDiagnostics.inspectPreviousProcessExits(this)
     }
 }
 
@@ -102,6 +106,62 @@ object IdraakDiagnostics {
         }
     }
 
+    /**
+     * On Android 11+, read OS-maintained previous-process exit history.
+     * This can reveal ANRs and native crashes that bypass the JVM exception handler.
+     * Android 10 and earlier do not expose this API.
+     */
+    @JvmStatic
+    fun inspectPreviousProcessExits(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            recordEvent(context, "system_exit_history_unavailable_api_below_30")
+            return
+        }
+        try {
+            val preferences = context.getSharedPreferences("diagnostics_state", Context.MODE_PRIVATE)
+            val lastSeenTimestamp = preferences.getLong("last_exit_timestamp", 0L)
+            val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
+            val exits = activityManager.getHistoricalProcessExitReasons(context.packageName, 0, 20).sortedBy { it.timestamp }
+            var newestTimestamp = lastSeenTimestamp
+            for (exit in exits) {
+                if (exit.timestamp <= lastSeenTimestamp) continue
+                val reason = exitReasonName(exit.reason)
+                val report = buildString {
+                    appendLine("IDRAAK PREVIOUS PROCESS EXIT REPORT")
+                    appendLine("Time: ${Date(exit.timestamp)}")
+                    appendLine("App: ${context.packageName}")
+                    appendLine("Process: ${exit.processName ?: context.packageName}")
+                    appendLine("Reason: $reason (code=${exit.reason})")
+                    appendLine("Status: ${exit.status}")
+                    appendLine("Importance: ${exit.importance}")
+                    appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+                    appendLine()
+                    appendLine("This record was supplied by Android after the process had exited.")
+                    appendLine("It is not a live stack trace; system bug reports may provide more detail.")
+                }
+                saveReport(context, "system_exit", report, "latest_system_exit.txt", "system_exit_history.log")
+                recordEvent(context, "previous_process_exit_$reason")
+                if (exit.timestamp > newestTimestamp) newestTimestamp = exit.timestamp
+            }
+            if (newestTimestamp > lastSeenTimestamp) {
+                preferences.edit().putLong("last_exit_timestamp", newestTimestamp).apply()
+            }
+        } catch (_: Throwable) {
+            recordEvent(context, "system_exit_history_read_failed")
+        }
+    }
+
+    private fun exitReasonName(reason: Int): String = when (reason) {
+        ApplicationExitInfo.REASON_ANR -> "ANR"
+        ApplicationExitInfo.REASON_CRASH -> "JAVA_CRASH"
+        ApplicationExitInfo.REASON_CRASH_NATIVE -> "NATIVE_CRASH"
+        ApplicationExitInfo.REASON_LOW_MEMORY -> "LOW_MEMORY"
+        ApplicationExitInfo.REASON_SIGNALED -> "SIGNAL"
+        ApplicationExitInfo.REASON_EXIT_SELF -> "SELF_EXIT"
+        ApplicationExitInfo.REASON_USER_REQUESTED -> "USER_REQUESTED"
+        ApplicationExitInfo.REASON_OTHER -> "OTHER"
+        else -> "UNKNOWN"
+    }
     /** Returns the latest app-private fatal crash report, if available. */
     @JvmStatic
     fun latestCrashReport(context: android.content.Context): File? =
