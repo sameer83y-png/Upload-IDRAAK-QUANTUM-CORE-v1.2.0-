@@ -283,12 +283,19 @@ class MainActivity : FragmentActivity() {
         dialog.show()
     }
 
-    private fun createVoiceController(): OnDeviceVoiceController =
-        OnDeviceVoiceController(
+    private fun createVoiceController(): OnDeviceVoiceController {
+        lateinit var controller: OnDeviceVoiceController
+        controller = OnDeviceVoiceController(
             this,
             onText = { spoken ->
                 runOnUiThread {
-                    if (!isLocked && !isFinishing && ::commandInput.isInitialized) {
+                    // Ignore queued callbacks from a controller that was stopped or replaced.
+                    // A result must never execute after Idraak has moved to the background.
+                    if (voiceController === controller &&
+                        lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) &&
+                        !isLocked && !isFinishing && !isDestroyed &&
+                        ::commandInput.isInitialized
+                    ) {
                         commandInput.setText(spoken)
                         executeCommand(spoken)
                     }
@@ -296,7 +303,10 @@ class MainActivity : FragmentActivity() {
             },
             onStatus = { status ->
                 runOnUiThread {
-                    if (!isLocked && ::responseView.isInitialized) {
+                    if (voiceController === controller &&
+                        lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) &&
+                        !isLocked && ::responseView.isInitialized
+                    ) {
                         responseView.text = status
                         val lower = status.lowercase(Locale.ROOT)
                         val hudState = when {
@@ -315,6 +325,8 @@ class MainActivity : FragmentActivity() {
                 }
             }
         )
+        return controller
+    }
 
     private fun initializeIdraak() {
         isLocked = false
