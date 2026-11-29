@@ -406,6 +406,52 @@ class IdraakAccessibilityService : AccessibilityService() {
         return field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments)
     }
 
+    /** Selects the sentence containing the cursor in one safe focused text field. */
+    private fun selectCurrentSentence(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val focusedFields = allNodes(root).filter { node ->
+            node.isVisibleToUser && node.isEnabled && node.isEditable &&
+                node.isFocused && !node.isPassword
+        }
+        if (focusedFields.size != 1) return false
+        val field = focusedFields.single()
+        val text = field.text?.toString() ?: return false
+        val cursor = field.textSelectionStart
+        if (text.isEmpty() || cursor < 0 || field.textSelectionEnd != cursor ||
+            cursor > text.length
+        ) return false
+
+        val iterator = BreakIterator.getSentenceInstance(Locale.ROOT)
+        iterator.setText(text)
+        var start = iterator.first()
+        while (true) {
+            val end = iterator.next()
+            if (end == BreakIterator.DONE) break
+            if (cursor >= start && cursor < end ||
+                cursor == text.length && end == text.length
+            ) {
+                var selectionStart = start
+                var selectionEnd = end
+                while (selectionStart < selectionEnd && text[selectionStart].isWhitespace()) {
+                    selectionStart++
+                }
+                while (selectionEnd > selectionStart && text[selectionEnd - 1].isWhitespace()) {
+                    selectionEnd--
+                }
+                if (selectionEnd <= selectionStart || cursor < selectionStart ||
+                    cursor > selectionEnd
+                ) return false
+                val arguments = Bundle().apply {
+                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, selectionStart)
+                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, selectionEnd)
+                }
+                return field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments)
+            }
+            start = end
+        }
+        return false
+    }
+
     /** Selects the paragraph bounded by blank lines in one safe focused text field. */
     private fun selectCurrentParagraph(): Boolean {
         val root = rootInActiveWindow ?: return false
@@ -903,6 +949,7 @@ class IdraakAccessibilityService : AccessibilityService() {
         fun cutSelectedText(): Boolean = activeService?.cutSelectedFocusedText() == true
         fun replaceSelectedText(replacement: String): Boolean =
             activeService?.replaceSelectedFocusedText(replacement) == true
+        fun selectCurrentSentence(): Boolean = activeService?.selectCurrentSentence() == true
         fun selectCurrentParagraph(): Boolean = activeService?.selectCurrentParagraph() == true
         fun selectCurrentLine(): Boolean = activeService?.selectCurrentLine() == true
         fun selectWordAtCursor(): Boolean = activeService?.selectWordAtCursor() == true
