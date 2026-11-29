@@ -406,6 +406,54 @@ class IdraakAccessibilityService : AccessibilityService() {
         return field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments)
     }
 
+    /** Selects the innermost matching bracket span containing the cursor in a safe field. */
+    private fun selectBracketedTextAtCursor(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val focusedFields = allNodes(root).filter { node ->
+            node.isVisibleToUser && node.isEnabled && node.isEditable &&
+                node.isFocused && !node.isPassword
+        }
+        if (focusedFields.size != 1) return false
+        val field = focusedFields.single()
+        val text = field.text?.toString() ?: return false
+        val cursor = field.textSelectionStart
+        if (text.isEmpty() || cursor < 0 || field.textSelectionEnd != cursor ||
+            cursor > text.length
+        ) return false
+
+        val closingFor = mapOf('(' to ')', '[' to ']', '{' to '}')
+        val openingFor = closingFor.entries.associate { it.value to it.key }
+        val stack = ArrayDeque<Pair<Char, Int>>()
+        val candidates = mutableListOf<Pair<Int, Int>>()
+        text.forEachIndexed { index, char ->
+            if (char in closingFor.keys) {
+                stack.addLast(char to index)
+            } else {
+                val expectedOpening = openingFor[char]
+                if (expectedOpening != null && stack.lastOrNull()?.first == expectedOpening) {
+                    val (opening, start) = stack.removeLast()
+                    if (cursor >= start + 1 && cursor <= index && index > start + 1) {
+                        candidates.add(start to index)
+                    }
+                }
+            }
+        }
+
+        val containing = candidates.filter { (start, end) ->
+            cursor >= start + 1 && cursor <= end
+        }
+        if (containing.isEmpty()) return false
+        val smallestLength = containing.minOf { it.second - it.first }
+        val smallest = containing.filter { it.second - it.first == smallestLength }
+        if (smallest.size != 1) return false
+        val (openingIndex, closingIndex) = smallest.single()
+        val arguments = Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, openingIndex + 1)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, closingIndex)
+        }
+        return field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments)
+    }
+
     /** Selects the uniquely quoted span containing the cursor in a safe focused field. */
     private fun selectQuotedTextAtCursor(): Boolean {
         val root = rootInActiveWindow ?: return false
@@ -993,6 +1041,7 @@ class IdraakAccessibilityService : AccessibilityService() {
         fun replaceSelectedText(replacement: String): Boolean =
             activeService?.replaceSelectedFocusedText(replacement) == true
         fun selectQuotedTextAtCursor(): Boolean = activeService?.selectQuotedTextAtCursor() == true
+        fun selectBracketedTextAtCursor(): Boolean = activeService?.selectBracketedTextAtCursor() == true
         fun selectCurrentSentence(): Boolean = activeService?.selectCurrentSentence() == true
         fun selectCurrentParagraph(): Boolean = activeService?.selectCurrentParagraph() == true
         fun selectCurrentLine(): Boolean = activeService?.selectCurrentLine() == true
