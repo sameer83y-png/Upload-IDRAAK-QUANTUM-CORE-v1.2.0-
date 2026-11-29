@@ -35,6 +35,20 @@ class LocalMemoryCredentialGuardTest {
     }
 
     @Test
+    fun rejectsCredentialsInMemoryCategoryOrSourceMetadata() {
+        assertFalse(LocalMemoryStore.isSafeMetadata("general", "user"))
+        assertFalse(LocalMemoryStore.isSafeMetadata("password: Secret123", "user"))
+        assertFalse(LocalMemoryStore.isSafeMetadata("general", "OTP 123456"))
+        assertFalse(LocalMemoryStore.isSafeMetadata("api-key=sk-1234567890abcdef", "voice"))
+    }
+
+    @Test
+    fun allowsOrdinaryMemoryMetadata() {
+        assertTrue(LocalMemoryStore.isSafeMetadata("preferences", "user"))
+        assertTrue(LocalMemoryStore.isSafeMetadata("projects", "voice-command"))
+    }
+
+    @Test
     fun allowsOrdinaryNonSecretMemories() {
         assertFalse(LocalMemoryStore.containsCredentialMaterial("My preferred language is Urdu"))
         assertFalse(LocalMemoryStore.containsCredentialMaterial("I use a password manager"))
