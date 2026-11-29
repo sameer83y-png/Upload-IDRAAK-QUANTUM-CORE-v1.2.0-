@@ -78,6 +78,16 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // onStop() destroys one-shot microphone capture when the app is backgrounded.
+        // Recreate it when the activity becomes visible again so the voice button works
+        // after returning from another app.
+        if (!isLocked && ::commandInput.isInitialized && voiceController == null) {
+            voiceController = createVoiceController()
+        }
+    }
+
     override fun onStop() {
         super.onStop()
         // One-shot voice input belongs to the visible activity. Never leave its
