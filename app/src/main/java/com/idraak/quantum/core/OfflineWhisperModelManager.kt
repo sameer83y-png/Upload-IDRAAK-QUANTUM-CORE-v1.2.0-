@@ -1,6 +1,7 @@
 package com.idraak.quantum.core
 
 import android.content.Context
+import com.idraak.quantum.IdraakDiagnostics
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import java.io.BufferedInputStream
@@ -15,7 +16,8 @@ import java.net.URL
  * Recognition itself runs locally; the first model download needs internet.
  */
 class OfflineWhisperModelManager(context: Context) {
-    private val root = File(context.applicationContext.filesDir, "offline-speech")
+    private val appContext = context.applicationContext
+    private val root = File(appContext.filesDir, "offline-speech")
     private val modelDir = File(root, "whisper-tiny")
     private val archiveFile = File(root, "whisper-tiny.tar.bz2")
     private val archiveTemp = File(root, "whisper-tiny.tar.bz2.part")
@@ -25,13 +27,18 @@ class OfflineWhisperModelManager(context: Context) {
 
     @Synchronized
     fun prepare(onProgress: (Int) -> Unit = {}): ModelFiles {
-        root.mkdirs()
-        findModelFiles()?.let { return it }
+        return try {
+            root.mkdirs()
+            findModelFiles()?.let { return it }
 
-        downloadModel(onProgress)
-        extractModel()
-        return findModelFiles()
-            ?: throw IllegalStateException("آف لائن وائس ماڈل مکمل نہیں ہوا۔ دوبارہ ڈاؤن لوڈ کریں۔")
+            downloadModel(onProgress)
+            extractModel()
+            findModelFiles()
+                ?: throw IllegalStateException("آف لائن وائس ماڈل مکمل نہیں ہوا۔ دوبارہ ڈاؤن لوڈ کریں۔")
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(appContext, "voice.whisper_model_prepare", error)
+            throw error
+        }
     }
 
     private fun downloadModel(onProgress: (Int) -> Unit) {
