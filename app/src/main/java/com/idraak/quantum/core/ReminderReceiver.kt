@@ -34,18 +34,24 @@ class ReminderReceiver : BroadcastReceiver() {
             require(!LocalMemoryStore.containsCredentialMaterial(cleanMessage)) {
                 "Passwords, PINs, one-time codes, API keys, and access tokens cannot be saved in reminders."
             }
-            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            val records = prefs.getStringSet(RECORDS, emptySet()).orEmpty().toMutableSet()
-            // PendingIntent identity is based on its request code, not its extras.
-            // A millisecond timestamp can collide when two reminders are created quickly.
-            val id = ReminderIdPolicy.nextId(records) {
-                java.util.UUID.randomUUID().hashCode() and Int.MAX_VALUE
+            try {
+                val appContext = context.applicationContext
+                val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                val records = prefs.getStringSet(RECORDS, emptySet()).orEmpty().toMutableSet()
+                // PendingIntent identity is based on its request code, not its extras.
+                // A millisecond timestamp can collide when two reminders are created quickly.
+                val id = ReminderIdPolicy.nextId(records) {
+                    java.util.UUID.randomUUID().hashCode() and Int.MAX_VALUE
+                }
+                val encoded = Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(cleanMessage.toByteArray(Charsets.UTF_8))
+                records.add("$id|$triggerAtMillis|$encoded")
+                prefs.edit().putStringSet(RECORDS, records).apply()
+                scheduleStored(appContext, id, triggerAtMillis, cleanMessage)
+            } catch (error: Exception) {
+                IdraakDiagnostics.recordNonFatal(context.applicationContext, "reminders.schedule", error)
+                throw error
             }
-            val encoded = Base64.getUrlEncoder().withoutPadding()
-                .encodeToString(cleanMessage.toByteArray(Charsets.UTF_8))
-            records.add("$id|$triggerAtMillis|$encoded")
-            prefs.edit().putStringSet(RECORDS, records).apply()
-            scheduleStored(context, id, triggerAtMillis, cleanMessage)
         }
 
         private fun scheduleStored(context: Context, id: Int, triggerAtMillis: Long, message: String) {
@@ -98,11 +104,17 @@ class ReminderReceiver : BroadcastReceiver() {
         }
 
         private fun removeStored(context: Context, id: Int) {
-            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            val records = prefs.getStringSet(RECORDS, emptySet()).orEmpty()
-                .filterNot { it.substringBefore("|").toIntOrNull() == id }
-                .toSet()
-            prefs.edit().putStringSet(RECORDS, records).apply()
+            try {
+                val appContext = context.applicationContext
+                val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                val records = prefs.getStringSet(RECORDS, emptySet()).orEmpty()
+                    .filterNot { it.substringBefore("|").toIntOrNull() == id }
+                    .toSet()
+                prefs.edit().putStringSet(RECORDS, records).apply()
+            } catch (error: Exception) {
+                IdraakDiagnostics.recordNonFatal(context.applicationContext, "reminders.remove_stored", error)
+                throw error
+            }
         }
     }
 
