@@ -98,6 +98,13 @@ class SettingsActivity : Activity() {
         }, matchWrap().apply { topMargin = 10 })
 
         root.addView(Button(this).apply {
+            text = "OPEN CRASH & ERROR REPORTS"
+            setOnClickListener {
+                startActivity(Intent(this@SettingsActivity, DiagnosticsActivity::class.java))
+            }
+        }, matchWrap().apply { topMargin = 10 })
+
+        root.addView(Button(this).apply {
             text = "CHECK & INSTALL IDRAAK UPDATES"
             setOnClickListener {
                 android.widget.Toast.makeText(
