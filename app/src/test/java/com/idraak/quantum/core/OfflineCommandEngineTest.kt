@@ -390,4 +390,25 @@ class OfflineCommandEngineTest {
             assertEquals("Wrong search query for: $phrase", expectedQuery, decodedQuery)
         }
     }
+    @Test
+    fun parsesPoliteUrduYoutubeSearchPhrases() {
+        val cases = listOf(
+            "یوٹیوب کھولیں اور ٹیک خبریں تلاش کریں" to "ٹیک خبریں",
+            "یوٹیوب کھول کر کرکٹ ہائی لائٹس سرچ کریں" to "کرکٹ ہائی لائٹس",
+            "یوٹیوب پر آج کی خبریں تلاش کریں" to "آج کی خبریں"
+        )
+
+        cases.forEach { (phrase, expectedQuery) ->
+            val action = engine.process(phrase).action
+            assertTrue("Failed phrase: $phrase", action is CommandAction.OpenUrl)
+            val url = (action as CommandAction.OpenUrl).url
+            assertTrue("Wrong destination for: $phrase", url.contains("youtube.com/results"))
+            val decodedQuery = java.net.URLDecoder.decode(
+                url.substringAfter("search_query="),
+                java.nio.charset.StandardCharsets.UTF_8.name()
+            )
+            assertEquals("Wrong search query for: $phrase", expectedQuery, decodedQuery)
+        }
+    }
+
 }
