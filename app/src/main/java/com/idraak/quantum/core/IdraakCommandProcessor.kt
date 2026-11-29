@@ -511,6 +511,19 @@ class IdraakCommandProcessor(
             }
         }
 
+        val textHistoryAction = UndoRedoTextCommandParser.parse(command)
+        if (textHistoryAction != null) {
+            if (!IdraakAccessibilityService.isConnected()) {
+                return "متن میں تبدیلی واپس یا دوبارہ کرنے کے لیے Idraak Accessibility فعال کریں۔"
+            }
+            val redo = textHistoryAction == TextHistoryAction.REDO
+            return if (IdraakAccessibilityService.performTextHistoryAction(redo)) {
+                if (redo) "آخری تبدیلی دوبارہ لاگو کر دی۔" else "آخری تبدیلی واپس کر دی۔"
+            } else {
+                "اس فیلڈ میں Android کی Undo/Redo سہولت دستیاب نہیں؛ کوئی تبدیلی نہیں کی گئی۔"
+            }
+        }
+
         val selectedPhrase = SelectTextCommandParser.parse(command)
         if (selectedPhrase != null) {
             if (!IdraakAccessibilityService.isConnected()) {

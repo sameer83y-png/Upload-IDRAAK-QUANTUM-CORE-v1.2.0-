@@ -317,6 +317,25 @@ class IdraakAccessibilityService : AccessibilityService() {
      * Clears only the single focused, visible, editable, non-password text field.
      * It never guesses which field to change and never targets password inputs.
      */
+    /** Performs undo/redo only when the focused safe field explicitly exposes that action. */
+    private fun performFocusedTextHistoryAction(redo: Boolean): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
+        val root = rootInActiveWindow ?: return false
+        val focusedFields = allNodes(root).filter { node ->
+            node.isVisibleToUser && node.isEnabled && node.isEditable &&
+                node.isFocused && !node.isPassword
+        }
+        if (focusedFields.size != 1) return false
+        val field = focusedFields.single()
+        val action = if (redo) {
+            AccessibilityNodeInfo.AccessibilityAction.ACTION_REDO
+        } else {
+            AccessibilityNodeInfo.AccessibilityAction.ACTION_UNDO
+        }
+        if (field.actionList.none { it.id == action.id }) return false
+        return field.performAction(action.id)
+    }
+
     /**
      * Selects all text only in one focused, visible, editable, non-password field.
      */
@@ -819,6 +838,8 @@ class IdraakAccessibilityService : AccessibilityService() {
         fun copyScreenText(): Boolean = activeService?.copyVisibleScreenText() == true
         fun pasteClipboardText(): Boolean = activeService?.pasteClipboardText() == true
         fun clearFocusedTextField(): Boolean = activeService?.clearFocusedTextField() == true
+        fun performTextHistoryAction(redo: Boolean): Boolean =
+            activeService?.performFocusedTextHistoryAction(redo) == true
         fun selectAllFocusedText(): Boolean = activeService?.selectAllFocusedText() == true
         fun copySelectedText(): Boolean = activeService?.copySelectedFocusedText() == true
         fun cutSelectedText(): Boolean = activeService?.cutSelectedFocusedText() == true
