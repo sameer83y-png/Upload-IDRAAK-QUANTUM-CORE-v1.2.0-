@@ -61,7 +61,7 @@ class HomeLauncherView(context: Context) : View(context) {
             val dh = image.height * scale
             val dst = RectF((w - dw) / 2f, (h - dh) / 2f, (w + dw) / 2f, (h + dh) / 2f)
             canvas.drawBitmap(image, null, dst, paint)
-            paint.shader = LinearGradient(0f, 0f, 0f, h, 0x33020A18, 0x88020A18, Shader.TileMode.CLAMP)
+            paint.shader = LinearGradient(0f, 0f, 0f, h, 0x33020A18.toInt(), 0x88020A18.toInt(), Shader.TileMode.CLAMP)
             canvas.drawRect(0f, 0f, w, h, paint)
             paint.shader = null
         } else {
