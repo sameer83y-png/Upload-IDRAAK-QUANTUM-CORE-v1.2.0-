@@ -283,9 +283,7 @@ object IdraakDiagnostics {
     private fun appendHistory(file: File, report: String) {
         file.parentFile?.mkdirs()
         FileOutputStream(file, true).bufferedWriter(Charsets.UTF_8).use { writer ->
-            writer.write("
-===== REPORT =====
-")
+            writer.write("\n===== REPORT =====\n")
             writer.write(report)
             writer.newLine()
         }
