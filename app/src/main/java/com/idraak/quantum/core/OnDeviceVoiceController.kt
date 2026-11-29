@@ -149,7 +149,10 @@ class OnDeviceVoiceController(
                 when (AudioReadPolicy.classify(count)) {
                     AudioReadPolicy.Outcome.FAILURE ->
                         throw IllegalStateException("مائیکروفون سے آواز پڑھنے میں خرابی ہوئی۔")
-                    AudioReadPolicy.Outcome.RETRY -> if (!AudioReadPolicy.pauseBeforeRetry()) break
+                    AudioReadPolicy.Outcome.RETRY -> {
+                        if (!AudioReadPolicy.pauseBeforeRetry()) break
+                        else continue
+                    }
                     AudioReadPolicy.Outcome.PROCESS -> Unit
                 }
 
