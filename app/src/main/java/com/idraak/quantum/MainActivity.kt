@@ -80,6 +80,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
+        IdraakDiagnostics.recordEvent(applicationContext, "main_activity_visible")
         // onStop() destroys one-shot microphone capture when the app is backgrounded.
         // Recreate it when the activity becomes visible again so the voice button works
         // after returning from another app.
@@ -90,6 +91,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
+        IdraakDiagnostics.recordEvent(applicationContext, "main_activity_backgrounded")
         // One-shot voice input belongs to the visible activity. Never leave its
         // microphone capture running after the user backgrounds Idraak.
         voiceController?.destroy()
@@ -350,6 +352,7 @@ class MainActivity : FragmentActivity() {
             }
         }
         buildDashboard()
+        IdraakDiagnostics.recordEvent(applicationContext, "main_dashboard_initialized")
         requestNotificationPermissionIfNeeded()
         checkForUpdatesAutomatically()
     }
@@ -369,7 +372,12 @@ class MainActivity : FragmentActivity() {
             val update = try {
                 com.idraak.quantum.core.IdraakAutoUpdater(this)
                     .checkAndDownload(BuildConfig.VERSION_NAME)
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                IdraakDiagnostics.recordNonFatal(
+                    applicationContext,
+                    "updates.automatic_check",
+                    error
+                )
                 null
             }
             if (update != null) {
