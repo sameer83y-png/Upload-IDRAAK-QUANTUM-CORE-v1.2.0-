@@ -26,6 +26,7 @@ import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.ArrayAdapter
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 import android.widget.TextView
 import androidx.biometric.BiometricManager
@@ -655,7 +656,32 @@ class SettingsActivity : Activity() {
             engine.setPitch(
                 preferences.getFloat("voice_pitch", 1.0f).coerceIn(0.7f, 1.3f)
             )
-            voiceStatus.text = "Playing a short Urdu voice preview…"
+            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            voiceStatus.text = "Urdu voice preview is playing…"
+                        }
+                    }
+                }
+
+                override fun onDone(utteranceId: String?) {
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            voiceStatus.text = "Voice preview finished. You can try another installed Urdu voice."
+                        }
+                    }
+                }
+
+                override fun onError(utteranceId: String?) {
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            voiceStatus.text = "Voice preview failed. Check Android Text-to-Speech settings."
+                        }
+                    }
+                }
+            })
+            voiceStatus.text = "Starting Urdu voice preview…"
             val result = engine.speak(
                 "السلام علیکم، میں ادراک ہوں۔ آپ کی منتخب کردہ آواز کا یہ ایک نمونہ ہے۔",
                 TextToSpeech.QUEUE_FLUSH,
