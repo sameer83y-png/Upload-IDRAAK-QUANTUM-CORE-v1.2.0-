@@ -808,6 +808,7 @@ class MainActivity : FragmentActivity() {
         val processed = try {
             processor.process(command)
         } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "main.command_processing", error)
             processor.close()
             responseHudState = "error"
             launcherSurface?.setState("error", command)
