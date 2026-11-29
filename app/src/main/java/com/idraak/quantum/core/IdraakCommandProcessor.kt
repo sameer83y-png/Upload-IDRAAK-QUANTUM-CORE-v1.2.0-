@@ -47,7 +47,8 @@ class IdraakCommandProcessor(
         // local database must return a clear Urdu message instead of crashing voice handling.
         val memory = try {
             handleMemory(command)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            recordDiagnostic("processor.memory", error)
             "آف لائن میموری اس وقت دستیاب نہیں؛ باقی کمانڈز معمول کے مطابق استعمال کر سکتے ہیں۔"
         }
         if (memory != null) return completed(command, memory)
@@ -85,6 +86,7 @@ class IdraakCommandProcessor(
         val execution = try {
             actionExecutor.execute(result.action)
         } catch (error: Exception) {
+            recordDiagnostic("processor.action_executor", error)
             onExecutionState?.invoke("error", command)
             val failure = "یہ کام مکمل نہیں ہو سکا: " +
                 (error.localizedMessage ?: "نامعلوم خرابی")
@@ -115,7 +117,8 @@ class IdraakCommandProcessor(
         try {
             historyStore.add("user", command)
             historyStore.add("assistant", response)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            recordDiagnostic("processor.history", error)
             // The command result remains usable even when history cannot be saved.
         }
     }
@@ -124,14 +127,20 @@ class IdraakCommandProcessor(
         // Close each store independently so one cleanup failure cannot leak the other.
         try {
             memoryStore.close()
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            recordDiagnostic("processor.memory_cleanup", error)
             // Best-effort cleanup.
         }
         try {
             historyStore.close()
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            recordDiagnostic("processor.history_cleanup", error)
             // Best-effort cleanup.
         }
+    }
+
+    private fun recordDiagnostic(component: String, error: Throwable) {
+        IdraakDiagnostics.recordNonFatal(appContext, component, error)
     }
 
     private fun completed(command: String, response: String): IdraakProcessingResult {
@@ -177,6 +186,7 @@ class IdraakCommandProcessor(
                 memoryStore.remember(fact, category = categoryPrefix.second, source = "user")
                 "یہ بات ${categoryPrefix.second} کی قسم میں آف لائن میموری میں محفوظ کر دی گئی۔"
             } catch (error: Exception) {
+                recordDiagnostic("processor.memory_write", error)
                 "میموری محفوظ نہیں ہو سکی: " + (error.localizedMessage ?: "storage error")
             }
         }
@@ -192,6 +202,7 @@ class IdraakCommandProcessor(
                 memoryStore.remember(fact)
                 "یہ بات اس فون کی آف لائن میموری میں محفوظ کر دی گئی۔"
             } catch (error: Exception) {
+                recordDiagnostic("processor.memory_write", error)
                 "میموری محفوظ نہیں ہو سکی: " + (error.localizedMessage ?: "storage error")
             }
         }
@@ -265,6 +276,7 @@ class IdraakCommandProcessor(
                 if (changed) "میموری درست کر دی گئی اور correction history میں درج ہو گئی۔"
                 else "درستی history میں محفوظ ہوئی، لیکن پرانی عبارت سے عین مطابق میموری نہیں ملی۔"
             } catch (error: Exception) {
+                recordDiagnostic("processor.memory_correction", error)
                 "درستی محفوظ نہیں ہو سکی: " + (error.localizedMessage ?: "storage error")
             }
         }
@@ -297,6 +309,7 @@ class IdraakCommandProcessor(
                 learnedStore.remember(phrase, target)
                 "یہ جملہ آف لائن کمانڈ کے طور پر سیکھ لیا: “$phrase”"
             } catch (error: Exception) {
+                recordDiagnostic("processor.learn_command", error)
                 "کمانڈ محفوظ نہیں ہو سکی: " + (error.localizedMessage ?: "storage error")
             }
         }
