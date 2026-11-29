@@ -860,6 +860,9 @@ class IdraakCommandProcessor(
             else -> ""
         }
         if (longPressTarget.isNotBlank()) {
+            if (AccessibilityActionPolicy.requiresConfirmation(longPressTarget)) {
+                return "یہ حساس عمل ہے؛ اسے دیر تک نہیں دباؤں گا۔ پہلے “tap $longPressTarget” کہیں تاکہ واضح تصدیق لی جا سکے۔"
+            }
             if (!IdraakAccessibilityService.isConnected()) return "اسکرین کنٹرول کے لیے Idraak Accessibility فعال کریں۔"
             return if (IdraakAccessibilityService.longPressText(longPressTarget)) "“$longPressTarget” کو دیر تک دبایا۔"
             else "اسکرین پر اس نام کا قابلِ رسائی کنٹرول نہیں ملا۔"
