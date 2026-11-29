@@ -25,7 +25,6 @@ class IdraakCommandProcessor(
     private val learnedStore = LearnedCommandStore(appContext)
     private val codingEngine = CodeLearningEngine()
     private val actionExecutor = AndroidActionExecutor(appContext)
-    private var pendingSensitiveClick: String? = null
 
     fun process(rawCommand: String): IdraakProcessingResult {
         val command = rawCommand.trim()
@@ -303,10 +302,10 @@ class IdraakCommandProcessor(
         val command = raw.trim()
         val lower = command.lowercase(Locale.ROOT)
 
-        val pendingClick = pendingSensitiveClick
+        val pendingClick = PendingSensitiveClickConfirmation.peek()
         if (pendingClick != null) {
             if (lower in listOf("yes", "confirm", "do it", "ہاں", "جی ہاں", "تصدیق کرتا ہوں", "کر دو")) {
-                pendingSensitiveClick = null
+                PendingSensitiveClickConfirmation.clear()
                 if (!IdraakAccessibilityService.isConnected()) {
                     return "Accessibility ابھی فعال نہیں؛ پہلے اسے فعال کریں، پھر دوبارہ کہیں۔"
                 }
@@ -317,7 +316,7 @@ class IdraakCommandProcessor(
                 }
             }
             if (lower in listOf("no", "cancel", "نہیں", "منسوخ", "رہنے دو", "چھوڑ دو")) {
-                pendingSensitiveClick = null
+                PendingSensitiveClickConfirmation.clear()
                 return "ٹھیک ہے، یہ عمل منسوخ کر دیا۔"
             }
             return "اس عمل کی تصدیق درکار ہے۔ آگے بڑھنے کے لیے “ہاں” یا روکنے کے لیے “نہیں” کہیں۔"
@@ -831,7 +830,7 @@ class IdraakCommandProcessor(
                 "خرید", "ادائیگی", "بلاک", "رپورٹ"
             ).any { clickTarget.contains(it, ignoreCase = true) }
             if (sensitiveAction) {
-                pendingSensitiveClick = clickTarget
+                PendingSensitiveClickConfirmation.set(clickTarget)
                 return "یہ عمل آپ کے اکاؤنٹ یا مواد کو بدل سکتا ہے۔ کیا میں “$clickTarget” دباؤں؟ تصدیق کے لیے “ہاں” کہیں، یا روکنے کے لیے “نہیں”۔"
             }
             return if (IdraakAccessibilityService.clickText(clickTarget)) "اسکرین پر “$clickTarget” ٹیپ کر دیا۔"

@@ -27,6 +27,13 @@ class ActionRecoveryPolicyTest {
     }
 
     @Test
+    fun ambiguousInstalledAppsAreNotReportedAsSuccessful() {
+        assertTrue(ActionRecoveryPolicy.isExecutionFailure(
+            "ایک سے زیادہ ایپس ملیں: Calculator، Calculator Pro۔ براہ کرم ایپ کا پورا نام بتائیں۔"
+        ))
+    }
+
+    @Test
     fun successfulShareHandoffIsNotClassifiedAsFailure() {
         assertFalse(ActionRecoveryPolicy.isExecutionFailure(
             "ایپ کا شیئر مینو کھل گیا ہے۔ پیغام چیک کرکے خود Send کریں۔"
