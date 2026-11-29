@@ -23,6 +23,7 @@ class OfflineUrduNeuralVoiceActivity : Activity() {
     @Volatile private var audioTrack: AudioTrack? = null
     private lateinit var status: TextView
     private lateinit var startButton: Button
+    private lateinit var useVoiceButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,6 +60,26 @@ class OfflineUrduNeuralVoiceActivity : Activity() {
             setOnClickListener { downloadAndPreview() }
         }
         root.addView(startButton, match())
+        useVoiceButton = Button(this).apply {
+            text = "USE NEURAL VOICE FOR IDRAAK REPLIES"
+            isEnabled = OfflineUrduNeuralTts(applicationContext).isModelReady()
+            setOnClickListener {
+                getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                    .edit().putBoolean("voice_use_neural", true).apply()
+                status.text = "Offline Urdu neural voice selected for Idraak replies. Android TTS remains the fallback."
+                useVoiceButton.isEnabled = false
+            }
+        }
+        root.addView(useVoiceButton, match().apply { topMargin = 10 })
+        root.addView(Button(this).apply {
+            text = "USE DEVICE URDU VOICE INSTEAD"
+            setOnClickListener {
+                getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                    .edit().putBoolean("voice_use_neural", false).apply()
+                status.text = "Device Urdu voice selected for Idraak replies."
+                useVoiceButton.isEnabled = true
+            }
+        }, match().apply { topMargin = 6 })
         root.addView(Button(this).apply {
             text = "BACK TO SETTINGS"
             setOnClickListener { finish() }
@@ -93,8 +114,9 @@ class OfflineUrduNeuralVoiceActivity : Activity() {
                 playAudio(audio)
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
-                        status.text = "Preview finished. The generic Urdu neural voice is ready for the next integration stage."
+                        status.text = "Preview finished. Tap USE NEURAL VOICE FOR IDRAAK REPLIES to select it."
                         startButton.isEnabled = true
+                        useVoiceButton.isEnabled = true
                     }
                 }
             } catch (error: Exception) {
