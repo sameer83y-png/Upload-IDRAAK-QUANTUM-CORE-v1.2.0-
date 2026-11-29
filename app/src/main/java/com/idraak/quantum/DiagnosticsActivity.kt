@@ -35,20 +35,29 @@ class DiagnosticsActivity : Activity() {
         }, matchWrap())
 
         root.addView(TextView(this).apply {
-            text = "Reports stay inside this app unless you choose to share them. Technical reports may contain device and stack-trace details."
+            text = "Reports are stored privately on this device. Each captured error is archived separately. Sharing happens only when you choose it. Technical reports omit exception messages and personal conversation content."
             textSize = 13f
             setTextColor(Color.LTGRAY)
             setPadding(0, 0, 0, 14)
         }, matchWrap())
 
         addAction(root, "VIEW LATEST CRASH REPORT") {
-            showReport("diagnostics/latest_crash.txt", "No fatal crash report has been recorded.")
+            showReport("latest_crash.txt", "No fatal crash report has been recorded.")
+        }
+        addAction(root, "VIEW ALL CRASH HISTORY") {
+            showReport("crash_history.log", "No fatal crash history has been recorded.")
         }
         addAction(root, "VIEW LATEST ERROR REPORT") {
-            showReport("diagnostics/latest_issue.txt", "No non-fatal error report has been recorded.")
+            showReport("latest_issue.txt", "No non-fatal error report has been recorded.")
+        }
+        addAction(root, "VIEW ALL ERROR HISTORY") {
+            showReport("issue_history.log", "No non-fatal error history has been recorded.")
+        }
+        addAction(root, "VIEW ARCHIVED REPORTS") {
+            showArchivedReports()
         }
         addAction(root, "VIEW EVENT HISTORY") {
-            showReport("diagnostics/events.log", "No diagnostic events have been recorded.")
+            showReport("events.log", "No diagnostic events have been recorded.")
         }
         addAction(root, "SHARE DIAGNOSTIC SUMMARY") {
             shareDiagnostics()
@@ -57,11 +66,9 @@ class DiagnosticsActivity : Activity() {
         addAction(root, "CLEAR DIAGNOSTIC REPORTS") {
             AlertDialog.Builder(this)
                 .setTitle("Clear diagnostic reports?")
-                .setMessage("This permanently deletes the saved crash report, latest error report, and event history from this app. It does not affect your memories or command history.")
+                .setMessage("This permanently deletes saved crash/error reports, their archives and event history from this app. It does not affect your memories or command history.")
                 .setNegativeButton("CANCEL", null)
-                .setPositiveButton("CLEAR REPORTS") { _, _ ->
-                    clearDiagnostics()
-                }
+                .setPositiveButton("CLEAR REPORTS") { _, _ -> clearDiagnostics() }
                 .show()
         }
 
@@ -86,30 +93,57 @@ class DiagnosticsActivity : Activity() {
         root.addView(Button(this).apply {
             text = label
             setOnClickListener { action() }
-        }, matchWrap().apply { topMargin = 6; bottomMargin = 6 })
+        }, matchWrap().apply { topMargin = 5; bottomMargin = 5 })
     }
 
-    private fun showReport(relativePath: String, emptyMessage: String) {
-        val file = File(filesDir, relativePath)
-        reportView.text = if (file.isFile && file.length() > 0L) {
+    private fun showReport(name: String, emptyMessage: String) {
+        val file = File(File(filesDir, "diagnostics"), name)
+        reportView.text = readFile(file, emptyMessage)
+    }
+
+    private fun showArchivedReports() {
+        val archive = File(File(filesDir, "diagnostics"), "reports")
+        val reports = archive.listFiles()
+            ?.filter { it.isFile && it.extension == "txt" }
+            ?.sortedByDescending { it.lastModified() }
+            .orEmpty()
+
+        if (reports.isEmpty()) {
+            reportView.text = "No archived reports have been recorded."
+            return
+        }
+
+        reportView.text = reports.joinToString("\n\n") { file ->
+            "===== ${file.name} =====\n" + readFile(file, "[Could not read report]")
+        }.takeLast(60_000)
+    }
+
+    private fun readFile(file: File, emptyMessage: String): String {
+        return if (file.isFile && file.length() > 0L) {
             try {
                 file.readText(Charsets.UTF_8).takeLast(60_000)
-            } catch (error: Exception) {
-                "Could not read this report: ${error.message ?: "unknown error"}"
+            } catch (_: Exception) {
+                "Could not read this report."
             }
-        } else {
-            emptyMessage
-        }
+        } else emptyMessage
     }
 
     private fun clearDiagnostics() {
         val directory = File(filesDir, "diagnostics")
-        val names = listOf("latest_crash.txt", "latest_issue.txt", "events.log")
+        val names = listOf(
+            "latest_crash.txt",
+            "latest_issue.txt",
+            "crash_history.log",
+            "issue_history.log",
+            "events.log"
+        )
         var deleted = 0
         names.forEach { name ->
             val file = File(directory, name)
             if (file.exists() && file.delete()) deleted++
         }
+        val archive = File(directory, "reports")
+        archive.listFiles()?.forEach { if (it.isFile && it.delete()) deleted++ }
         reportView.text = if (deleted > 0) {
             "Diagnostic reports cleared. New events may be recorded as the app continues running."
         } else {
@@ -118,26 +152,34 @@ class DiagnosticsActivity : Activity() {
     }
 
     private fun shareDiagnostics() {
+        val directory = File(filesDir, "diagnostics")
         val names = listOf(
             "latest_crash.txt",
+            "crash_history.log",
             "latest_issue.txt",
+            "issue_history.log",
             "events.log"
         )
-        val directory = File(filesDir, "diagnostics")
-        val sections = names.mapNotNull { name ->
+        val sections = mutableListOf<String>()
+        names.forEach { name ->
             val file = File(directory, name)
             if (file.isFile && file.length() > 0L) {
-                try {
-                    "===== $name =====\n" + file.readText(Charsets.UTF_8).takeLast(20_000)
-                } catch (_: Exception) {
-                    "===== $name =====\n[Could not read file]"
-                }
-            } else null
+                sections.add("===== $name =====\n" + readFile(file, "[No data]"))
+            }
         }
+
+        val archive = File(directory, "reports")
+        archive.listFiles()
+            ?.filter { it.isFile && it.extension == "txt" }
+            ?.sortedByDescending { it.lastModified() }
+            ?.forEach { file ->
+                sections.add("===== archive/${file.name} =====\n" + readFile(file, "[Could not read report]"))
+            }
+
         val summary = if (sections.isEmpty()) {
             "Idraak diagnostics: no reports or events recorded yet."
         } else {
-            "IDRAAK DIAGNOSTIC SUMMARY\n\n" + sections.joinToString("\n\n")
+            "IDRAAK DIAGNOSTIC SUMMARY\n\n" + sections.joinToString("\n\n").take(100_000)
         }
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
