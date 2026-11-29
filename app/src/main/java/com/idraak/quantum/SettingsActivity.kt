@@ -572,10 +572,9 @@ class SettingsActivity : Activity() {
         var availableVoiceNames: List<String> = emptyList()
         var voiceSelectionReady = false
         val savedVoiceName = preferences.getString("voice_tts_name", null)
-        val voiceEngine = TextToSpeech(this) { status ->
-            voiceDiscoveryEngine = voiceEngine
+        voiceDiscoveryEngine = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS && !isFinishing && !isDestroyed) {
-                val voices = voiceEngine.voices ?: emptySet()
+                val voices = voiceDiscoveryEngine?.voices ?: emptySet()
                 val urduVoices = voices.filter { it.locale.language.equals("ur", ignoreCase = true) }
                     .sortedBy { it.name.lowercase(Locale.ROOT) }
                 availableVoiceNames = urduVoices.map { it.name }
