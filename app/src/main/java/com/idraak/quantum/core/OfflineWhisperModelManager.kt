@@ -148,13 +148,12 @@ class OfflineWhisperModelManager(context: Context) {
 
     private fun findModelFiles(base: File = modelDir): ModelFiles? {
         if (!base.exists()) return null
-        // Prefer the quantized CPU models to reduce memory use on Android devices.
-        // Fall back to the full-precision files if an archive does not contain int8 variants.
+        // Use a matching encoder/decoder pair: never combine quantized and full-precision files.
         val files = base.walkTopDown().filter { it.isFile }.toList()
-        val encoder = files.firstOrNull { it.name == "tiny-encoder.int8.onnx" }
-            ?: files.firstOrNull { it.name == "tiny-encoder.onnx" }
-        val decoder = files.firstOrNull { it.name == "tiny-decoder.int8.onnx" }
-            ?: files.firstOrNull { it.name == "tiny-decoder.onnx" }
+        val selectedPair = WhisperModelSelectionPolicy.select(files.map { it.name }.toSet())
+            ?: return null
+        val encoder = files.firstOrNull { it.name == selectedPair.first }
+        val decoder = files.firstOrNull { it.name == selectedPair.second }
         val tokens = files.firstOrNull { it.name == "tiny-tokens.txt" }
         if (encoder == null || decoder == null || tokens == null) return null
         if (encoder.length() < 1_000_000L || decoder.length() < 1_000_000L || tokens.length() < 10_000L) return null
@@ -166,5 +165,25 @@ class OfflineWhisperModelManager(context: Context) {
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.tar.bz2"
         private const val MAX_ARCHIVE_BYTES = 150L * 1024L * 1024L
         private const val MAX_MODEL_BYTES = 350L * 1024L * 1024L
+    }
+}
+
+
+/** Selects a compatible Whisper encoder/decoder pair, preferring lower-memory INT8 models. */
+internal object WhisperModelSelectionPolicy {
+    fun select(availableNames: Set<String>): Pair<String, String>? {
+        val int8Encoder = "tiny-encoder.int8.onnx"
+        val int8Decoder = "tiny-decoder.int8.onnx"
+        if (int8Encoder in availableNames && int8Decoder in availableNames) {
+            return int8Encoder to int8Decoder
+        }
+
+        val encoder = "tiny-encoder.onnx"
+        val decoder = "tiny-decoder.onnx"
+        return if (encoder in availableNames && decoder in availableNames) {
+            encoder to decoder
+        } else {
+            null
+        }
     }
 }
