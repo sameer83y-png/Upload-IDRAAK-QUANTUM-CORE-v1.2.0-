@@ -10,4 +10,9 @@ class VoiceLanguagePolicyTest {
             "${it.language}-${it.country}"
         })
     }
+
+    @Test
+    fun locksOfflineSpeechRecognitionToUrdu() {
+        assertEquals("ur", VoiceLanguagePolicy.recognitionLanguage)
+    }
 }
