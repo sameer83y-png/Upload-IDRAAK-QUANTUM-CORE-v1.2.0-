@@ -33,6 +33,10 @@ internal object AccessibilityMatchPolicy {
         isPassword: Boolean
     ): Boolean = isVisible && isEnabled && isEditable && !isPassword
 
+    /** Screen-reading and clipboard actions must never expose password fields. */
+    fun isSafeReadableNode(isVisible: Boolean, isPassword: Boolean): Boolean =
+        isVisible && !isPassword
+
     private fun normalize(value: String): String =
         value.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
 }
