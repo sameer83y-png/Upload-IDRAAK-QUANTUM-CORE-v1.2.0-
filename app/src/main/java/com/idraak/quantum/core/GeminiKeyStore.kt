@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.idraak.quantum.IdraakDiagnostics
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -12,7 +13,8 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** Encrypts the user-provided Gemini key with an Android Keystore AES key. */
 class GeminiKeyStore(context: Context) {
-    private val preferences = context.applicationContext.getSharedPreferences("idraak_secure_ai", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val preferences = appContext.getSharedPreferences("idraak_secure_ai", Context.MODE_PRIVATE)
 
     fun save(apiKey: String) {
         val clean = apiKey.trim()
@@ -39,7 +41,8 @@ class GeminiKeyStore(context: Context) {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, Base64.decode(ivText, Base64.NO_WRAP)))
             String(cipher.doFinal(Base64.decode(dataText, Base64.NO_WRAP)), Charsets.UTF_8)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(appContext, "security.gemini_key_decrypt", error)
             null
         }
     }
