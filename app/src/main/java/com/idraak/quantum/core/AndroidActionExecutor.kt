@@ -11,6 +11,7 @@ import android.media.AudioManager
 import android.net.Uri
 import android.provider.AlarmClock
 import android.provider.Settings
+import com.idraak.quantum.IdraakDiagnostics
 
 class AndroidActionExecutor(private val context: Context) {
     fun execute(action: CommandAction): String = try {
@@ -146,6 +147,7 @@ class AndroidActionExecutor(private val context: Context) {
     } catch (_: SecurityException) {
         "Android نے مطلوبہ اجازت نہ ہونے کی وجہ سے یہ کام روک دیا۔"
     } catch (error: Exception) {
+        IdraakDiagnostics.recordNonFatal(context, "action.execute", error)
         "یہ کام مکمل نہیں ہو سکا: " + (error.localizedMessage ?: "نامعلوم خرابی")
     }
 
@@ -184,6 +186,7 @@ class AndroidActionExecutor(private val context: Context) {
         } catch (_: SecurityException) {
             return "Android نے Contacts permission روک دی۔ Settings میں اجازت فعال کرکے دوبارہ کہیں۔"
         } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(context, "action.contact_lookup", error)
             return "رابطے تلاش نہیں ہو سکے: " + (error.localizedMessage ?: "نامعلوم خرابی")
         }
         return when {
