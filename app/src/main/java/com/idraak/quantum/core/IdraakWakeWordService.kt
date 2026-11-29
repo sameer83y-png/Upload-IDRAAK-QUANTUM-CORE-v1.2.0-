@@ -423,7 +423,8 @@ class IdraakWakeWordService : Service() {
         speechPending.set(true)
         val result = try {
             engine.speak(message, TextToSpeech.QUEUE_FLUSH, null, "idraak-background-reply")
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "voice.device_tts_speak", error)
             TextToSpeech.ERROR
         }
         if (result == TextToSpeech.ERROR) finishSpeechAndResumeListening()
@@ -522,7 +523,8 @@ class IdraakWakeWordService : Service() {
     private fun releaseNeuralEngine() {
         try {
             neuralTts?.release()
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "voice.neural_tts_cleanup", error)
             // Service teardown must continue even if native cleanup fails.
         } finally {
             neuralTts = null
