@@ -406,6 +406,40 @@ class IdraakAccessibilityService : AccessibilityService() {
         return field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments)
     }
 
+    /** Selects the paragraph bounded by blank lines in one safe focused text field. */
+    private fun selectCurrentParagraph(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val focusedFields = allNodes(root).filter { node ->
+            node.isVisibleToUser && node.isEnabled && node.isEditable &&
+                node.isFocused && !node.isPassword
+        }
+        if (focusedFields.size != 1) return false
+        val field = focusedFields.single()
+        val text = field.text?.toString() ?: return false
+        val cursor = field.textSelectionStart
+        if (text.isEmpty() || cursor < 0 || field.textSelectionEnd != cursor ||
+            cursor > text.length
+        ) return false
+
+        val separators = Regex("\\n[\\t ]*\\n").findAll(text).toList()
+        if (separators.any { cursor >= it.range.first && cursor <= it.range.last + 1 }) {
+            return false
+        }
+        val previous = separators.lastOrNull { it.range.last + 1 < cursor }
+        val next = separators.firstOrNull { it.range.first > cursor }
+        val paragraphStart = previous?.range?.last?.plus(1) ?: 0
+        val paragraphEnd = next?.range?.first ?: text.length
+        if (paragraphEnd <= paragraphStart || cursor < paragraphStart || cursor > paragraphEnd) {
+            return false
+        }
+
+        val arguments = Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, paragraphStart)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, paragraphEnd)
+        }
+        return field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments)
+    }
+
     /** Selects only the current logical line in one focused, visible, editable, non-password field. */
     private fun selectCurrentLine(): Boolean {
         val root = rootInActiveWindow ?: return false
@@ -869,6 +903,7 @@ class IdraakAccessibilityService : AccessibilityService() {
         fun cutSelectedText(): Boolean = activeService?.cutSelectedFocusedText() == true
         fun replaceSelectedText(replacement: String): Boolean =
             activeService?.replaceSelectedFocusedText(replacement) == true
+        fun selectCurrentParagraph(): Boolean = activeService?.selectCurrentParagraph() == true
         fun selectCurrentLine(): Boolean = activeService?.selectCurrentLine() == true
         fun selectWordAtCursor(): Boolean = activeService?.selectWordAtCursor() == true
         fun selectExactText(phrase: String): Boolean =

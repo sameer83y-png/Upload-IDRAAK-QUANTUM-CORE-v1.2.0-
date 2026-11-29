@@ -323,6 +323,17 @@ class IdraakCommandProcessor(
             return "اس عمل کی تصدیق درکار ہے۔ آگے بڑھنے کے لیے “ہاں” یا روکنے کے لیے “نہیں” کہیں۔"
         }
 
+        if (SelectParagraphCommandParser.matches(command)) {
+            if (!IdraakAccessibilityService.isConnected()) {
+                return "پیراگراف منتخب کرنے کے لیے Idraak Accessibility فعال کریں۔"
+            }
+            return if (IdraakAccessibilityService.selectCurrentParagraph()) {
+                "کرسر والا پیراگراف منتخب کر دیا۔"
+            } else {
+                "پیراگراف منتخب نہیں ہوا؛ عام editable ٹیکسٹ فیلڈ میں پیراگراف کے اندر کرسر رکھیں۔ پاس ورڈ فیلڈ محفوظ رہے گی۔"
+            }
+        }
+
         if (SelectLineCommandParser.matches(command)) {
             if (!IdraakAccessibilityService.isConnected()) {
                 return "موجودہ سطر منتخب کرنے کے لیے Idraak Accessibility فعال کریں۔"
