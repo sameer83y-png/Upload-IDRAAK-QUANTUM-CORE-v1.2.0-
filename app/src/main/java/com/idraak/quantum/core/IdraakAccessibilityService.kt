@@ -543,8 +543,19 @@ class IdraakAccessibilityService : AccessibilityService() {
         return false
     }
 
-    /** Selects the paragraph bounded by blank lines in one safe focused text field. */
-    private fun selectCurrentParagraph(): Boolean {
+    /** Selects the paragraph containing the cursor in one safe focused text field. */
+    private fun selectCurrentParagraph(): Boolean =
+        selectParagraphAtCursor(forward = null)
+
+    /** Selects the containing paragraph or nearest paragraph in the requested direction. */
+    private fun selectAdjacentParagraph(forward: Boolean): Boolean =
+        selectParagraphAtCursor(forward)
+
+    /**
+     * Blank lines (including CRLF and whitespace-only lines) separate paragraphs.
+     * The selected range excludes separators and surrounding whitespace.
+     */
+    private fun selectParagraphAtCursor(forward: Boolean?): Boolean {
         val root = rootInActiveWindow ?: return false
         val focusedFields = allNodes(root).filter { node ->
             node.isVisibleToUser && node.isEnabled && node.isEditable &&
@@ -558,21 +569,34 @@ class IdraakAccessibilityService : AccessibilityService() {
             cursor > text.length
         ) return false
 
-        val separators = Regex("\\n[\\t ]*\\n").findAll(text).toList()
-        if (separators.any { cursor >= it.range.first && cursor <= it.range.last + 1 }) {
-            return false
+        val separators = Regex("(?:\\r?\\n)[\\t ]*(?:\\r?\\n)+").findAll(text).toList()
+        val ranges = ArrayList<Pair<Int, Int>>()
+        var segmentStart = 0
+        for (separator in separators) {
+            var start = segmentStart
+            var end = separator.range.first
+            while (start < end && text[start].isWhitespace()) start++
+            while (end > start && text[end - 1].isWhitespace()) end--
+            if (end > start) ranges.add(start to end)
+            segmentStart = separator.range.last + 1
         }
-        val previous = separators.lastOrNull { it.range.last + 1 < cursor }
-        val next = separators.firstOrNull { it.range.first > cursor }
-        val paragraphStart = previous?.range?.last?.plus(1) ?: 0
-        val paragraphEnd = next?.range?.first ?: text.length
-        if (paragraphEnd <= paragraphStart || cursor < paragraphStart || cursor > paragraphEnd) {
-            return false
-        }
+        var start = segmentStart
+        var end = text.length
+        while (start < end && text[start].isWhitespace()) start++
+        while (end > start && text[end - 1].isWhitespace()) end--
+        if (end > start) ranges.add(start to end)
+        if (ranges.isEmpty()) return false
+
+        val selected = ranges.firstOrNull { (a, b) -> cursor >= a && cursor <= b }
+            ?: when (forward) {
+                true -> ranges.firstOrNull { (a, _) -> a >= cursor }
+                false -> ranges.lastOrNull { (_, b) -> b <= cursor }
+                null -> null
+            } ?: return false
 
         val arguments = Bundle().apply {
-            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, paragraphStart)
-            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, paragraphEnd)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, selected.first)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, selected.second)
         }
         return field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments)
     }
@@ -1160,6 +1184,7 @@ class IdraakAccessibilityService : AccessibilityService() {
         fun selectBracketedTextAtCursor(): Boolean = activeService?.selectBracketedTextAtCursor() == true
         fun selectCurrentSentence(): Boolean = activeService?.selectCurrentSentence() == true
         fun selectCurrentParagraph(): Boolean = activeService?.selectCurrentParagraph() == true
+        fun selectAdjacentParagraph(forward: Boolean): Boolean = activeService?.selectAdjacentParagraph(forward) == true
         fun selectCurrentLine(): Boolean = activeService?.selectCurrentLine() == true
         fun selectWordAtCursor(): Boolean = activeService?.selectWordAtCursor() == true
         fun selectExactText(phrase: String): Boolean =
