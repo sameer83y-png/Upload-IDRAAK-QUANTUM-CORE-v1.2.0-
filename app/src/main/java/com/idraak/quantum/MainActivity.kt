@@ -334,7 +334,14 @@ class MainActivity : FragmentActivity() {
         voiceController = createVoiceController()
         speechOutput = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                val result = speechOutput?.setLanguage(Locale("ur", "PK"))
+                val selectedVoiceName = getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                    .getString("voice_tts_name", null)
+                val selectedVoice = speechOutput?.voices?.firstOrNull { it.name == selectedVoiceName }
+                if (selectedVoice != null) {
+                    speechOutput?.setVoice(selectedVoice)
+                }
+                val result = if (selectedVoice != null) TextToSpeech.SUCCESS
+                    else speechOutput?.setLanguage(Locale("ur", "PK"))
                 val voicePreferences = getSharedPreferences("idraak_settings", MODE_PRIVATE)
                 speechOutput?.setSpeechRate(voicePreferences.getFloat("voice_speech_rate", 1.0f).coerceIn(0.7f, 1.3f))
                 speechOutput?.setPitch(voicePreferences.getFloat("voice_pitch", 1.0f).coerceIn(0.7f, 1.3f))
