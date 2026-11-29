@@ -56,7 +56,12 @@ class DiagnosticsActivity : Activity() {
         addAction(root, "VIEW ARCHIVED REPORTS") {
             showArchivedReports()
         }
-        addAction(root, "VIEW LATEST SUSPECTED UI STALL") {\n            showReport("latest_suspected_anr.txt", "No suspected UI stall has been recorded.")\n        }\n        addAction(root, "VIEW SUSPECTED UI STALL HISTORY") {\n            showReport("suspected_anr_history.log", "No suspected UI stall history has been recorded.")\n        }\n        addAction(root, "VIEW LATEST ANDROID EXIT REPORT") {
+        addAction(root, "VIEW LATEST SUSPECTED UI STALL") {
+            showReport("latest_suspected_anr.txt", "No suspected UI stall has been recorded.")
+        }
+        addAction(root, "VIEW SUSPECTED UI STALL HISTORY") {
+            showReport("suspected_anr_history.log", "No suspected UI stall history has been recorded.")
+        }\n        addAction(root, "VIEW LATEST ANDROID EXIT REPORT") {
             showReport("latest_system_exit.txt", "No Android process-exit report has been recorded.")
         }
         addAction(root, "VIEW ANDROID EXIT HISTORY") {
