@@ -54,22 +54,56 @@ class IdraakCommandProcessor(
         }
         if (memory != null) return completed(command, memory)
 
-        val learning = handleLearning(command)
+        val learning = try {
+            handleLearning(command)
+        } catch (error: Exception) {
+            recordDiagnostic("processor.learning", error)
+            "کمانڈ سیکھنے کا نظام اس وقت دستیاب نہیں۔"
+        }
         if (learning != null) return completed(command, learning)
 
-        val diagnostics = handleDiagnostics(command)
+        val diagnostics = try {
+            handleDiagnostics(command)
+        } catch (error: Exception) {
+            recordDiagnostic("processor.diagnostics", error)
+            "تشخیصی رپورٹ ابھی دستیاب نہیں۔"
+        }
         if (diagnostics != null) return completed(command, diagnostics)
 
-        val coding = codingEngine.handle(command)
+        val coding = try {
+            codingEngine.handle(command)
+        } catch (error: Exception) {
+            recordDiagnostic("processor.coding_engine", error)
+            "آف لائن کوڈنگ مدد اس وقت دستیاب نہیں۔"
+        }
         if (coding != null) return completed(command, coding)
 
-        val originalResult = commandEngine.process(command)
+        val originalResult = try {
+            commandEngine.process(command)
+        } catch (error: Exception) {
+            recordDiagnostic("processor.command_engine", error)
+            return completed(command, "کمانڈ سمجھنے کے نظام میں خرابی آ گئی۔ براہ کرم دوبارہ کہیں۔")
+        }
         val learnedCommand = if (LearnedCommandPolicy.shouldApplyAlias(originalResult)) {
-            learnedStore.resolve(command)
+            try {
+                learnedStore.resolve(command)
+            } catch (error: Exception) {
+                recordDiagnostic("processor.learned_alias_lookup", error)
+                null
+            }
         } else {
             null
         }
-        val result = if (learnedCommand != null) commandEngine.process(learnedCommand) else originalResult
+        val result = if (learnedCommand != null) {
+            try {
+                commandEngine.process(learnedCommand)
+            } catch (error: Exception) {
+                recordDiagnostic("processor.learned_command_engine", error)
+                return completed(command, "سیکھی ہوئی کمانڈ پر عمل نہیں ہو سکا۔ براہ کرم اصل کمانڈ کہیں۔")
+            }
+        } else {
+            originalResult
+        }
         if (result.action == CommandAction.None) {
             if (!ActionRecoveryPolicy.isUnknownCommand(result.message)) {
                 // Greetings and other valid conversational replies are handled offline;
