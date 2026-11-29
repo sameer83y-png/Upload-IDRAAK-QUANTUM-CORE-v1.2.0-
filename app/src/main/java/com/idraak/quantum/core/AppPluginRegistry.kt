@@ -14,45 +14,64 @@ object AppPluginRegistry {
     private const val KEY_CONNECTED_PACKAGES = "connected_packages"
 
     fun connectedPackages(context: Context): Set<String> {
-        val preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val saved = preferences.getStringSet(KEY_CONNECTED_PACKAGES, emptySet())
-            ?.toSet() ?: emptySet()
-        if (saved.isEmpty()) return emptySet()
+        val appContext = context.applicationContext
+        return try {
+            val preferences = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val saved = preferences.getStringSet(KEY_CONNECTED_PACKAGES, emptySet())
+                ?.toSet() ?: emptySet()
+            if (saved.isEmpty()) return emptySet()
 
-        // A removed app must not silently regain its old connection if it is
-        // installed again later. Keep only packages currently installed.
-        val installed = saved.filterTo(mutableSetOf()) { packageName ->
-            try {
-                context.packageManager.getApplicationInfo(packageName, 0)
-                true
-            } catch (_: PackageManager.NameNotFoundException) {
-                false
-            } catch (_: Exception) {
-                false
+            // A removed app must not silently regain its old connection if it is
+            // installed again later. Keep only packages currently installed.
+            val installed = saved.filterTo(mutableSetOf()) { packageName ->
+                try {
+                    appContext.packageManager.getApplicationInfo(packageName, 0)
+                    true
+                } catch (_: PackageManager.NameNotFoundException) {
+                    false
+                } catch (error: Exception) {
+                    IdraakDiagnostics.recordNonFatal(appContext, "plugins.registry_package_check", error)
+                    false
+                }
             }
+            val valid = ConnectedPackagePolicy.retainInstalled(saved, installed)
+            if (valid != saved) {
+                preferences.edit().putStringSet(KEY_CONNECTED_PACKAGES, valid).apply()
+            }
+            valid
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(appContext, "plugins.registry_read_or_cleanup", error)
+            emptySet()
         }
-        val valid = ConnectedPackagePolicy.retainInstalled(saved, installed)
-        if (valid != saved) {
-            preferences.edit().putStringSet(KEY_CONNECTED_PACKAGES, valid).apply()
-        }
-        return valid
     }
 
     fun isConnected(context: Context, packageName: String): Boolean =
         connectedPackages(context).contains(packageName)
 
     fun connect(context: Context, packageName: String) {
-        val updated = connectedPackages(context).toMutableSet()
-        updated.add(packageName)
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit().putStringSet(KEY_CONNECTED_PACKAGES, updated).apply()
+        val appContext = context.applicationContext
+        try {
+            val updated = connectedPackages(appContext).toMutableSet()
+            updated.add(packageName)
+            appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putStringSet(KEY_CONNECTED_PACKAGES, updated).apply()
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(appContext, "plugins.registry_connect", error)
+            throw error
+        }
     }
 
     fun disconnect(context: Context, packageName: String) {
-        val updated = connectedPackages(context).toMutableSet()
-        updated.remove(packageName)
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit().putStringSet(KEY_CONNECTED_PACKAGES, updated).apply()
+        val appContext = context.applicationContext
+        try {
+            val updated = connectedPackages(appContext).toMutableSet()
+            updated.remove(packageName)
+            appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putStringSet(KEY_CONNECTED_PACKAGES, updated).apply()
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(appContext, "plugins.registry_disconnect", error)
+            throw error
+        }
     }
 
     /** Finds exactly one connected app by its visible launcher label. */
