@@ -16,7 +16,14 @@ class LearnedCommandStore(context: Context) {
         val commands = readAll()
         commands[key] = target
         while (commands.size > MAX_RULES) commands.remove(commands.keys.first())
-        preferences.edit().putString(KEY_RULES, JSONObject(commands as Map<*, *>).toString()).apply()
+        try {
+            preferences.edit().putString(KEY_RULES, JSONObject(commands as Map<*, *>).toString()).apply()
+        } catch (error: Exception) {
+            com.idraak.quantum.IdraakDiagnostics.recordNonFatal(
+                appContext, "memory.learned_command_write", error
+            )
+            throw error
+        }
     }
 
     fun resolve(phrase: String): String? = readAll()[normalize(phrase)]
@@ -27,7 +34,14 @@ class LearnedCommandStore(context: Context) {
         val key = normalize(phrase)
         val commands = readAll()
         if (commands.remove(key) == null) return false
-        preferences.edit().putString(KEY_RULES, JSONObject(commands as Map<*, *>).toString()).apply()
+        try {
+            preferences.edit().putString(KEY_RULES, JSONObject(commands as Map<*, *>).toString()).apply()
+        } catch (error: Exception) {
+            com.idraak.quantum.IdraakDiagnostics.recordNonFatal(
+                appContext, "memory.learned_command_write", error
+            )
+            throw error
+        }
         return true
     }
 
