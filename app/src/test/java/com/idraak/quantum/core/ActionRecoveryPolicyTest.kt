@@ -20,6 +20,13 @@ class ActionRecoveryPolicyTest {
     }
 
     @Test
+    fun unsupportedWebLinkHandoffIsClassifiedAsFailure() {
+        assertTrue(ActionRecoveryPolicy.isExecutionFailure(
+            "یہ ایپ Android کے ذریعے ویب لنکس کھولنے کی سہولت نہیں دیتی۔"
+        ))
+    }
+
+    @Test
     fun ambiguousContactNumberIsNotReportedAsSuccessful() {
         assertTrue(ActionRecoveryPolicy.isExecutionFailure(
             "اس رابطے کے ایک سے زیادہ نمبر ہیں۔ براہ کرم نمبر واضح کرکے دوبارہ کہیں۔"
