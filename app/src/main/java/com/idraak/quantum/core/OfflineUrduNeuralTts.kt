@@ -89,7 +89,8 @@ class OfflineUrduNeuralTts(context: Context) {
 
     data class FloatAudio(val samples: FloatArray, val sampleRate: Int)
 
-    private fun isModelReady(): Boolean {
+    /** True only when the user-triggered download has already installed both model files. */
+    fun isModelReady(): Boolean {
         val model = File(modelRoot, MODEL_FILE)
         val tokens = File(modelRoot, TOKENS_FILE)
         return model.isFile && model.length() > MIN_MODEL_BYTES &&
