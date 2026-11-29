@@ -42,7 +42,12 @@ class HomeLauncherView(context: Context) : View(context) {
     private fun loadBackground(): Bitmap? {
         val id = resources.getIdentifier("idraak_home_background", "drawable", context.packageName)
         if (id == 0) return null
-        return try { BitmapFactory.decodeResource(resources, id) } catch (_: Exception) { null }
+        return try {
+            BitmapFactory.decodeResource(resources, id)
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(context.applicationContext, "launcher.background_load", error)
+            null
+        }
     }
 
     override fun onDraw(canvas: Canvas) {
