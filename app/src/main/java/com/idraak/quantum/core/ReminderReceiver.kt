@@ -90,7 +90,9 @@ class ReminderReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
-            restorePending(context)
+            // Android 13+ can deny notification permission. Keep reminders persisted
+            // and re-arm them later from the app/settings permission recovery path.
+            ReminderPermissionRecovery.restorePendingIfAllowed(context)
             return
         }
         val id = intent.getIntExtra(EXTRA_ID, 0)
