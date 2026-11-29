@@ -36,7 +36,7 @@ class LocalMemoryCredentialGuardTest {
 
     @Test
     fun rejectsCredentialsInMemoryCategoryOrSourceMetadata() {
-        assertFalse(LocalMemoryStore.isSafeMetadata("general", "user"))
+        assertTrue(LocalMemoryStore.isSafeMetadata("general", "user"))
         assertFalse(LocalMemoryStore.isSafeMetadata("password: Secret123", "user"))
         assertFalse(LocalMemoryStore.isSafeMetadata("general", "OTP 123456"))
         assertFalse(LocalMemoryStore.isSafeMetadata("api-key=sk-1234567890abcdef", "voice"))
