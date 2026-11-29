@@ -143,6 +143,8 @@ class DiagnosticsActivity : Activity() {
             "issue_history.log",
             "latest_system_exit.txt",
             "system_exit_history.log",
+            "latest_suspected_anr.txt",
+            "suspected_anr_history.log",
             "events.log"
         )
         var deleted = 0
@@ -168,6 +170,8 @@ class DiagnosticsActivity : Activity() {
             "issue_history.log",
             "latest_system_exit.txt",
             "system_exit_history.log",
+            "latest_suspected_anr.txt",
+            "suspected_anr_history.log",
             "events.log"
         )
         val sections = mutableListOf<String>()
