@@ -23,6 +23,10 @@ import com.idraak.quantum.core.DownloadedIdraakUpdate
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
+import android.widget.Spinner
+import android.widget.ArrayAdapter
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 import android.widget.TextView
 import androidx.biometric.BiometricManager
 import com.idraak.quantum.core.IdraakAccessibilityService
@@ -33,6 +37,7 @@ class SettingsActivity : Activity() {
     private lateinit var permissionStatus: TextView
     private lateinit var geminiKeyInput: EditText
     private lateinit var geminiModelInput: EditText
+    private var voiceDiscoveryEngine: TextToSpeech? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -549,6 +554,92 @@ class SettingsActivity : Activity() {
     }
 
     private fun addVoiceControlSection(root: LinearLayout) {
+        val voicePicker = Spinner(this)
+        val voiceStatus = TextView(this).apply {
+            textSize = 11f
+            setTextColor(Color.LTGRAY)
+            setPadding(4, 4, 4, 8)
+            text = "Checking installed Urdu voices…"
+        }
+        root.addView(TextView(this).apply {
+            text = "INSTALLED URDU VOICE"
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            setPadding(4, 10, 4, 4)
+        }, matchWrap())
+        root.addView(voicePicker, matchWrap())
+        root.addView(voiceStatus, matchWrap())
+        var availableVoiceNames: List<String> = emptyList()
+        var voiceSelectionReady = false
+        val savedVoiceName = preferences.getString("voice_tts_name", null)
+        val voiceEngine = TextToSpeech(this) { status ->
+            voiceDiscoveryEngine = voiceEngine
+            if (status == TextToSpeech.SUCCESS && !isFinishing && !isDestroyed) {
+                val voices = voiceEngine.voices ?: emptySet()
+                val urduVoices = voices.filter { it.locale.language.equals("ur", ignoreCase = true) }
+                    .sortedBy { it.name.lowercase(Locale.ROOT) }
+                availableVoiceNames = urduVoices.map { it.name }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (urduVoices.isEmpty()) {
+                        voiceStatus.text = "No installed Urdu TTS voice was found on this phone. Use Android Text-to-Speech settings to install one."
+                        voicePicker.isEnabled = false
+                    } else {
+                        val labels = urduVoices.map { voice ->
+                            val quality = when (voice.quality) {
+                                android.speech.tts.Voice.QUALITY_VERY_HIGH -> "Very high"
+                                android.speech.tts.Voice.QUALITY_HIGH -> "High"
+                                android.speech.tts.Voice.QUALITY_NORMAL -> "Normal"
+                                android.speech.tts.Voice.QUALITY_LOW -> "Low"
+                                android.speech.tts.Voice.QUALITY_VERY_LOW -> "Very low"
+                                else -> "Quality unknown"
+                            }
+                            "${voice.name} — $quality"
+                        }
+                        voicePicker.adapter = ArrayAdapter(
+                            this@SettingsActivity,
+                            android.R.layout.simple_spinner_dropdown_item,
+                            labels
+                        )
+                        val selectedIndex = availableVoiceNames.indexOf(savedVoiceName).takeIf { it >= 0 } ?: 0
+                        voicePicker.setSelection(selectedIndex, false)
+                        voiceSelectionReady = true
+                        voiceStatus.text = "Only voices already installed in Android are listed. Selection stays on this device."
+                    }
+                    voicePicker.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                        override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+                        override fun onItemSelected(
+                            parent: android.widget.AdapterView<*>?,
+                            view: android.view.View?,
+                            position: Int,
+                            id: Long
+                        ) {
+                            if (voiceSelectionReady && position in availableVoiceNames.indices) {
+                                preferences.edit().putString("voice_tts_name", availableVoiceNames[position]).apply()
+                                voiceStatus.text = "Voice saved. It will be used for the next Idraak speech session."
+                            }
+                        }
+                    }
+                }
+            } else if (!isFinishing && !isDestroyed) {
+                runOnUiThread {
+                    voiceStatus.text = "Android Text-to-Speech engine is unavailable. Check your phone's TTS settings."
+                    voicePicker.isEnabled = false
+                }
+            }
+        }
+        root.addView(Button(this).apply {
+            text = "OPEN ANDROID TEXT-TO-SPEECH SETTINGS"
+            setOnClickListener {
+                val intent = Intent("com.android.settings.TTS_SETTINGS")
+                try {
+                    startActivity(intent)
+                } catch (_: Exception) {
+                    startActivity(Intent(Settings.ACTION_SETTINGS))
+                }
+            }
+        }, matchWrap().apply { topMargin = 6 })
+        voicePicker.tag = voiceEngine
         root.addView(TextView(this).apply {
             text = "IDRAAK VOICE — OFFLINE SETTINGS"
             textSize = 15f
@@ -618,6 +709,14 @@ class SettingsActivity : Activity() {
             setTextColor(Color.LTGRAY)
             setPadding(4, 6, 4, 12)
         }, matchWrap())
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        // Release the temporary engine used to inspect installed voices.
+        voiceDiscoveryEngine?.stop()
+        voiceDiscoveryEngine?.shutdown()
+        voiceDiscoveryEngine = null
     }
 
     private fun addThemeButton(root: LinearLayout, label: String, accent: Int, background: Int) {
