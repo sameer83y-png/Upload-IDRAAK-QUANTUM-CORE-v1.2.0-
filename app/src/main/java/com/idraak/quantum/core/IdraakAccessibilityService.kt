@@ -317,23 +317,19 @@ class IdraakAccessibilityService : AccessibilityService() {
      * Clears only the single focused, visible, editable, non-password text field.
      * It never guesses which field to change and never targets password inputs.
      */
-    /** Performs undo/redo only when the focused safe field explicitly exposes that action. */
+    /**
+     * Uses an explicitly visible Undo/Redo control supplied by the foreground app.
+     * Android Accessibility does not define generic ACTION_UNDO/ACTION_REDO actions
+     * for editable nodes, so Idraak must never pretend those actions exist.
+     * A unique visible menu/button label is required; ambiguous matches are rejected.
+     */
     private fun performFocusedTextHistoryAction(redo: Boolean): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
-        val root = rootInActiveWindow ?: return false
-        val focusedFields = allNodes(root).filter { node ->
-            node.isVisibleToUser && node.isEnabled && node.isEditable &&
-                node.isFocused && !node.isPassword
-        }
-        if (focusedFields.size != 1) return false
-        val field = focusedFields.single()
-        val action = if (redo) {
-            AccessibilityNodeInfo.AccessibilityAction.ACTION_REDO
+        val labels = if (redo) {
+            listOf("Redo", "Redo typing", "Redo change", "دوبارہ کریں", "دوبارہ لاگو کریں", "دوبارہ کرو", "फिर से करें", "दोहराएं")
         } else {
-            AccessibilityNodeInfo.AccessibilityAction.ACTION_UNDO
+            listOf("Undo", "Undo typing", "Undo change", "واپس کریں", "واپس کرو", "تبدیلی واپس کریں", "पूर्ववत करें", "वापस करें")
         }
-        if (field.actionList.none { it.id == action.id }) return false
-        return field.performAction(action.id)
+        return labels.any { label -> clickVisibleText(label) }
     }
 
     /**

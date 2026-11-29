@@ -520,7 +520,7 @@ class IdraakCommandProcessor(
             return if (IdraakAccessibilityService.performTextHistoryAction(redo)) {
                 if (redo) "آخری تبدیلی دوبارہ لاگو کر دی۔" else "آخری تبدیلی واپس کر دی۔"
             } else {
-                "اس فیلڈ میں Android کی Undo/Redo سہولت دستیاب نہیں؛ کوئی تبدیلی نہیں کی گئی۔"
+                "اس ایپ کی اسکرین پر کوئی واضح Undo/Redo بٹن نہیں ملا؛ کوئی تبدیلی نہیں کی گئی۔"
             }
         }
 
