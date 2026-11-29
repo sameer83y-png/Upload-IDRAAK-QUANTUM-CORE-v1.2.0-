@@ -1,5 +1,6 @@
 package com.idraak.quantum.core
 
+import com.idraak.quantum.IdraakDiagnostics
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -209,6 +210,7 @@ class IdraakWakeWordService : Service() {
                 }
             }
         } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "voice.wake_word_loop", error)
             if (!stopping.get()) updateNotification("Voice service stopped: " + (error.message ?: "microphone error"))
         } finally {
             stream?.let { try { it.release() } catch (_: Exception) { } }
@@ -265,6 +267,7 @@ class IdraakWakeWordService : Service() {
                 throw IllegalStateException("Offline command capture could not start.")
             }
         } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "voice.command_capture_start", error)
             if (voiceController === controller) voiceController = null
             controller.destroy()
             throw error
@@ -282,6 +285,7 @@ class IdraakWakeWordService : Service() {
         val processor = try {
             IdraakCommandProcessor(applicationContext)
         } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "voice.processor_initialization", error)
             if (!stopping.get()) {
                 speak("کمانڈ سسٹم شروع نہیں ہو سکا۔ براہ کرم دوبارہ کوشش کریں۔")
                 updateNotification("Command processor could not be initialized.")
@@ -292,6 +296,7 @@ class IdraakWakeWordService : Service() {
         val processed = try {
             processor.process(text)
         } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "voice.command_processing", error)
             IdraakProcessingResult(
                 false,
                 "کمانڈ پروسیس نہیں ہو سکی: " +
@@ -375,7 +380,8 @@ class IdraakWakeWordService : Service() {
                             )
                             if (!stopping.get()) playNeuralAudio(audio)
                             if (!stopping.get()) finishSpeechAndResumeListening()
-                        } catch (_: Exception) {
+                        } catch (error: Exception) {
+                            IdraakDiagnostics.recordNonFatal(applicationContext, "voice.neural_tts_generation", error)
                             neuralFailedForSession = true
                             if (!stopping.get()) speakWithDeviceTts(message)
                         } finally {
@@ -383,7 +389,8 @@ class IdraakWakeWordService : Service() {
                             if (stopping.get()) releaseNeuralEngine()
                         }
                     }
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    IdraakDiagnostics.recordNonFatal(applicationContext, "voice.neural_tts_setup", error)
                     neuralFailedForSession = true
                     speakWithDeviceTts(message)
                 }
