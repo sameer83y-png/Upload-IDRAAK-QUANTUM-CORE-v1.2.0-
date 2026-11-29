@@ -80,6 +80,9 @@
             </intent-filter>
         </receiver>
         <activity
+            android:name=".DiagnosticsActivity"
+            android:exported="false" />
+        <activity
             android:name=".OfflineUrduNeuralVoiceActivity"
             android:exported="false" />
         <activity
