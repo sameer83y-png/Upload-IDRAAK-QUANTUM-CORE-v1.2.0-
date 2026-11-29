@@ -1,6 +1,7 @@
 package com.idraak.quantum
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -53,6 +54,17 @@ class DiagnosticsActivity : Activity() {
             shareDiagnostics()
         }
 
+        addAction(root, "CLEAR DIAGNOSTIC REPORTS") {
+            AlertDialog.Builder(this)
+                .setTitle("Clear diagnostic reports?")
+                .setMessage("This permanently deletes the saved crash report, latest error report, and event history from this app. It does not affect your memories or command history.")
+                .setNegativeButton("CANCEL", null)
+                .setPositiveButton("CLEAR REPORTS") { _, _ ->
+                    clearDiagnostics()
+                }
+                .show()
+        }
+
         reportView = TextView(this).apply {
             text = "Select a report above to view it here."
             textSize = 12f
@@ -87,6 +99,21 @@ class DiagnosticsActivity : Activity() {
             }
         } else {
             emptyMessage
+        }
+    }
+
+    private fun clearDiagnostics() {
+        val directory = File(filesDir, "diagnostics")
+        val names = listOf("latest_crash.txt", "latest_issue.txt", "events.log")
+        var deleted = 0
+        names.forEach { name ->
+            val file = File(directory, name)
+            if (file.exists() && file.delete()) deleted++
+        }
+        reportView.text = if (deleted > 0) {
+            "Diagnostic reports cleared. New events may be recorded as the app continues running."
+        } else {
+            "There were no saved diagnostic reports to clear."
         }
     }
 
