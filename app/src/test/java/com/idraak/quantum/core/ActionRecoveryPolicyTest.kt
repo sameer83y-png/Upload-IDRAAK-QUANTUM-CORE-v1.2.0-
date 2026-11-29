@@ -41,6 +41,27 @@ class ActionRecoveryPolicyTest {
     }
 
     @Test
+    fun accessibilityUnavailableIsClassifiedAsFailure() {
+        assertTrue(ActionRecoveryPolicy.isExecutionFailure(
+            "اسکرین کنٹرول کے لیے Idraak Accessibility فعال کریں۔"
+        ))
+    }
+
+    @Test
+    fun missingVisibleControlIsClassifiedAsFailure() {
+        assertTrue(ActionRecoveryPolicy.isExecutionFailure(
+            "اسکرین پر “Search” نام کا قابلِ رسائی کنٹرول نہیں ملا۔"
+        ))
+    }
+
+    @Test
+    fun pendingSensitiveActionConfirmationIsNotClassifiedAsFailure() {
+        assertFalse(ActionRecoveryPolicy.isExecutionFailure(
+            "یہ عمل آپ کے اکاؤنٹ یا مواد کو بدل سکتا ہے۔ کیا میں “follow” دباؤں؟ تصدیق کے لیے “ہاں” کہیں، یا روکنے کے لیے “نہیں”۔"
+        ))
+    }
+
+    @Test
     fun successfulShareHandoffIsNotClassifiedAsFailure() {
         assertFalse(ActionRecoveryPolicy.isExecutionFailure(
             "ایپ کا شیئر مینو کھل گیا ہے۔ پیغام چیک کرکے خود Send کریں۔"
