@@ -335,6 +335,9 @@ class MainActivity : FragmentActivity() {
         speechOutput = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 val result = speechOutput?.setLanguage(Locale("ur", "PK"))
+                val voicePreferences = getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                speechOutput?.setSpeechRate(voicePreferences.getFloat("voice_speech_rate", 1.0f).coerceIn(0.7f, 1.3f))
+                speechOutput?.setPitch(voicePreferences.getFloat("voice_pitch", 1.0f).coerceIn(0.7f, 1.3f))
                 speechOutputReady = result != TextToSpeech.LANG_MISSING_DATA &&
                     result != TextToSpeech.LANG_NOT_SUPPORTED
                 speechOutput?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
