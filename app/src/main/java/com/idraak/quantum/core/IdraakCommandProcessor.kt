@@ -389,6 +389,22 @@ class IdraakCommandProcessor(
             }
         }
 
+        val adjacentWordDirection = SelectAdjacentWordCommandParser.parse(command)
+        if (adjacentWordDirection != null) {
+            if (!IdraakAccessibilityService.isConnected()) {
+                return "لفظ منتخب کرنے کے لیے Idraak Accessibility فعال کریں۔"
+            }
+            return if (IdraakAccessibilityService.selectAdjacentWord(adjacentWordDirection == AdjacentWordDirection.FORWARD)) {
+                if (adjacentWordDirection == AdjacentWordDirection.FORWARD) {
+                    "کرسر کے آگے والا لفظ منتخب کر دیا۔"
+                } else {
+                    "کرسر کے پیچھے والا لفظ منتخب کر دیا۔"
+                }
+            } else {
+                "لفظ منتخب نہیں ہوا؛ عام ٹیکسٹ فیلڈ میں لفظ کے قریب غیر منتخب کرسر رکھیں۔ پاس ورڈ فیلڈ محفوظ رہے گی۔"
+            }
+        }
+
         val cursorDirection = MoveCursorByCharacterCommandParser.parse(command)
         if (cursorDirection != null) {
             if (!IdraakAccessibilityService.isConnected()) {

@@ -734,6 +734,73 @@ class IdraakAccessibilityService : AccessibilityService() {
         return field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments)
     }
 
+    /** Selects the nearest previous or next word at a collapsed cursor in one safe field. */
+    private fun selectAdjacentWord(forward: Boolean): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val focusedFields = allNodes(root).filter { node ->
+            node.isVisibleToUser && node.isEnabled && node.isEditable &&
+                node.isFocused && !node.isPassword
+        }
+        if (focusedFields.size != 1) return false
+        val field = focusedFields.single()
+        val text = field.text?.toString() ?: return false
+        val cursor = field.textSelectionStart
+        if (text.isEmpty() || cursor < 0 || field.textSelectionEnd != cursor ||
+            cursor > text.length
+        ) return false
+
+        val iterator = BreakIterator.getWordInstance(Locale.ROOT)
+        iterator.setText(text)
+        fun containsWord(start: Int, end: Int): Boolean {
+            var index = start
+            while (index < end) {
+                val codePoint = text.codePointAt(index)
+                val type = Character.getType(codePoint)
+                if (Character.isLetterOrDigit(codePoint) || codePoint == '_'.code ||
+                    type == Character.NON_SPACING_MARK.toInt() ||
+                    type == Character.COMBINING_SPACING_MARK.toInt() ||
+                    type == Character.ENCLOSING_MARK.toInt()
+                ) return true
+                index += Character.charCount(codePoint)
+            }
+            return false
+        }
+
+        var selectionStart = BreakIterator.DONE
+        var selectionEnd = BreakIterator.DONE
+        if (forward) {
+            var start = cursor
+            var end = iterator.following(start)
+            while (end != BreakIterator.DONE) {
+                if (containsWord(start, end)) {
+                    selectionStart = start
+                    selectionEnd = end
+                    break
+                }
+                start = end
+                end = iterator.following(start)
+            }
+        } else {
+            var end = cursor
+            var start = iterator.preceding(end)
+            while (start != BreakIterator.DONE) {
+                if (containsWord(start, end)) {
+                    selectionStart = start
+                    selectionEnd = end
+                    break
+                }
+                end = start
+                start = iterator.preceding(end)
+            }
+        }
+        if (selectionStart == BreakIterator.DONE || selectionEnd <= selectionStart) return false
+        val arguments = Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, selectionStart)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, selectionEnd)
+        }
+        return field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments)
+    }
+
     /** Deletes the previous/next word portion at a collapsed cursor in one safe field. */
     private fun deleteFocusedWord(forward: Boolean): Boolean {
         val root = rootInActiveWindow ?: return false
@@ -1041,6 +1108,7 @@ class IdraakAccessibilityService : AccessibilityService() {
         fun replaceSelectedText(replacement: String): Boolean =
             activeService?.replaceSelectedFocusedText(replacement) == true
         fun selectQuotedTextAtCursor(): Boolean = activeService?.selectQuotedTextAtCursor() == true
+        fun selectAdjacentWord(forward: Boolean): Boolean = activeService?.selectAdjacentWord(forward) == true
         fun selectBracketedTextAtCursor(): Boolean = activeService?.selectBracketedTextAtCursor() == true
         fun selectCurrentSentence(): Boolean = activeService?.selectCurrentSentence() == true
         fun selectCurrentParagraph(): Boolean = activeService?.selectCurrentParagraph() == true
