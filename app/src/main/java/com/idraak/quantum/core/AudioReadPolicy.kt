@@ -9,4 +9,15 @@ internal object AudioReadPolicy {
         readCount == 0 -> Outcome.RETRY
         else -> Outcome.PROCESS
     }
+
+    /** Avoid a tight CPU spin if AudioRecord repeatedly returns an empty read. */
+    fun pauseBeforeRetry(): Boolean = try {
+        Thread.sleep(RETRY_DELAY_MS)
+        true
+    } catch (_: InterruptedException) {
+        Thread.currentThread().interrupt()
+        false
+    }
+
+    private const val RETRY_DELAY_MS = 10L
 }
