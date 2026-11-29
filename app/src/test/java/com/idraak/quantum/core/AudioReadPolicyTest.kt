@@ -20,4 +20,17 @@ class AudioReadPolicyTest {
         assertEquals(AudioReadPolicy.Outcome.PROCESS, AudioReadPolicy.classify(1))
         assertEquals(AudioReadPolicy.Outcome.PROCESS, AudioReadPolicy.classify(1600))
     }
+
+    @Test
+    fun interruptedRetryStopsAndRestoresInterruptFlag() {
+        try {
+            Thread.currentThread().interrupt()
+
+            assertEquals(false, AudioReadPolicy.pauseBeforeRetry())
+            assertEquals(true, Thread.currentThread().isInterrupted)
+        } finally {
+            // Do not leak the interrupt flag into the test runner.
+            Thread.interrupted()
+        }
+    }
 }
