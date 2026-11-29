@@ -117,7 +117,7 @@ internal object IdraakAnrWatchdog {
             writeAtomically(File(directory, "latest_suspected_anr.txt"), report)
             val history = File(directory, "suspected_anr_history.log")
             FileOutputStream(history, true).bufferedWriter(Charsets.UTF_8).use { writer ->
-                writer.write("\\n===== SUSPECTED UI STALL =====\\n")
+                writer.write("\n===== SUSPECTED UI STALL =====\n")
                 writer.write(report)
                 writer.newLine()
             }
