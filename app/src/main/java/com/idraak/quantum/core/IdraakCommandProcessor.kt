@@ -55,8 +55,13 @@ class IdraakCommandProcessor(
         val coding = codingEngine.handle(command)
         if (coding != null) return completed(command, coding)
 
-        val effectiveCommand = learnedStore.resolve(command) ?: command
-        val result = commandEngine.process(effectiveCommand)
+        val originalResult = commandEngine.process(command)
+        val learnedCommand = if (LearnedCommandPolicy.shouldApplyAlias(originalResult)) {
+            learnedStore.resolve(command)
+        } else {
+            null
+        }
+        val result = if (learnedCommand != null) commandEngine.process(learnedCommand) else originalResult
         if (result.action == CommandAction.None) {
             if (!ActionRecoveryPolicy.isUnknownCommand(result.message)) {
                 // Greetings and other valid conversational replies are handled offline;
