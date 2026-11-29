@@ -61,11 +61,11 @@ class HomeLauncherView(context: Context) : View(context) {
             val dh = image.height * scale
             val dst = RectF((w - dw) / 2f, (h - dh) / 2f, (w + dw) / 2f, (h + dh) / 2f)
             canvas.drawBitmap(image, null, dst, paint)
-            paint.shader = LinearGradient(0f, 0f, 0f, h, 0x33020A18.toInt(), 0x88020A18.toInt(), Shader.TileMode.CLAMP)
+            paint.shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(0x33020A18.toInt(), 0x88020A18.toInt()), null, Shader.TileMode.CLAMP)
             canvas.drawRect(0f, 0f, w, h, paint)
             paint.shader = null
         } else {
-            paint.shader = LinearGradient(0f, 0f, w, h, themeBackground, Color.rgb(Color.red(themeBackground) / 2, Color.green(themeBackground) / 2, Color.blue(themeBackground) / 2), Shader.TileMode.CLAMP)
+            paint.shader = LinearGradient(0f, 0f, w, h, intArrayOf(themeBackground, Color.rgb(Color.red(themeBackground) / 2, Color.green(themeBackground) / 2, Color.blue(themeBackground) / 2)), null, Shader.TileMode.CLAMP)
             canvas.drawRect(0f, 0f, w, h, paint)
             paint.shader = null
             drawFallbackCity(canvas, w, h)
