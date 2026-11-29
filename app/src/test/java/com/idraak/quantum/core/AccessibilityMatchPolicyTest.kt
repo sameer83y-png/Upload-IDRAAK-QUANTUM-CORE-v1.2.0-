@@ -61,4 +61,15 @@ class AccessibilityMatchPolicyTest {
         assertFalse(AccessibilityMatchPolicy.isSafeEditableTarget(true, false, true, false))
         assertFalse(AccessibilityMatchPolicy.isSafeEditableTarget(true, true, false, false))
     }
+
+    @Test
+    fun safeReadableNodeAllowsVisibleNonPasswordFields() {
+        assertTrue(AccessibilityMatchPolicy.isSafeReadableNode(true, false))
+    }
+
+    @Test
+    fun safeReadableNodeRejectsPasswordAndHiddenFields() {
+        assertFalse(AccessibilityMatchPolicy.isSafeReadableNode(true, true))
+        assertFalse(AccessibilityMatchPolicy.isSafeReadableNode(false, false))
+    }
 }
