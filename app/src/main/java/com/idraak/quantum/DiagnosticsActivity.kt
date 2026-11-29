@@ -59,7 +59,7 @@ class DiagnosticsActivity : Activity() {
             setTextColor(Color.WHITE)
             setPadding(12, 16, 12, 16)
             setBackgroundColor(Color.rgb(18, 28, 45))
-            textIsSelectable = true
+            setTextIsSelectable(true)
         }
         val scroll = ScrollView(this)
         scroll.addView(reportView)
