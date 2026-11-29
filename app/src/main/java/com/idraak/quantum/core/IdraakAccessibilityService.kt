@@ -768,31 +768,33 @@ class IdraakAccessibilityService : AccessibilityService() {
 
         var selectionStart = BreakIterator.DONE
         var selectionEnd = BreakIterator.DONE
-        if (forward) {
-            var start = cursor
-            var end = iterator.following(start)
-            while (end != BreakIterator.DONE) {
-                if (containsWord(start, end)) {
-                    selectionStart = start
-                    selectionEnd = end
-                    break
+        var start = iterator.first()
+        var end = iterator.next()
+        while (end != BreakIterator.DONE) {
+            if (containsWord(start, end)) {
+                when {
+                    // If the cursor is inside a word, select that complete word.
+                    cursor > start && cursor < end -> {
+                        selectionStart = start
+                        selectionEnd = end
+                        break
+                    }
+                    forward && start >= cursor -> {
+                        selectionStart = start
+                        selectionEnd = end
+                        break
+                    }
+                    !forward && end <= cursor -> {
+                        // Keep scanning so the closest preceding word wins.
+                        selectionStart = start
+                        selectionEnd = end
+                    }
                 }
-                start = end
-                end = iterator.following(start)
             }
-        } else {
-            var end = cursor
-            var start = iterator.preceding(end)
-            while (start != BreakIterator.DONE) {
-                if (containsWord(start, end)) {
-                    selectionStart = start
-                    selectionEnd = end
-                    break
-                }
-                end = start
-                start = iterator.preceding(end)
-            }
+            start = end
+            end = iterator.next()
         }
+
         if (selectionStart == BreakIterator.DONE || selectionEnd <= selectionStart) return false
         val arguments = Bundle().apply {
             putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, selectionStart)
