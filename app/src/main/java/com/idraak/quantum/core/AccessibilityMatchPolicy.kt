@@ -25,6 +25,14 @@ internal object AccessibilityMatchPolicy {
         return partial.singleOrNull()
     }
 
+    /** Text-entry actions must never target password or other protected fields. */
+    fun isSafeEditableTarget(
+        isVisible: Boolean,
+        isEnabled: Boolean,
+        isEditable: Boolean,
+        isPassword: Boolean
+    ): Boolean = isVisible && isEnabled && isEditable && !isPassword
+
     private fun normalize(value: String): String =
         value.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
 }
