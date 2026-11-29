@@ -88,6 +88,13 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // SettingsActivity may have changed the selected voice, speed, or pitch.
+        // Re-apply those values when the dashboard becomes active again.
+        if (speechOutputReady) applySavedSpeechSettings()
+    }
+
     override fun onStop() {
         super.onStop()
         // One-shot voice input belongs to the visible activity. Never leave its
@@ -334,19 +341,7 @@ class MainActivity : FragmentActivity() {
         voiceController = createVoiceController()
         speechOutput = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                val selectedVoiceName = getSharedPreferences("idraak_settings", MODE_PRIVATE)
-                    .getString("voice_tts_name", null)
-                val selectedVoice = speechOutput?.voices?.firstOrNull { it.name == selectedVoiceName }
-                if (selectedVoice != null) {
-                    speechOutput?.setVoice(selectedVoice)
-                }
-                val result = if (selectedVoice != null) TextToSpeech.SUCCESS
-                    else speechOutput?.setLanguage(Locale("ur", "PK"))
-                val voicePreferences = getSharedPreferences("idraak_settings", MODE_PRIVATE)
-                speechOutput?.setSpeechRate(voicePreferences.getFloat("voice_speech_rate", 1.0f).coerceIn(0.7f, 1.3f))
-                speechOutput?.setPitch(voicePreferences.getFloat("voice_pitch", 1.0f).coerceIn(0.7f, 1.3f))
-                speechOutputReady = result != TextToSpeech.LANG_MISSING_DATA &&
-                    result != TextToSpeech.LANG_NOT_SUPPORTED
+                applySavedSpeechSettings()
                 speechOutput?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
                         runOnUiThread { launcherSurface?.setState("speaking", "") }
@@ -1019,6 +1014,36 @@ class MainActivity : FragmentActivity() {
             .setMessage(content)
             .setPositiveButton("بند کریں", null)
             .show()
+    }
+
+    /**
+     * Applies the current on-device Urdu voice choice and speech tuning.
+     * Called after TTS initialization and whenever SettingsActivity returns.
+     */
+    private fun applySavedSpeechSettings() {
+        val engine = speechOutput ?: return
+        val voicePreferences = getSharedPreferences("idraak_settings", MODE_PRIVATE)
+        val selectedVoiceName = voicePreferences.getString("voice_tts_name", null)
+        val selectedVoice = engine.voices?.firstOrNull { it.name == selectedVoiceName }
+
+        val selectedVoiceResult = if (selectedVoice != null) {
+            engine.setVoice(selectedVoice)
+        } else {
+            TextToSpeech.ERROR
+        }
+        val languageResult = if (selectedVoiceResult == TextToSpeech.SUCCESS) {
+            TextToSpeech.SUCCESS
+        } else {
+            engine.setLanguage(Locale("ur", "PK"))
+        }
+
+        engine.setSpeechRate(
+            voicePreferences.getFloat("voice_speech_rate", 1.0f).coerceIn(0.7f, 1.3f)
+        )
+        engine.setPitch(
+            voicePreferences.getFloat("voice_pitch", 1.0f).coerceIn(0.7f, 1.3f)
+        )
+        speechOutputReady = languageResult >= TextToSpeech.SUCCESS
     }
 
     private fun speakUrdu(message: String) {
