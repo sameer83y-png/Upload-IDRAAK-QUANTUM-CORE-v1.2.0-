@@ -22,6 +22,7 @@ import com.idraak.quantum.core.IdraakAutoUpdater
 import com.idraak.quantum.core.DownloadedIdraakUpdate
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import androidx.biometric.BiometricManager
 import com.idraak.quantum.core.IdraakAccessibilityService
@@ -81,6 +82,7 @@ class SettingsActivity : Activity() {
         addThemeButton(root, "ARCTIC BLUE", Color.rgb(145, 205, 255), Color.rgb(5, 15, 29))
         addThemeButton(root, "ROSE QUARTZ", Color.rgb(255, 164, 205), Color.rgb(27, 10, 20))
         addThemeButton(root, "OBSIDIAN LIME", Color.rgb(190, 240, 92), Color.rgb(10, 15, 5))
+        addVoiceControlSection(root)
 
         root.addView(Button(this).apply {
             text = "CHECK & INSTALL IDRAAK UPDATES"
@@ -544,6 +546,78 @@ class SettingsActivity : Activity() {
         val splitter = TextUtils.SimpleStringSplitter(':')
         splitter.setString(enabled)
         return splitter.any { it.equals(expected, ignoreCase = true) }
+    }
+
+    private fun addVoiceControlSection(root: LinearLayout) {
+        root.addView(TextView(this).apply {
+            text = "IDRAAK VOICE — OFFLINE SETTINGS"
+            textSize = 15f
+            setTextColor(preferences.getInt("accent", Color.rgb(67, 218, 255)))
+            setPadding(0, 28, 0, 8)
+        }, matchWrap())
+        root.addView(TextView(this).apply {
+            text = "Adjust the installed Urdu voice on this phone. These controls work offline. They do not clone your voice; a real voice clone needs a separate model and a privacy-reviewed setup."
+            textSize = 10f
+            setTextColor(Color.LTGRAY)
+            setPadding(4, 4, 4, 10)
+        }, matchWrap())
+
+        val rateLabel = TextView(this).apply {
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            setPadding(4, 8, 4, 2)
+        }
+        root.addView(rateLabel, matchWrap())
+        val rate = SeekBar(this).apply {
+            max = 60
+            progress = (((preferences.getFloat("voice_speech_rate", 1.0f) - 0.7f) / 0.01f).toInt()).coerceIn(0, 60)
+        }
+        fun updateRate(progress: Int) {
+            val value = 0.7f + progress.coerceIn(0, 60) * 0.01f
+            rateLabel.text = "Speech speed: " + String.format(java.util.Locale.US, "%.2fx", value)
+            preferences.edit().putFloat("voice_speech_rate", value).apply()
+        }
+        rate.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                updateRate(progress)
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+        })
+        root.addView(rate, matchWrap())
+        updateRate(rate.progress)
+
+        val pitchLabel = TextView(this).apply {
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            setPadding(4, 8, 4, 2)
+        }
+        root.addView(pitchLabel, matchWrap())
+        val pitch = SeekBar(this).apply {
+            max = 60
+            progress = (((preferences.getFloat("voice_pitch", 1.0f) - 0.7f) / 0.01f).toInt()).coerceIn(0, 60)
+        }
+        fun updatePitch(progress: Int) {
+            val value = 0.7f + progress.coerceIn(0, 60) * 0.01f
+            pitchLabel.text = "Voice pitch: " + String.format(java.util.Locale.US, "%.2fx", value)
+            preferences.edit().putFloat("voice_pitch", value).apply()
+        }
+        pitch.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                updatePitch(progress)
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+        })
+        root.addView(pitch, matchWrap())
+        updatePitch(pitch.progress)
+
+        root.addView(TextView(this).apply {
+            text = "Saved settings apply when Idraak starts its next speech session."
+            textSize = 10f
+            setTextColor(Color.LTGRAY)
+            setPadding(4, 6, 4, 12)
+        }, matchWrap())
     }
 
     private fun addThemeButton(root: LinearLayout, label: String, accent: Int, background: Int) {
