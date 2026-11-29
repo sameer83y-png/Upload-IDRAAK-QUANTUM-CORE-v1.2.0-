@@ -406,6 +406,34 @@ class IdraakAccessibilityService : AccessibilityService() {
         return field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments)
     }
 
+    /** Selects only the current logical line in one focused, visible, editable, non-password field. */
+    private fun selectCurrentLine(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val focusedFields = allNodes(root).filter { node ->
+            node.isVisibleToUser && node.isEnabled && node.isEditable &&
+                node.isFocused && !node.isPassword
+        }
+        if (focusedFields.size != 1) return false
+        val field = focusedFields.single()
+        val text = field.text?.toString() ?: return false
+        val cursor = field.textSelectionStart
+        if (text.isEmpty() || cursor < 0 || field.textSelectionEnd != cursor ||
+            cursor > text.length
+        ) return false
+
+        val lineStart = text.lastIndexOf('\n', (cursor - 1).coerceAtLeast(0))
+            .let { if (cursor == 0 || it < 0) 0 else it + 1 }
+        val nextBreak = text.indexOf('\n', cursor)
+        val lineEnd = if (nextBreak < 0) text.length else nextBreak
+        if (lineEnd <= lineStart) return false
+
+        val arguments = Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, lineStart)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, lineEnd)
+        }
+        return field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments)
+    }
+
     /** Selects the word at the cursor in one focused, visible, editable, non-password field. */
     private fun selectWordAtCursor(): Boolean {
         val root = rootInActiveWindow ?: return false
@@ -841,6 +869,7 @@ class IdraakAccessibilityService : AccessibilityService() {
         fun cutSelectedText(): Boolean = activeService?.cutSelectedFocusedText() == true
         fun replaceSelectedText(replacement: String): Boolean =
             activeService?.replaceSelectedFocusedText(replacement) == true
+        fun selectCurrentLine(): Boolean = activeService?.selectCurrentLine() == true
         fun selectWordAtCursor(): Boolean = activeService?.selectWordAtCursor() == true
         fun selectExactText(phrase: String): Boolean =
             activeService?.selectExactFocusedText(phrase) == true
