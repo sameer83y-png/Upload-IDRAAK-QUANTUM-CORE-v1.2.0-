@@ -822,6 +822,9 @@ class IdraakCommandProcessor(
 
         val doubleTapTarget = DoubleTapCommandParser.parse(command)
         if (doubleTapTarget != null) {
+            if (AccessibilityActionPolicy.requiresConfirmation(doubleTapTarget)) {
+                return "یہ حساس عمل ہے؛ اسے ڈبل ٹیپ نہیں کروں گا۔ ایک بار “tap $doubleTapTarget” کہیں تاکہ پہلے تصدیق لی جا سکے۔"
+            }
             if (!IdraakAccessibilityService.isConnected()) return "ڈبل ٹیپ کے لیے Idraak Accessibility فعال کریں۔"
             return if (IdraakAccessibilityService.doubleTapText(doubleTapTarget)) {
                 "“$doubleTapTarget” پر ڈبل ٹیپ کر دیا۔"
@@ -841,13 +844,7 @@ class IdraakCommandProcessor(
         }
         if (clickTarget.isNotBlank()) {
             if (!IdraakAccessibilityService.isConnected()) return "اسکرین کنٹرول کے لیے Idraak Accessibility فعال کریں۔"
-            val sensitiveAction = Regex(
-                "(?i)\\b(like|subscribe|follow|send|post|publish|delete|remove|block|report|buy|purchase|pay|unsubscribe)\\b"
-            ).containsMatchIn(clickTarget) || listOf(
-                "پسند", "لائک", "سبسکرائب", "فالو", "بھیج", "شائع", "حذف", "مٹاؤ",
-                "خرید", "ادائیگی", "بلاک", "رپورٹ"
-            ).any { clickTarget.contains(it, ignoreCase = true) }
-            if (sensitiveAction) {
+            if (AccessibilityActionPolicy.requiresConfirmation(clickTarget)) {
                 PendingSensitiveClickConfirmation.set(clickTarget)
                 return "یہ عمل آپ کے اکاؤنٹ یا مواد کو بدل سکتا ہے۔ کیا میں “$clickTarget” دباؤں؟ تصدیق کے لیے “ہاں” کہیں، یا روکنے کے لیے “نہیں”۔"
             }
