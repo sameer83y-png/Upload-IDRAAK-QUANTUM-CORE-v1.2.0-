@@ -13,7 +13,7 @@ import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Fully local Urdu/Hindi speech recognition for Android 8+.
+ * Fully local Urdu-only speech recognition for Android 8+.
  * The multilingual model is downloaded once; subsequent recognition needs no network.
  */
 class OnDeviceVoiceController(
@@ -44,7 +44,7 @@ class OnDeviceVoiceController(
         Thread({
             try {
                 val files = modelManager.prepare { percent ->
-                    onStatus("پہلی بار آف لائن وائس ماڈل ڈاؤن لوڈ ہو رہا ہے: $percent%")
+                    onStatus("پہلی بار آف لائن اردو وائس ماڈل ڈاؤن لوڈ ہو رہا ہے: $percent%")
                 }
                 if (!running.get()) return@Thread
 
@@ -56,7 +56,7 @@ class OnDeviceVoiceController(
                 }
                 if (!running.get()) return@Thread
 
-                onStatus("آف لائن اردو / ہندی وائس تیار ہے۔ اب بولیں۔")
+                onStatus("آف لائن اردو وائس تیار ہے۔ اب اردو میں بولیں۔")
                 val samples = recordUntilSilence()
                 if (!running.get()) return@Thread
                 if (samples.size < MIN_SAMPLES) {
@@ -64,14 +64,14 @@ class OnDeviceVoiceController(
                     return@Thread
                 }
 
-                onStatus("آف لائن آواز سمجھ رہا ہوں…")
+                onStatus("آف لائن اردو آواز سمجھ رہا ہوں…")
                 val stream = activeRecognizer.createStream()
                 try {
                     stream.acceptWaveform(samples.toFloatArray(), SAMPLE_RATE)
                     activeRecognizer.decode(stream)
                     val result = activeRecognizer.getResult(stream)
                     if (result.text.isNotBlank()) onText(result.text.trim())
-                    else onStatus("بات سمجھ نہیں آئی۔ دوبارہ بولیں۔")
+                    else onStatus("بات سمجھ نہیں آئی۔ دوبارہ اردو میں بولیں۔")
                 } finally {
                     stream.release()
                 }
@@ -101,7 +101,7 @@ class OnDeviceVoiceController(
             whisper = OfflineWhisperModelConfig(
                 encoder = files.encoder.absolutePath,
                 decoder = files.decoder.absolutePath,
-                language = "",
+                language = VoiceLanguagePolicy.recognitionLanguage,
                 task = "transcribe",
                 tailPaddings = 300
             ),
