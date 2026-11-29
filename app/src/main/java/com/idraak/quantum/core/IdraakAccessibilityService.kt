@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import com.idraak.quantum.IdraakDiagnostics
 import java.text.BreakIterator
 import java.util.Locale
 
@@ -1343,71 +1344,141 @@ class IdraakAccessibilityService : AccessibilityService() {
     companion object {
         @Volatile private var activeService: IdraakAccessibilityService? = null
 
+        /**
+         * Records unexpected Accessibility API failures while keeping the command
+         * flow alive. A normal false/null result (for example, no matching UI node)
+         * is not treated as an error.
+         */
+        private inline fun <T> guarded(
+            component: String,
+            fallback: T,
+            action: (IdraakAccessibilityService) -> T
+        ): T {
+            val service = activeService ?: return fallback
+            return try {
+                action(service)
+            } catch (error: Exception) {
+                try {
+                    IdraakDiagnostics.recordNonFatal(
+                        service.applicationContext,
+                        component,
+                        error
+                    )
+                } catch (_: Exception) {
+                    // Diagnostics must never crash the Accessibility command path.
+                }
+                fallback
+            }
+        }
+
         fun isConnected(): Boolean = activeService != null
-        fun readScreenText(): String = activeService?.readVisibleText().orEmpty()
-        fun clickText(text: String): Boolean = activeService?.clickVisibleText(text.trim()) == true
+        fun readScreenText(): String =
+            guarded("accessibility.read_screen_text", "") { it.readVisibleText() }
+        fun clickText(text: String): Boolean =
+            guarded("accessibility.click_text", false) { it.clickVisibleText(text.trim()) }
         fun setText(fieldLabel: String, value: String): Boolean =
-            activeService?.setTextInField(fieldLabel.trim(), value) == true
+            guarded("accessibility.set_text", false) { it.setTextInField(fieldLabel.trim(), value) }
         fun searchCurrentApp(query: String): Boolean =
-            activeService?.searchVisibleApp(query.trim()) == true
+            guarded("accessibility.search_current_app", false) { it.searchVisibleApp(query.trim()) }
         fun controlMedia(action: String): Boolean =
-            activeService?.controlMedia(action) == true
+            guarded("accessibility.control_media", false) { it.controlMedia(action) }
         fun seekBySeconds(offsetSeconds: Long): Boolean =
-            activeService?.seekBySeconds(offsetSeconds) == true
-        fun longPressText(text: String): Boolean = activeService?.longPressVisibleText(text.trim()) == true
-        fun doubleTapText(text: String): Boolean = activeService?.doubleTapVisibleText(text.trim()) == true
-        fun scrollForward(): Boolean = activeService?.scroll(true) == true
-        fun scrollBackward(): Boolean = activeService?.scroll(false) == true
+            guarded("accessibility.seek_media", false) { it.seekBySeconds(offsetSeconds) }
+        fun longPressText(text: String): Boolean =
+            guarded("accessibility.long_press_text", false) { it.longPressVisibleText(text.trim()) }
+        fun doubleTapText(text: String): Boolean =
+            guarded("accessibility.double_tap_text", false) { it.doubleTapVisibleText(text.trim()) }
+        fun scrollForward(): Boolean =
+            guarded("accessibility.scroll_forward", false) { it.scroll(true) }
+        fun scrollBackward(): Boolean =
+            guarded("accessibility.scroll_backward", false) { it.scroll(false) }
         fun scrollByCount(forward: Boolean, count: Int): Int =
-            activeService?.scrollRepeatedly(forward, count.coerceIn(1, 5)) ?: 0
-        fun goBack(): Boolean = activeService?.global(GLOBAL_ACTION_BACK) == true
-        fun showRecentApps(): Boolean = activeService?.showRecentApps() == true
-        fun takeScreenshot(): Boolean = activeService?.takeSystemScreenshot() == true
-        fun copyScreenText(): Boolean = activeService?.copyVisibleScreenText() == true
-        fun pasteClipboardText(): Boolean = activeService?.pasteClipboardText() == true
-        fun clearFocusedTextField(): Boolean = activeService?.clearFocusedTextField() == true
+            guarded("accessibility.scroll_repeatedly", 0) {
+                it.scrollRepeatedly(forward, count.coerceIn(1, 5))
+            }
+        fun goBack(): Boolean =
+            guarded("accessibility.global_back", false) { it.global(GLOBAL_ACTION_BACK) }
+        fun showRecentApps(): Boolean =
+            guarded("accessibility.show_recents", false) { it.showRecentApps() }
+        fun takeScreenshot(): Boolean =
+            guarded("accessibility.take_screenshot", false) { it.takeSystemScreenshot() }
+        fun copyScreenText(): Boolean =
+            guarded("accessibility.copy_screen_text", false) { it.copyVisibleScreenText() }
+        fun pasteClipboardText(): Boolean =
+            guarded("accessibility.paste_text", false) { it.pasteClipboardText() }
+        fun clearFocusedTextField(): Boolean =
+            guarded("accessibility.clear_text_field", false) { it.clearFocusedTextField() }
         fun performTextHistoryAction(redo: Boolean): Boolean =
-            activeService?.performFocusedTextHistoryAction(redo) == true
-        fun selectAllFocusedText(): Boolean = activeService?.selectAllFocusedText() == true
-        fun copySelectedText(): Boolean = activeService?.copySelectedFocusedText() == true
-        fun cutSelectedText(): Boolean = activeService?.cutSelectedFocusedText() == true
+            guarded("accessibility.text_history_action", false) { it.performFocusedTextHistoryAction(redo) }
+        fun selectAllFocusedText(): Boolean =
+            guarded("accessibility.select_all_text", false) { it.selectAllFocusedText() }
+        fun copySelectedText(): Boolean =
+            guarded("accessibility.copy_selected_text", false) { it.copySelectedFocusedText() }
+        fun cutSelectedText(): Boolean =
+            guarded("accessibility.cut_selected_text", false) { it.cutSelectedFocusedText() }
         fun replaceSelectedText(replacement: String): Boolean =
-            activeService?.replaceSelectedFocusedText(replacement) == true
-        fun selectQuotedTextAtCursor(): Boolean = activeService?.selectQuotedTextAtCursor() == true
-        fun selectAdjacentWord(forward: Boolean): Boolean = activeService?.selectAdjacentWord(forward) == true
-        fun selectAdjacentSentence(forward: Boolean): Boolean = activeService?.selectAdjacentSentence(forward) == true
-        fun selectBracketedTextAtCursor(): Boolean = activeService?.selectBracketedTextAtCursor() == true
-        fun selectCurrentSentence(): Boolean = activeService?.selectCurrentSentence() == true
-        fun selectCurrentParagraph(): Boolean = activeService?.selectCurrentParagraph() == true
-        fun selectAdjacentParagraph(forward: Boolean): Boolean = activeService?.selectAdjacentParagraph(forward) == true
-        fun selectCurrentLine(): Boolean = activeService?.selectCurrentLine() == true
-        fun selectAdjacentLine(forward: Boolean): Boolean = activeService?.selectAdjacentLine(forward) == true
-        fun moveCursorByLine(forward: Boolean): Boolean = activeService?.moveFocusedCursorByLine(forward) == true
-        fun moveCursorByParagraph(forward: Boolean): Boolean = activeService?.moveFocusedCursorByParagraph(forward) == true
-        fun moveCursorBySentence(forward: Boolean): Boolean = activeService?.moveFocusedCursorBySentence(forward) == true
-        fun moveCursorToLineEdge(toEnd: Boolean): Boolean = activeService?.moveFocusedCursorToLineEdge(toEnd) == true
-        fun selectWordAtCursor(): Boolean = activeService?.selectWordAtCursor() == true
+            guarded("accessibility.replace_selected_text", false) { it.replaceSelectedFocusedText(replacement) }
+        fun selectQuotedTextAtCursor(): Boolean =
+            guarded("accessibility.select_quoted_text", false) { it.selectQuotedTextAtCursor() }
+        fun selectAdjacentWord(forward: Boolean): Boolean =
+            guarded("accessibility.select_adjacent_word", false) { it.selectAdjacentWord(forward) }
+        fun selectAdjacentSentence(forward: Boolean): Boolean =
+            guarded("accessibility.select_adjacent_sentence", false) { it.selectAdjacentSentence(forward) }
+        fun selectBracketedTextAtCursor(): Boolean =
+            guarded("accessibility.select_bracketed_text", false) { it.selectBracketedTextAtCursor() }
+        fun selectCurrentSentence(): Boolean =
+            guarded("accessibility.select_current_sentence", false) { it.selectCurrentSentence() }
+        fun selectCurrentParagraph(): Boolean =
+            guarded("accessibility.select_current_paragraph", false) { it.selectCurrentParagraph() }
+        fun selectAdjacentParagraph(forward: Boolean): Boolean =
+            guarded("accessibility.select_adjacent_paragraph", false) { it.selectAdjacentParagraph(forward) }
+        fun selectCurrentLine(): Boolean =
+            guarded("accessibility.select_current_line", false) { it.selectCurrentLine() }
+        fun selectAdjacentLine(forward: Boolean): Boolean =
+            guarded("accessibility.select_adjacent_line", false) { it.selectAdjacentLine(forward) }
+        fun moveCursorByLine(forward: Boolean): Boolean =
+            guarded("accessibility.move_cursor_by_line", false) { it.moveFocusedCursorByLine(forward) }
+        fun moveCursorByParagraph(forward: Boolean): Boolean =
+            guarded("accessibility.move_cursor_by_paragraph", false) { it.moveFocusedCursorByParagraph(forward) }
+        fun moveCursorBySentence(forward: Boolean): Boolean =
+            guarded("accessibility.move_cursor_by_sentence", false) { it.moveFocusedCursorBySentence(forward) }
+        fun moveCursorToLineEdge(toEnd: Boolean): Boolean =
+            guarded("accessibility.move_cursor_to_line_edge", false) { it.moveFocusedCursorToLineEdge(toEnd) }
+        fun selectWordAtCursor(): Boolean =
+            guarded("accessibility.select_word_at_cursor", false) { it.selectWordAtCursor() }
         fun selectExactText(phrase: String): Boolean =
-            activeService?.selectExactFocusedText(phrase) == true
+            guarded("accessibility.select_exact_text", false) { it.selectExactFocusedText(phrase) }
         fun moveCursorByCharacter(forward: Boolean): Boolean =
-            activeService?.moveFocusedCursorByCharacter(forward) == true
+            guarded("accessibility.move_cursor_by_character", false) { it.moveFocusedCursorByCharacter(forward) }
         fun deleteCharacter(forward: Boolean): Boolean =
-            activeService?.deleteFocusedCharacter(forward) == true
+            guarded("accessibility.delete_character", false) { it.deleteFocusedCharacter(forward) }
         fun deleteWord(forward: Boolean): Boolean =
-            activeService?.deleteFocusedWord(forward) == true
+            guarded("accessibility.delete_word", false) { it.deleteFocusedWord(forward) }
         fun moveCursorByWord(forward: Boolean): Boolean =
-            activeService?.moveFocusedCursorByWord(forward) == true
-        fun moveCursorToStart(): Boolean = activeService?.moveFocusedCursor(false) == true
-        fun moveCursorToEnd(): Boolean = activeService?.moveFocusedCursor(true) == true
-        fun selectFromCursorToStart(): Boolean = activeService?.selectFromCursorToEdge(false) == true
-        fun selectFromCursorToEnd(): Boolean = activeService?.selectFromCursorToEdge(true) == true
-        fun goHome(): Boolean = activeService?.global(GLOBAL_ACTION_HOME) == true
-        fun showNotifications(): Boolean = activeService?.global(GLOBAL_ACTION_NOTIFICATIONS) == true
-        fun showQuickSettings(): Boolean = activeService?.global(GLOBAL_ACTION_QUICK_SETTINGS) == true
-        fun swipeUp(): Boolean = activeService?.swipeScreen(true) == true
-        fun swipeDown(): Boolean = activeService?.swipeScreen(false) == true
-        fun swipeLeft(): Boolean = activeService?.swipeHorizontal(true) == true
-        fun swipeRight(): Boolean = activeService?.swipeHorizontal(false) == true
-        fun pinchZoom(zoomIn: Boolean): Boolean = activeService?.pinchZoom(zoomIn) == true
+            guarded("accessibility.move_cursor_by_word", false) { it.moveFocusedCursorByWord(forward) }
+        fun moveCursorToStart(): Boolean =
+            guarded("accessibility.move_cursor_to_start", false) { it.moveFocusedCursor(false) }
+        fun moveCursorToEnd(): Boolean =
+            guarded("accessibility.move_cursor_to_end", false) { it.moveFocusedCursor(true) }
+        fun selectFromCursorToStart(): Boolean =
+            guarded("accessibility.select_to_start", false) { it.selectFromCursorToEdge(false) }
+        fun selectFromCursorToEnd(): Boolean =
+            guarded("accessibility.select_to_end", false) { it.selectFromCursorToEdge(true) }
+        fun goHome(): Boolean =
+            guarded("accessibility.global_home", false) { it.global(GLOBAL_ACTION_HOME) }
+        fun showNotifications(): Boolean =
+            guarded("accessibility.show_notifications", false) { it.global(GLOBAL_ACTION_NOTIFICATIONS) }
+        fun showQuickSettings(): Boolean =
+            guarded("accessibility.show_quick_settings", false) { it.global(GLOBAL_ACTION_QUICK_SETTINGS) }
+        fun swipeUp(): Boolean =
+            guarded("accessibility.swipe_up", false) { it.swipeScreen(true) }
+        fun swipeDown(): Boolean =
+            guarded("accessibility.swipe_down", false) { it.swipeScreen(false) }
+        fun swipeLeft(): Boolean =
+            guarded("accessibility.swipe_left", false) { it.swipeHorizontal(true) }
+        fun swipeRight(): Boolean =
+            guarded("accessibility.swipe_right", false) { it.swipeHorizontal(false) }
+        fun pinchZoom(zoomIn: Boolean): Boolean =
+            guarded("accessibility.pinch_zoom", false) { it.pinchZoom(zoomIn) }
     }
 }
