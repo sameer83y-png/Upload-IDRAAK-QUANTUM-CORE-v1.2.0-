@@ -67,11 +67,16 @@ class LocalMemoryStore(context: Context) :
         require(!containsCredentialMaterial(clean)) {
             "Passwords, PINs, one-time codes, API keys, and access tokens must not be stored in memory."
         }
+        require(isSafeMetadata(category, source)) {
+            "Credentials and authentication codes must not be stored in memory metadata."
+        }
+        val cleanCategory = category.trim().lowercase().ifBlank { "general" }.take(40)
+        val cleanSource = source.trim().take(40)
         val now = System.currentTimeMillis()
         val values = ContentValues().apply {
-            put("category", category.trim().lowercase().ifBlank { "general" }.take(40))
+            put("category", cleanCategory)
             put("content", clean)
-            put("source", source.take(40))
+            put("source", cleanSource)
             put("created_at", now)
             put("updated_at", now)
         }
@@ -244,6 +249,9 @@ class LocalMemoryStore(context: Context) :
         private val TOKEN_PATTERN = Regex(
             """\b(?:sk-[A-Za-z0-9_-]{12,}|AIza[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b"""
         )
+
+        internal fun isSafeMetadata(category: String, source: String): Boolean =
+            !containsCredentialMaterial(category) && !containsCredentialMaterial(source)
 
         internal fun containsCredentialMaterial(value: String): Boolean =
             CREDENTIAL_ASSIGNMENT.containsMatchIn(value) ||
