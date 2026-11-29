@@ -1,5 +1,7 @@
 package com.idraak.quantum.core
 
+import com.idraak.quantum.IdraakDiagnostics
+
 import android.Manifest
 import android.app.AlarmManager
 import android.app.Notification
@@ -71,11 +73,13 @@ class ReminderReceiver : BroadcastReceiver() {
                     IdraakDiagnostics.recordNonFatal(context.applicationContext, "reminders.restore_record", IllegalArgumentException("Invalid reminder record format."))
                     continue
                 }
-                val id = parts[0].toIntOrNull() ?: run {
+                val id = parts[0].toIntOrNull()
+                if (id == null) {
                     IdraakDiagnostics.recordNonFatal(context.applicationContext, "reminders.restore_record", IllegalArgumentException("Invalid reminder ID."))
                     continue
                 }
-                val trigger = parts[1].toLongOrNull() ?: run {
+                val trigger = parts[1].toLongOrNull()
+                if (trigger == null) {
                     IdraakDiagnostics.recordNonFatal(context.applicationContext, "reminders.restore_record", IllegalArgumentException("Invalid reminder time."))
                     continue
                 }
