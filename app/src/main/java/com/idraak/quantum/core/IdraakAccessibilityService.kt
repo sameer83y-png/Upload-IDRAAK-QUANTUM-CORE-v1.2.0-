@@ -710,6 +710,43 @@ class IdraakAccessibilityService : AccessibilityService() {
         return field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments)
     }
 
+    /** Moves a collapsed cursor vertically by one logical text line, preserving its column. */
+    private fun moveFocusedCursorByLine(forward: Boolean): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val focusedFields = allNodes(root).filter { node ->
+            node.isVisibleToUser && node.isEnabled && node.isEditable &&
+                node.isFocused && !node.isPassword
+        }
+        if (focusedFields.size != 1) return false
+        val field = focusedFields.single()
+        val text = field.text?.toString() ?: return false
+        val cursor = field.textSelectionStart
+        if (cursor < 0 || field.textSelectionEnd != cursor || cursor > text.length) return false
+
+        val currentStart = text.lastIndexOf('\n', (cursor - 1).coerceAtLeast(0))
+            .let { if (cursor == 0 || it < 0) 0 else it + 1 }
+        val currentEnd = text.indexOf('\n', cursor).let { if (it < 0) text.length else it }
+        val column = (cursor - currentStart).coerceAtLeast(0)
+        val targetStart: Int
+        val targetEnd: Int
+        if (forward) {
+            if (currentEnd >= text.length) return false
+            targetStart = currentEnd + 1
+            targetEnd = text.indexOf('\n', targetStart).let { if (it < 0) text.length else it }
+        } else {
+            if (currentStart == 0) return false
+            targetEnd = currentStart - 1
+            targetStart = text.lastIndexOf('\n', (targetEnd - 1).coerceAtLeast(0))
+                .let { if (it < 0) 0 else it + 1 }
+        }
+        val destination = (targetStart + column).coerceAtMost(targetEnd)
+        val arguments = Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, destination)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, destination)
+        }
+        return field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments)
+    }
+
     /** Moves one Unicode code point from a collapsed cursor in a safe editable field. */
     private fun moveFocusedCursorByCharacter(forward: Boolean): Boolean {
         val root = rootInActiveWindow ?: return false
@@ -1226,6 +1263,7 @@ class IdraakAccessibilityService : AccessibilityService() {
         fun selectAdjacentParagraph(forward: Boolean): Boolean = activeService?.selectAdjacentParagraph(forward) == true
         fun selectCurrentLine(): Boolean = activeService?.selectCurrentLine() == true
         fun selectAdjacentLine(forward: Boolean): Boolean = activeService?.selectAdjacentLine(forward) == true
+        fun moveCursorByLine(forward: Boolean): Boolean = activeService?.moveFocusedCursorByLine(forward) == true
         fun selectWordAtCursor(): Boolean = activeService?.selectWordAtCursor() == true
         fun selectExactText(phrase: String): Boolean =
             activeService?.selectExactFocusedText(phrase) == true
