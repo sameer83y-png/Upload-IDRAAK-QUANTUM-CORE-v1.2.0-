@@ -188,7 +188,10 @@ class IdraakAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return ""
         val output = LinkedHashSet<String>()
         for (node in allNodes(root)) {
-            if (!node.isVisibleToUser) continue
+            if (!AccessibilityMatchPolicy.isSafeReadableNode(
+                    node.isVisibleToUser, node.isPassword
+                )
+            ) continue
             listOf(node.text, node.contentDescription, node.hintText).forEach { value ->
                 val label = value?.toString()?.trim().orEmpty()
                 if (label.isNotBlank()) output.add(label)
