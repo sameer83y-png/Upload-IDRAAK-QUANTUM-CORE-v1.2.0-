@@ -638,7 +638,6 @@ class SettingsActivity : Activity() {
                 }
             }
         }, matchWrap().apply { topMargin = 6 })
-        voicePicker.tag = voiceEngine
         root.addView(TextView(this).apply {
             text = "IDRAAK VOICE — OFFLINE SETTINGS"
             textSize = 15f
