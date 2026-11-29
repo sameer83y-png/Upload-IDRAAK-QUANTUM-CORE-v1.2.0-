@@ -9,7 +9,9 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioTrack
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
@@ -24,6 +26,7 @@ import com.k2fsa.sherpa.onnx.KeywordSpotterConfig
 import com.k2fsa.sherpa.onnx.OnlineModelConfig
 import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
 import java.util.Locale
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -43,6 +46,10 @@ class IdraakWakeWordService : Service() {
     @Volatile private var pendingSpeech: String? = null
     private val speechPending = AtomicBoolean(false)
     private val restartRequested = AtomicBoolean(false)
+    private val neuralWorker = Executors.newSingleThreadExecutor()
+    @Volatile private var neuralTts: OfflineUrduNeuralTts? = null
+    @Volatile private var neuralTrack: AudioTrack? = null
+    @Volatile private var neuralFailedForSession = false
 
     override fun onCreate() {
         super.onCreate()
@@ -350,13 +357,43 @@ class IdraakWakeWordService : Service() {
 
     private fun speak(message: String) {
         if (stopping.get()) return
-        val engine = tts
-        if (engine == null) {
-            pendingSpeech = message
-            speechPending.set(true)
-            return
+
+        val preferences = getSharedPreferences("idraak_settings", MODE_PRIVATE)
+        if (preferences.getBoolean("voice_use_neural", false) && !neuralFailedForSession) {
+            val neural = neuralTts ?: OfflineUrduNeuralTts(applicationContext).also { neuralTts = it }
+            // The background service never downloads the model. It uses neural speech only
+            // after the user has downloaded it from the preview screen.
+            if (neural.isModelReady()) {
+                pendingSpeech = null
+                speechPending.set(true)
+                try {
+                    neuralWorker.execute {
+                        try {
+                            val audio = neural.generate(
+                                message,
+                                preferences.getFloat("voice_speech_rate", 1.0f)
+                            )
+                            if (!stopping.get()) playNeuralAudio(audio)
+                            if (!stopping.get()) finishSpeechAndResumeListening()
+                        } catch (_: Exception) {
+                            neuralFailedForSession = true
+                            if (!stopping.get()) speakWithDeviceTts(message)
+                        }
+                    }
+                } catch (_: Exception) {
+                    neuralFailedForSession = true
+                    speakWithDeviceTts(message)
+                }
+                return
+            }
         }
-        if (!ttsInitialized) {
+        speakWithDeviceTts(message)
+    }
+
+    private fun speakWithDeviceTts(message: String) {
+        if (stopping.get()) return
+        val engine = tts
+        if (engine == null || !ttsInitialized) {
             pendingSpeech = message
             speechPending.set(true)
             return
@@ -364,7 +401,7 @@ class IdraakWakeWordService : Service() {
         if (!ttsReady) {
             pendingSpeech = null
             speechPending.set(false)
-            updateNotification("Reply is ready, but no supported text-to-speech voice is installed.")
+            updateNotification("Reply is ready, but no supported Urdu speech voice is installed.")
             if (restartRequested.get()) restartWakeWordListening()
             return
         }
@@ -375,9 +412,55 @@ class IdraakWakeWordService : Service() {
         } catch (_: Exception) {
             TextToSpeech.ERROR
         }
-        // A TTS provider can throw as well as return ERROR. Always release the
-        // pending-speech state so the wake-word listener cannot remain paused.
         if (result == TextToSpeech.ERROR) finishSpeechAndResumeListening()
+    }
+
+    private fun playNeuralAudio(audio: OfflineUrduNeuralTts.FloatAudio) {
+        val minimum = AudioTrack.getMinBufferSize(
+            audio.sampleRate,
+            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.ENCODING_PCM_FLOAT
+        )
+        check(minimum > 0) { "Audio output is unavailable." }
+        val track = AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+                    .setSampleRate(audio.sampleRate)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build()
+            )
+            .setBufferSizeInBytes(maxOf(minimum, minOf(audio.samples.size * 4, audio.sampleRate * 4)))
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .build()
+        neuralTrack = track
+        try {
+            track.play()
+            var offset = 0
+            while (offset < audio.samples.size && !stopping.get()) {
+                val written = track.write(
+                    audio.samples,
+                    offset,
+                    audio.samples.size - offset,
+                    AudioTrack.WRITE_BLOCKING
+                )
+                check(written > 0) { "Neural audio playback stopped." }
+                offset += written
+            }
+            while (!stopping.get() && track.playbackHeadPosition < audio.samples.size) {
+                Thread.sleep(20)
+            }
+        } finally {
+            try { track.stop() } catch (_: Exception) { }
+            track.release()
+            neuralTrack = null
+        }
     }
 
     @Synchronized
@@ -413,6 +496,8 @@ class IdraakWakeWordService : Service() {
         pendingSpeech = null
         speechPending.set(false)
         tts?.stop()
+        try { neuralTrack?.stop() } catch (_: Exception) { }
+        neuralWorker.shutdownNow()
         stopForeground(true)
         stopSelf()
     }
@@ -463,6 +548,8 @@ class IdraakWakeWordService : Service() {
         stopAssistant()
         tts?.shutdown()
         tts = null
+        neuralTts?.release()
+        neuralTts = null
         super.onDestroy()
     }
 
