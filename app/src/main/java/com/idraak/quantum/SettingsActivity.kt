@@ -387,8 +387,9 @@ class SettingsActivity : Activity() {
                         android.widget.Toast.LENGTH_LONG
                     ).show()
                 } else {
-                    preferences.edit().putBoolean("face_unlock_enabled", !biometricEnabled).apply()
-                    render()
+                    if (saveSetting("settings.biometric_preference_save") {
+                        preferences.edit().putBoolean("face_unlock_enabled", !biometricEnabled).apply()
+                    }) render()
                 }
             }
         }, matchWrap().apply { topMargin = 8 })
@@ -654,8 +655,13 @@ class SettingsActivity : Activity() {
                             id: Long
                         ) {
                             if (voiceSelectionReady && position in availableVoiceNames.indices) {
-                                preferences.edit().putString("voice_tts_name", availableVoiceNames[position]).apply()
-                                voiceStatus.text = "Voice saved. It will be used for the next Idraak speech session."
+                                if (saveSetting("settings.voice_selection_save") {
+                                    preferences.edit().putString("voice_tts_name", availableVoiceNames[position]).apply()
+                                }) {
+                                    voiceStatus.text = "Voice saved. It will be used for the next Idraak speech session."
+                                } else {
+                                    voiceStatus.text = "Could not save the selected voice. See Diagnostics."
+                                }
                             }
                         }
                     }
@@ -762,7 +768,9 @@ class SettingsActivity : Activity() {
         fun updateRate(progress: Int) {
             val value = 0.7f + progress.coerceIn(0, 60) * 0.01f
             rateLabel.text = "Speech speed: " + String.format(java.util.Locale.US, "%.2fx", value)
-            preferences.edit().putFloat("voice_speech_rate", value).apply()
+            saveSetting("settings.voice_speed_save") {
+                preferences.edit().putFloat("voice_speech_rate", value).apply()
+            }
         }
         rate.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -787,7 +795,9 @@ class SettingsActivity : Activity() {
         fun updatePitch(progress: Int) {
             val value = 0.7f + progress.coerceIn(0, 60) * 0.01f
             pitchLabel.text = "Voice pitch: " + String.format(java.util.Locale.US, "%.2fx", value)
-            preferences.edit().putFloat("voice_pitch", value).apply()
+            saveSetting("settings.voice_pitch_save") {
+                preferences.edit().putFloat("voice_pitch", value).apply()
+            }
         }
         pitch.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -821,13 +831,24 @@ class SettingsActivity : Activity() {
             setTextColor(Color.BLACK)
             setBackgroundColor(accent)
             setOnClickListener {
-                preferences.edit()
-                    .putInt("accent", accent)
-                    .putInt("background", background)
-                    .apply()
-                render()
+                if (saveSetting("settings.theme_save") {
+                    preferences.edit()
+                        .putInt("accent", accent)
+                        .putInt("background", background)
+                        .apply()
+                }) render()
             }
         }, matchWrap().apply { topMargin = 10 })
+    }
+
+    private fun saveSetting(component: String, action: () -> Unit): Boolean {
+        return try {
+            action()
+            true
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, component, error)
+            false
+        }
     }
 
     private fun matchWrap() = LinearLayout.LayoutParams(
