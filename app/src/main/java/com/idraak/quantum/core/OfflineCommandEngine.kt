@@ -187,10 +187,10 @@ class OfflineCommandEngine {
             Regex("^(?:open|launch)\\s+youtube\\s+and\\s+search(?:\\s+youtube)?\\s+for\\s+(.+)$", RegexOption.IGNORE_CASE),
             Regex("^youtube\\s+(?:kholo|open)\\s+aur\\s+(.+?)\\s+(?:search|talaash)\\s+(?:karo|kar do)$", RegexOption.IGNORE_CASE),
             Regex("^youtube\\s+(?:kholo|open)\\s+aur\\s+(?:search|talaash)\\s+(?:karo|kar do)\\s+(.+)$", RegexOption.IGNORE_CASE),
-            Regex("^یوٹیوب\\s+کھولو\\s+اور\\s+(.+?)\\s+(?:تلاش\\s+کرو|سرچ\\s+کرو|ڈھونڈو)$"),
-            Regex("^یوٹیوب\\s+کھولو\\s+اور\\s+(?:تلاش|سرچ)\\s+کرو\\s+(.+)$"),
-            Regex("^یوٹیوب\\s+کھول\\s+کر\\s+(.+?)\\s+(?:تلاش\\s+کرو|سرچ\\s+کرو)$"),
-            Regex("^یوٹیوب\\s+کھول\\s+کر\\s+(?:تلاش|سرچ)\\s+کرو\\s+(.+)$"),
+            Regex("^یوٹیوب\\s+(?:کھولو|کھولیں)\\s+اور\\s+(.+?)\\s+(?:تلاش\\s+کرو|تلاش\\s+کریں|سرچ\\s+کرو|سرچ\\s+کریں|ڈھونڈو|ڈھونڈیں)$"),
+            Regex("^یوٹیوب\\s+(?:کھولو|کھولیں)\\s+اور\\s+(?:تلاش|سرچ)\\s+(?:کرو|کریں)\\s+(.+)$"),
+            Regex("^یوٹیوب\\s+کھول\\s+کر\\s+(.+?)\\s+(?:تلاش\\s+کرو|تلاش\\s+کریں|سرچ\\s+کرو|سرچ\\s+کریں)$"),
+            Regex("^یوٹیوب\\s+کھول\\s+کر\\s+(?:تلاش|سرچ)\\s+(?:کرو|کریں)\\s+(.+)$"),
             Regex("^यूट्यूब\\s+खोलो\\s+और\\s+(.+?)\\s+(?:खोजो|सर्च\\s+करो)$", RegexOption.IGNORE_CASE),
             Regex("^यूट्यूब\\s+खोलो\\s+और\\s+(?:खोजो|सर्च\\s+करो)\\s+(.+)$", RegexOption.IGNORE_CASE)
         )
@@ -209,7 +209,7 @@ class OfflineCommandEngine {
                 .removePrefixes("search", "تلاش کرو", "سرچ کرو", "دکھاؤ", "چلاؤ")
                 .removeSuffixes(
                     "search karo", "search", "talaash karo", "talaash",
-                    "تلاش کرو", "سرچ کرو", "ڈھونڈو", "दिखाओ", "खोजो", "सर्च करो", "दिखाओ", "چلاؤ"
+                    "تلاش کرو", "تلاش کریں", "سرچ کرو", "سرچ کریں", "ڈھونڈو", "ڈھونڈیں", "दिखाओ", "खोजो", "सर्च करो", "दिखाओ", "چلاؤ"
                 )
                 .trim()
             if (query.isNotBlank()) return CommandResult(
