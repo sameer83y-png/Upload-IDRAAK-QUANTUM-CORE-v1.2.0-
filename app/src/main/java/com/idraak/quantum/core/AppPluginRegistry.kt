@@ -1,5 +1,6 @@
 package com.idraak.quantum.core
 
+import com.idraak.quantum.IdraakDiagnostics
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -63,7 +64,8 @@ object AppPluginRegistry {
         // CATEGORY_LAUNCHER does not imply CATEGORY_DEFAULT; query all matching launcher activities.
         val matches = try {
             pm.queryIntentActivities(launcher, 0)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(context.applicationContext, "plugins.connected_app_lookup", error)
             emptyList()
         }
         val connected = connectedPackages(context)
