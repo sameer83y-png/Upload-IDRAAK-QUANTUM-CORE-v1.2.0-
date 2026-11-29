@@ -117,6 +117,11 @@ class SettingsActivity : Activity() {
                     val outcome: Any? = try {
                         updater.checkAndDownload(BuildConfig.VERSION_NAME)
                     } catch (error: Exception) {
+                        IdraakDiagnostics.recordNonFatal(
+                            applicationContext,
+                            "updates.manual_check",
+                            error
+                        )
                         error
                     }
                     runOnUiThread {
@@ -147,6 +152,11 @@ class SettingsActivity : Activity() {
                                             ).show()
                                         }
                                     } catch (error: Exception) {
+                                        IdraakDiagnostics.recordNonFatal(
+                                            applicationContext,
+                                            "updates.manual_install_prompt",
+                                            error
+                                        )
                                         android.widget.Toast.makeText(
                                             this@SettingsActivity,
                                             error.message ?: "Could not open Android installer.",
