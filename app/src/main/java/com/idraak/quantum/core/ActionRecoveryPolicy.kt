@@ -56,7 +56,8 @@ object ActionRecoveryPolicy {
             "ایک سے زیادہ ایپس",
             "یہ کام مکمل نہیں ہو سکا",
             "connected نہیں",
-            "سپورٹ نہیں کرتی"
+            "سپورٹ نہیں کرتی",
+            "سہولت نہیں دیتی"
         ).any(message::contains)
     }
 
