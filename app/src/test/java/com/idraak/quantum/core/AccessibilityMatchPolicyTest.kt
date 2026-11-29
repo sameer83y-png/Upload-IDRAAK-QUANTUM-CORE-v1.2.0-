@@ -1,7 +1,9 @@
 package com.idraak.quantum.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AccessibilityMatchPolicyTest {
@@ -41,5 +43,22 @@ class AccessibilityMatchPolicyTest {
     @Test
     fun blankQueryIsRejected() {
         assertNull(AccessibilityMatchPolicy.findUniqueMatchIndex(listOf(listOf("Allow")), "  "))
+    }
+
+    @Test
+    fun safeEditableTargetAllowsVisibleEnabledNonPasswordFields() {
+        assertTrue(AccessibilityMatchPolicy.isSafeEditableTarget(true, true, true, false))
+    }
+
+    @Test
+    fun safeEditableTargetRejectsPasswordFields() {
+        assertFalse(AccessibilityMatchPolicy.isSafeEditableTarget(true, true, true, true))
+    }
+
+    @Test
+    fun safeEditableTargetRejectsHiddenDisabledAndNonEditableFields() {
+        assertFalse(AccessibilityMatchPolicy.isSafeEditableTarget(false, true, true, false))
+        assertFalse(AccessibilityMatchPolicy.isSafeEditableTarget(true, false, true, false))
+        assertFalse(AccessibilityMatchPolicy.isSafeEditableTarget(true, true, false, false))
     }
 }
