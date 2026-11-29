@@ -50,22 +50,8 @@ class IdraakWakeWordService : Service() {
         tts = TextToSpeech(applicationContext) { status ->
             ttsInitialized = true
             if (status == TextToSpeech.SUCCESS) {
-                val supportedLocales = VoiceLanguagePolicy.supportedLocales
-                ttsReady = false
-                for (locale in supportedLocales) {
-                    val result = try {
-                        tts?.setLanguage(locale)
-                    } catch (_: Exception) {
-                        null
-                    }
-                    if (result != null &&
-                        result != TextToSpeech.LANG_MISSING_DATA &&
-                        result != TextToSpeech.LANG_NOT_SUPPORTED
-                    ) {
-                        ttsReady = true
-                        break
-                    }
-                }
+                val engine = tts
+                ttsReady = engine != null && configureSavedUrduSpeech(engine)
                 if (!ttsReady) {
                     pendingSpeech = null
                     speechPending.set(false)
@@ -323,6 +309,43 @@ class IdraakWakeWordService : Service() {
             speak(reply)
             updateNotification("Command processed. Listening for 'Idraak' again.")
         }
+    }
+
+    /**
+     * Keep background replies consistent with the Urdu voice selected in Settings.
+     * If that exact installed voice is unavailable, fall back to the supported Urdu locale.
+     */
+    private fun configureSavedUrduSpeech(engine: TextToSpeech): Boolean {
+        val preferences = getSharedPreferences("idraak_settings", MODE_PRIVATE)
+        val selectedName = preferences.getString("voice_tts_name", null)
+        val selectedVoice = engine.voices?.firstOrNull {
+            it.name == selectedName && it.locale.language.equals("ur", ignoreCase = true)
+        }
+        val selectedResult = if (selectedVoice != null) {
+            try {
+                engine.setVoice(selectedVoice)
+            } catch (_: Exception) {
+                TextToSpeech.ERROR
+            }
+        } else {
+            TextToSpeech.ERROR
+        }
+        val languageResult = if (selectedResult == TextToSpeech.SUCCESS) {
+            TextToSpeech.SUCCESS
+        } else {
+            try {
+                engine.setLanguage(Locale("ur", "PK"))
+            } catch (_: Exception) {
+                TextToSpeech.LANG_NOT_SUPPORTED
+            }
+        }
+        engine.setSpeechRate(
+            preferences.getFloat("voice_speech_rate", 1.0f).coerceIn(0.7f, 1.3f)
+        )
+        engine.setPitch(
+            preferences.getFloat("voice_pitch", 1.0f).coerceIn(0.7f, 1.3f)
+        )
+        return languageResult >= TextToSpeech.SUCCESS
     }
 
     private fun speak(message: String) {
