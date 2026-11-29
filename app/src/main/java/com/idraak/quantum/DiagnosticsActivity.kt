@@ -134,7 +134,8 @@ class DiagnosticsActivity : Activity() {
         return if (file.isFile && file.length() > 0L) {
             try {
                 file.readText(Charsets.UTF_8).takeLast(60_000)
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                IdraakDiagnostics.recordNonFatal(applicationContext, "diagnostics.report_read", error)
                 "Could not read this report."
             }
         } else emptyMessage
