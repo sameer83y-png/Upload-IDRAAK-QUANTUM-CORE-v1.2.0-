@@ -344,6 +344,13 @@ class OfflineCommandEngineTest {
     }
 
     @Test
+    fun trailingPunctuationDoesNotBreakGenericAppLaunch() {
+        assertEquals(CommandAction.OpenApp("calculator"), engine.process("calculator chala do۔").action)
+        assertEquals(CommandAction.OpenApp("calculator"), engine.process("کیلکولیٹر کھولو؟").action)
+        assertEquals(CommandAction.OpenApp("Signal"), engine.process("launch Signal app!").action)
+    }
+
+    @Test
     fun trailingVoicePunctuationDoesNotBreakAppLaunch() {
         assertEquals(CommandAction.OpenApp("whatsapp"), engine.process("واٹس ایپ کھولو؟").action)
         assertEquals(CommandAction.OpenApp("chrome"), engine.process("chrome chalao!").action)
