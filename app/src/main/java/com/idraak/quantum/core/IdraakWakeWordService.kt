@@ -152,7 +152,7 @@ class IdraakWakeWordService : Service() {
             kws = createdSpotter
             spotter = createdSpotter
             val activeSpotter = createdSpotter
-            val createdStream = activeSpotter.createStream("Idraak")
+            val createdStream = activeSpotter.createStream()
                 ?: throw IllegalStateException("Wake phrase stream could not be created.")
             stream = createdStream
             wakeStream = createdStream
