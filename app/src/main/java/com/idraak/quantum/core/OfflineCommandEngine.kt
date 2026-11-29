@@ -184,9 +184,13 @@ class OfflineCommandEngine {
         val compositeYoutubePatterns = listOf(
             Regex("^(?:open|launch)\\s+youtube\\s+and\\s+search(?:\\s+youtube)?\\s+for\\s+(.+)$", RegexOption.IGNORE_CASE),
             Regex("^youtube\\s+(?:kholo|open)\\s+aur\\s+(.+?)\\s+(?:search|talaash)\\s+(?:karo|kar do)$", RegexOption.IGNORE_CASE),
+            Regex("^youtube\\s+(?:kholo|open)\\s+aur\\s+(?:search|talaash)\\s+(?:karo|kar do)\\s+(.+)$", RegexOption.IGNORE_CASE),
             Regex("^یوٹیوب\\s+کھولو\\s+اور\\s+(.+?)\\s+(?:تلاش\\s+کرو|سرچ\\s+کرو|ڈھونڈو)$"),
+            Regex("^یوٹیوب\\s+کھولو\\s+اور\\s+(?:تلاش|سرچ)\\s+کرو\\s+(.+)$"),
             Regex("^یوٹیوب\\s+کھول\\s+کر\\s+(.+?)\\s+(?:تلاش\\s+کرو|سرچ\\s+کرو)$"),
-            Regex("^यूट्यूब\\s+खोलो\\s+और\\s+(.+?)\\s+(?:खोजो|सर्च\\s+करो)$", RegexOption.IGNORE_CASE)
+            Regex("^یوٹیوب\\s+کھول\\s+کر\\s+(?:تلاش|سرچ)\\s+کرو\\s+(.+)$"),
+            Regex("^यूट्यूब\\s+खोलो\\s+और\\s+(.+?)\\s+(?:खोजो|सर्च\\s+करो)$", RegexOption.IGNORE_CASE),
+            Regex("^यूट्यूब\\s+खोलो\\s+और\\s+(?:खोजो|सर्च\\s+करो)\\s+(.+)$", RegexOption.IGNORE_CASE)
         )
         val compositeYoutubeQuery = compositeYoutubePatterns.firstNotNullOfOrNull { it.find(original)?.groupValues?.get(1)?.trim() }
         if (!compositeYoutubeQuery.isNullOrBlank()) {
