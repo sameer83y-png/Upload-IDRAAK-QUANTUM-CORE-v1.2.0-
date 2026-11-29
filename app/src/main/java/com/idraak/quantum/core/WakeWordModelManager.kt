@@ -1,6 +1,7 @@
 package com.idraak.quantum.core
 
 import android.content.Context
+import com.idraak.quantum.IdraakDiagnostics
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import java.io.BufferedInputStream
@@ -11,7 +12,8 @@ import java.net.URL
 
 /** Downloads and safely extracts the official sherpa-onnx English KWS model once. */
 class WakeWordModelManager(context: Context) {
-    private val root = File(context.applicationContext.filesDir, "wake-word")
+    private val appContext = context.applicationContext
+    private val root = File(appContext.filesDir, "wake-word")
     private val modelDir = File(root, MODEL_DIR)
     private val archive = File(root, "kws-model.tar.bz2")
     private val partial = File(root, "kws-model.tar.bz2.part")
@@ -23,11 +25,16 @@ class WakeWordModelManager(context: Context) {
 
     @Synchronized
     fun prepare(): ModelFiles {
-        root.mkdirs()
-        findFiles()?.let { return it }
-        download()
-        extract()
-        return findFiles() ?: throw IllegalStateException("Wake-word model files are incomplete.")
+        return try {
+            root.mkdirs()
+            findFiles()?.let { return it }
+            download()
+            extract()
+            findFiles() ?: throw IllegalStateException("Wake-word model files are incomplete.")
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(appContext, "voice.wake_word_model_prepare", error)
+            throw error
+        }
     }
 
     private fun download() {
