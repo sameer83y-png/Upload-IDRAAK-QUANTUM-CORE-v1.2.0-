@@ -25,13 +25,18 @@ class GeminiKeyStore(context: Context) {
         require(clean.length <= MAX_API_KEY_LENGTH && clean.none(Char::isWhitespace)) {
             "Gemini API key must be 512 characters or fewer and contain no spaces."
         }
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-        val encrypted = cipher.doFinal(clean.toByteArray(Charsets.UTF_8))
-        preferences.edit()
-            .putString(KEY_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
-            .putString(KEY_DATA, Base64.encodeToString(encrypted, Base64.NO_WRAP))
-            .apply()
+        try {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+            val encrypted = cipher.doFinal(clean.toByteArray(Charsets.UTF_8))
+            preferences.edit()
+                .putString(KEY_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+                .putString(KEY_DATA, Base64.encodeToString(encrypted, Base64.NO_WRAP))
+                .apply()
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(appContext, "security.gemini_key_save", error)
+            throw error
+        }
     }
 
     fun read(): String? {
@@ -48,7 +53,12 @@ class GeminiKeyStore(context: Context) {
     }
 
     fun clear() {
-        preferences.edit().remove(KEY_IV).remove(KEY_DATA).apply()
+        try {
+            preferences.edit().remove(KEY_IV).remove(KEY_DATA).apply()
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(appContext, "security.gemini_key_clear", error)
+            throw error
+        }
     }
 
     private fun getOrCreateKey(): SecretKey {
