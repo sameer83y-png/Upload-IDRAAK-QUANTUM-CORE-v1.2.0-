@@ -218,8 +218,12 @@ class IdraakCommandProcessor(
             val fact = command.drop(categoryPrefix.first.length).trim()
             if (fact.isBlank()) return "کیا محفوظ کرنا ہے؟"
             return try {
-                memoryStore.remember(fact, category = categoryPrefix.second, source = "user")
-                "یہ بات ${categoryPrefix.second} کی قسم میں آف لائن میموری میں محفوظ کر دی گئی۔"
+                val savedId = memoryStore.remember(fact, category = categoryPrefix.second, source = "user")
+                if (savedId > 0L) {
+                    "یہ بات ${categoryPrefix.second} کی قسم میں آف لائن میموری میں محفوظ کر دی گئی۔"
+                } else {
+                    "میموری محفوظ نہیں ہو سکی؛ مقامی اسٹوریج دستیاب نہیں۔"
+                }
             } catch (error: Exception) {
                 recordDiagnostic("processor.memory_write", error)
                 "میموری محفوظ نہیں ہو سکی: " + (error.localizedMessage ?: "storage error")
@@ -234,8 +238,12 @@ class IdraakCommandProcessor(
             val fact = command.drop(rememberPrefix.length).trim()
             if (fact.isBlank()) return "Please tell me what you want me to remember."
             return try {
-                memoryStore.remember(fact)
-                "یہ بات اس فون کی آف لائن میموری میں محفوظ کر دی گئی۔"
+                val savedId = memoryStore.remember(fact)
+                if (savedId > 0L) {
+                    "یہ بات اس فون کی آف لائن میموری میں محفوظ کر دی گئی۔"
+                } else {
+                    "میموری محفوظ نہیں ہو سکی؛ مقامی اسٹوریج دستیاب نہیں۔"
+                }
             } catch (error: Exception) {
                 recordDiagnostic("processor.memory_write", error)
                 "میموری محفوظ نہیں ہو سکی: " + (error.localizedMessage ?: "storage error")
