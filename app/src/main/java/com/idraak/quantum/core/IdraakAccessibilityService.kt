@@ -710,6 +710,50 @@ class IdraakAccessibilityService : AccessibilityService() {
         return field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments)
     }
 
+    /** Moves a collapsed cursor to the start of the adjacent sentence in a safe field. */
+    private fun moveFocusedCursorBySentence(forward: Boolean): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val focusedFields = allNodes(root).filter { node ->
+            node.isVisibleToUser && node.isEnabled && node.isEditable &&
+                node.isFocused && !node.isPassword
+        }
+        if (focusedFields.size != 1) return false
+        val field = focusedFields.single()
+        val text = field.text?.toString() ?: return false
+        val cursor = field.textSelectionStart
+        if (text.isEmpty() || cursor < 0 || field.textSelectionEnd != cursor ||
+            cursor > text.length
+        ) return false
+
+        val iterator = BreakIterator.getSentenceInstance(Locale.ROOT)
+        iterator.setText(text)
+        val starts = ArrayList<Int>()
+        var start = iterator.first()
+        while (true) {
+            val end = iterator.next()
+            if (end == BreakIterator.DONE) break
+            var cleanStart = start
+            while (cleanStart < end && text[cleanStart].isWhitespace()) cleanStart++
+            if (cleanStart < end) starts.add(cleanStart)
+            start = end
+        }
+        if (starts.isEmpty()) return false
+
+        val destination = if (forward) {
+            starts.firstOrNull { it > cursor }
+        } else {
+            starts.lastOrNull { it < cursor }
+                ?: starts.firstOrNull { it == cursor }
+        } ?: return false
+        if (destination == cursor) return false
+
+        val arguments = Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, destination)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, destination)
+        }
+        return field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments)
+    }
+
     /** Moves the collapsed cursor to the start or end of its current logical line. */
     private fun moveFocusedCursorToLineEdge(toEnd: Boolean): Boolean {
         val root = rootInActiveWindow ?: return false
@@ -1289,6 +1333,7 @@ class IdraakAccessibilityService : AccessibilityService() {
         fun selectCurrentLine(): Boolean = activeService?.selectCurrentLine() == true
         fun selectAdjacentLine(forward: Boolean): Boolean = activeService?.selectAdjacentLine(forward) == true
         fun moveCursorByLine(forward: Boolean): Boolean = activeService?.moveFocusedCursorByLine(forward) == true
+        fun moveCursorBySentence(forward: Boolean): Boolean = activeService?.moveFocusedCursorBySentence(forward) == true
         fun moveCursorToLineEdge(toEnd: Boolean): Boolean = activeService?.moveFocusedCursorToLineEdge(toEnd) == true
         fun selectWordAtCursor(): Boolean = activeService?.selectWordAtCursor() == true
         fun selectExactText(phrase: String): Boolean =
