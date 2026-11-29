@@ -2,8 +2,10 @@ package com.idraak.quantum.core
 
 import android.content.ContentValues
 import android.content.Context
+import android.database.SQLException
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import com.idraak.quantum.IdraakDiagnostics
 
 data class MemoryRecord(
     val id: Long,
@@ -29,6 +31,17 @@ data class MemoryCorrection(
  */
 class LocalMemoryStore(context: Context) :
     SQLiteOpenHelper(context.applicationContext, DATABASE_NAME, null, DATABASE_VERSION) {
+
+    private inline fun <T> withDatabaseDiagnostics(
+        component: String,
+        fallback: T,
+        operation: () -> T
+    ): T = try {
+        operation()
+    } catch (error: SQLException) {
+        IdraakDiagnostics.recordNonFatal(context.applicationContext, component, error)
+        fallback
+    }
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -80,7 +93,9 @@ class LocalMemoryStore(context: Context) :
             put("created_at", now)
             put("updated_at", now)
         }
-        return writableDatabase.insertOrThrow("memories", null, values)
+        return withDatabaseDiagnostics("memory.database_remember", -1L) {
+            writableDatabase.insertOrThrow("memories", null, values)
+        }
     }
 
     fun search(query: String, limit: Int = 50): List<MemoryRecord> {
@@ -122,7 +137,9 @@ class LocalMemoryStore(context: Context) :
     fun forgetMatching(query: String): Int {
         val clean = query.trim()
         if (clean.isEmpty()) return 0
-        return writableDatabase.delete("memories", "content = ?", arrayOf(clean))
+        return withDatabaseDiagnostics("memory.database_forget", 0) {
+            writableDatabase.delete("memories", "content = ?", arrayOf(clean))
+        }
     }
 
     fun correct(previousValue: String, correctedValue: String, reason: String = "User correction"): Boolean {
@@ -143,6 +160,7 @@ class LocalMemoryStore(context: Context) :
             "Credentials and authentication codes must not be stored in correction history."
         }
 
+        return withDatabaseDiagnostics("memory.database_correct", false) {
         val db = writableDatabase
         val now = System.currentTimeMillis()
         db.beginTransaction()
@@ -170,29 +188,32 @@ class LocalMemoryStore(context: Context) :
             }
             val changed = db.update("memories", update, "content = ?", arrayOf(previous)) > 0
             db.setTransactionSuccessful()
-            return changed
+            changed
         } finally {
             db.endTransaction()
+        }
         }
     }
 
     fun correctionHistory(limit: Int = 50): List<MemoryCorrection> {
-        val items = mutableListOf<MemoryCorrection>()
-        readableDatabase.rawQuery(
-            "SELECT id, previous_value, corrected_value, reason, created_at FROM corrections ORDER BY id DESC LIMIT ?",
-            arrayOf(limit.coerceIn(1, 100).toString())
-        ).use { cursor ->
-            while (cursor.moveToNext()) {
-                items += MemoryCorrection(
-                    id = cursor.getLong(0),
-                    previousValue = cursor.getString(1),
-                    correctedValue = cursor.getString(2),
-                    reason = cursor.getString(3),
-                    createdAt = cursor.getLong(4)
-                )
+        return withDatabaseDiagnostics("memory.database_correction_history", emptyList()) {
+            val items = mutableListOf<MemoryCorrection>()
+            readableDatabase.rawQuery(
+                "SELECT id, previous_value, corrected_value, reason, created_at FROM corrections ORDER BY id DESC LIMIT ?",
+                arrayOf(limit.coerceIn(1, 100).toString())
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    items += MemoryCorrection(
+                        id = cursor.getLong(0),
+                        previousValue = cursor.getString(1),
+                        correctedValue = cursor.getString(2),
+                        reason = cursor.getString(3),
+                        createdAt = cursor.getLong(4)
+                    )
+                }
             }
+            items
         }
-        return items
     }
 
     private fun readMemories(
@@ -200,29 +221,31 @@ class LocalMemoryStore(context: Context) :
         selectionArgs: Array<String>?,
         limit: Int
     ): List<MemoryRecord> {
-        val items = mutableListOf<MemoryRecord>()
-        readableDatabase.query(
-            "memories",
-            arrayOf("id", "category", "content", "source", "created_at", "updated_at"),
-            selection,
-            selectionArgs,
-            null,
-            null,
-            "updated_at DESC",
-            limit.toString()
-        ).use { cursor ->
-            while (cursor.moveToNext()) {
-                items += MemoryRecord(
-                    id = cursor.getLong(0),
-                    category = cursor.getString(1),
-                    content = cursor.getString(2),
-                    source = cursor.getString(3),
-                    createdAt = cursor.getLong(4),
-                    updatedAt = cursor.getLong(5)
-                )
+        return withDatabaseDiagnostics("memory.database_read", emptyList()) {
+            val items = mutableListOf<MemoryRecord>()
+            readableDatabase.query(
+                "memories",
+                arrayOf("id", "category", "content", "source", "created_at", "updated_at"),
+                selection,
+                selectionArgs,
+                null,
+                null,
+                "updated_at DESC",
+                limit.toString()
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    items += MemoryRecord(
+                        id = cursor.getLong(0),
+                        category = cursor.getString(1),
+                        content = cursor.getString(2),
+                        source = cursor.getString(3),
+                        createdAt = cursor.getLong(4),
+                        updatedAt = cursor.getLong(5)
+                    )
+                }
             }
+            items
         }
-        return items
     }
 
     companion object {
