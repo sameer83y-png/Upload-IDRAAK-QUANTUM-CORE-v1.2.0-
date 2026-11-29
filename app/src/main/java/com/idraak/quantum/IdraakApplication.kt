@@ -50,6 +50,7 @@ object IdraakDiagnostics {
     }
 
     /** Record a short technical milestone. Do not pass user text or secrets. */
+    @Synchronized
     @JvmStatic
     fun recordEvent(context: android.content.Context, event: String) {
         val safeEvent = event
@@ -70,6 +71,7 @@ object IdraakDiagnostics {
     }
 
     /** Call this from catch blocks for unexpected failures; pass a fixed component name. */
+    @Synchronized
     @JvmStatic
     fun recordNonFatal(
         context: android.content.Context,
@@ -80,10 +82,14 @@ object IdraakDiagnostics {
             .replace(Regex("[^A-Za-z0-9_.:-]"), "_")
             .take(80)
         try {
+            val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
             val report = buildString {
-                appendLine("NON-FATAL FAILURE")
+                appendLine("IDRAAK NON-FATAL FAILURE REPORT")
                 appendLine("Time: ${timestamp()}")
+                appendLine("App: ${context.packageName}")
+                appendLine("Version: ${packageInfo.versionName ?: "unknown"} (${packageInfo.versionCode})")
                 appendLine("Component: ${safeComponent.ifBlank { "unknown" }}")
+                appendLine("Thread: ${Thread.currentThread().name}")
                 appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
                 appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
                 appendLine()
