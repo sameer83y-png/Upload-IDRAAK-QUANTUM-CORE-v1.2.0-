@@ -43,7 +43,13 @@ class IdraakCommandProcessor(
             return completed(command, direct)
         }
 
-        val memory = handleMemory(command)
+        // Memory is optional to command execution. A damaged, locked, or unavailable
+        // local database must return a clear Urdu message instead of crashing voice handling.
+        val memory = try {
+            handleMemory(command)
+        } catch (_: Exception) {
+            "آف لائن میموری اس وقت دستیاب نہیں؛ باقی کمانڈز معمول کے مطابق استعمال کر سکتے ہیں۔"
+        }
         if (memory != null) return completed(command, memory)
 
         val learning = handleLearning(command)
