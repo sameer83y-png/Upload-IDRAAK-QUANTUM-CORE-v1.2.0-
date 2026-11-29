@@ -403,6 +403,20 @@ class IdraakCommandProcessor(
             }
         }
 
+        val lineEdge = MoveCursorToLineEdgeCommandParser.parse(command)
+        if (lineEdge != null) {
+            if (!IdraakAccessibilityService.isConnected()) {
+                return "کرسر کو موجودہ سطر کے شروع یا آخر میں لے جانے کے لیے Idraak Accessibility فعال کریں۔"
+            }
+            val toEnd = lineEdge == LineEdgePosition.END
+            return if (IdraakAccessibilityService.moveCursorToLineEdge(toEnd)) {
+                if (toEnd) "کرسر موجودہ سطر کے آخر میں منتقل کر دیا۔"
+                else "کرسر موجودہ سطر کے شروع میں منتقل کر دیا۔"
+            } else {
+                "کرسر منتقل نہیں ہوا؛ عام editable فیلڈ میں غیر منتخب کرسر رکھیں۔ پاس ورڈ فیلڈ محفوظ رہے گی۔"
+            }
+        }
+
         val lineMoveDirection = MoveCursorByLineCommandParser.parse(command)
         if (lineMoveDirection != null) {
             if (!IdraakAccessibilityService.isConnected()) {

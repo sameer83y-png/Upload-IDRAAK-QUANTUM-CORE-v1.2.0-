@@ -710,6 +710,31 @@ class IdraakAccessibilityService : AccessibilityService() {
         return field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments)
     }
 
+    /** Moves the collapsed cursor to the start or end of its current logical line. */
+    private fun moveFocusedCursorToLineEdge(toEnd: Boolean): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val focusedFields = allNodes(root).filter { node ->
+            node.isVisibleToUser && node.isEnabled && node.isEditable &&
+                node.isFocused && !node.isPassword
+        }
+        if (focusedFields.size != 1) return false
+        val field = focusedFields.single()
+        val text = field.text?.toString() ?: return false
+        val cursor = field.textSelectionStart
+        if (cursor < 0 || field.textSelectionEnd != cursor || cursor > text.length) return false
+
+        val start = text.lastIndexOf('\n', (cursor - 1).coerceAtLeast(0))
+            .let { if (cursor == 0 || it < 0) 0 else it + 1 }
+        var end = text.indexOf('\n', cursor).let { if (it < 0) text.length else it }
+        if (end > start && text[end - 1] == '\r') end--
+        val destination = if (toEnd) end else start
+        val arguments = Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, destination)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, destination)
+        }
+        return field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments)
+    }
+
     /** Moves a collapsed cursor vertically by one logical text line, preserving its column. */
     private fun moveFocusedCursorByLine(forward: Boolean): Boolean {
         val root = rootInActiveWindow ?: return false
@@ -1264,6 +1289,7 @@ class IdraakAccessibilityService : AccessibilityService() {
         fun selectCurrentLine(): Boolean = activeService?.selectCurrentLine() == true
         fun selectAdjacentLine(forward: Boolean): Boolean = activeService?.selectAdjacentLine(forward) == true
         fun moveCursorByLine(forward: Boolean): Boolean = activeService?.moveFocusedCursorByLine(forward) == true
+        fun moveCursorToLineEdge(toEnd: Boolean): Boolean = activeService?.moveFocusedCursorToLineEdge(toEnd) == true
         fun selectWordAtCursor(): Boolean = activeService?.selectWordAtCursor() == true
         fun selectExactText(phrase: String): Boolean =
             activeService?.selectExactFocusedText(phrase) == true
