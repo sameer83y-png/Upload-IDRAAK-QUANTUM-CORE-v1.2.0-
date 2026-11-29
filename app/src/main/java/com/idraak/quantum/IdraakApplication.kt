@@ -4,8 +4,6 @@ import android.app.Application
 import android.os.Build
 import java.io.File
 import java.io.FileOutputStream
-import java.io.PrintWriter
-import java.io.StringWriter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -134,9 +132,20 @@ object IdraakDiagnostics {
     }
 
     private fun stackTraceOf(error: Throwable): String {
-        val writer = StringWriter()
-        error.printStackTrace(PrintWriter(writer))
-        return writer.toString()
+        // Record exception types and code locations, but omit exception messages:
+        // platform/library messages can sometimes contain user-provided text.
+        return buildString {
+            var current: Throwable? = error
+            var depth = 0
+            while (current != null && depth < 8) {
+                appendLine(if (depth == 0) current.javaClass.name else "Caused by: ${current.javaClass.name}")
+                current.stackTrace.take(80).forEach { frame ->
+                    appendLine("    at ${frame.className}.${frame.methodName}(${frame.fileName ?: "Unknown"}:${frame.lineNumber})")
+                }
+                current = current.cause
+                depth++
+            }
+        }
     }
 
     private fun diagnosticsDirectory(context: android.content.Context): File =
