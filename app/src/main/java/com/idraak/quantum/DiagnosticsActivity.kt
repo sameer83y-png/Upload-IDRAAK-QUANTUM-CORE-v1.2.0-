@@ -56,6 +56,12 @@ class DiagnosticsActivity : Activity() {
         addAction(root, "VIEW ARCHIVED REPORTS") {
             showArchivedReports()
         }
+        addAction(root, "VIEW LATEST ANDROID EXIT REPORT") {
+            showReport("latest_system_exit.txt", "No Android process-exit report has been recorded.")
+        }
+        addAction(root, "VIEW ANDROID EXIT HISTORY") {
+            showReport("system_exit_history.log", "No Android process-exit history has been recorded.")
+        }
         addAction(root, "VIEW EVENT HISTORY") {
             showReport("events.log", "No diagnostic events have been recorded.")
         }
@@ -135,6 +141,8 @@ class DiagnosticsActivity : Activity() {
             "latest_issue.txt",
             "crash_history.log",
             "issue_history.log",
+            "latest_system_exit.txt",
+            "system_exit_history.log",
             "events.log"
         )
         var deleted = 0
