@@ -229,6 +229,14 @@ class LocalMemoryStore(context: Context) :
             """\b(api[- ]?key|access token|refresh token|secret key|private key)\s+[A-Za-z0-9_-]{12,}\b""",
             RegexOption.IGNORE_CASE
         )
+        private val LOCALIZED_CREDENTIAL_ASSIGNMENT = Regex(
+            """(?:پاس\s*ورڈ|پاسورڈ|پن|او\s*ٹی\s*پی|اوٹیپی|تصدیقی\s*کوڈ|خفیہ\s*کلید|رسائی\s*ٹوکن|पासवर्ड|पिन|ओटीपी|सत्यापन\s*कोड|गुप्त\s*कुंजी|एक्सेस\s*टोकन)\s*(?:ہے|है|:|=|->)\s*\S+""",
+            RegexOption.IGNORE_CASE
+        )
+        private val LOCALIZED_CODE_ASSIGNMENT = Regex(
+            """(?:پاس\s*ورڈ|پاسورڈ|پن|او\s*ٹی\s*پی|اوٹیپی|تصدیقی\s*کوڈ|पासवर्ड|पिन|ओटीपी|सत्यापन\s*कोड)\s*[:=]?\s*\p{Nd}{4,8}(?!\p{Nd})""",
+            RegexOption.IGNORE_CASE
+        )
         private val TOKEN_PATTERN = Regex(
             """\b(?:sk-[A-Za-z0-9_-]{12,}|AIza[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b"""
         )
@@ -236,6 +244,8 @@ class LocalMemoryStore(context: Context) :
         internal fun containsCredentialMaterial(value: String): Boolean =
             CREDENTIAL_ASSIGNMENT.containsMatchIn(value) ||
                 CODE_ASSIGNMENT.containsMatchIn(value) ||
+                LOCALIZED_CREDENTIAL_ASSIGNMENT.containsMatchIn(value) ||
+                LOCALIZED_CODE_ASSIGNMENT.containsMatchIn(value) ||
                 TOKEN_ASSIGNMENT.containsMatchIn(value) ||
                 TOKEN_PATTERN.containsMatchIn(value)
 

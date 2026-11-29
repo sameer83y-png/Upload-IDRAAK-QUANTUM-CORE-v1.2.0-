@@ -14,6 +14,15 @@ class LocalMemoryCredentialGuardTest {
     }
 
     @Test
+    fun detectsUrduAndHindiCredentialAssignmentsAndNumericCodes() {
+        assertTrue(LocalMemoryStore.containsCredentialMaterial("میرا پاس ورڈ: Example123"))
+        assertTrue(LocalMemoryStore.containsCredentialMaterial("او ٹی پی ۱۲۳۴۵۶"))
+        assertTrue(LocalMemoryStore.containsCredentialMaterial("میرا پاسورڈ ہے Secret123"))
+        assertTrue(LocalMemoryStore.containsCredentialMaterial("ओटीपी १२३४५६"))
+        assertTrue(LocalMemoryStore.containsCredentialMaterial("पिन: 4829"))
+    }
+
+    @Test
     fun detectsCommonApiAndSessionTokens() {
         assertTrue(LocalMemoryStore.containsCredentialMaterial("API key: sk-1234567890abcdef"))
         assertTrue(LocalMemoryStore.containsCredentialMaterial("token eyJabcdefghijklmnopqrstuvwxyz.abcdefghijk.abcdefghijk"))
