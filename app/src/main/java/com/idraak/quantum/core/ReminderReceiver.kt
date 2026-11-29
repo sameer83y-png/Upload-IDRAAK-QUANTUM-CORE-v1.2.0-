@@ -67,15 +67,29 @@ class ReminderReceiver : BroadcastReceiver() {
             val records = prefs.getStringSet(RECORDS, emptySet()).orEmpty().toList()
             for (record in records) {
                 val parts = record.split("|", limit = 3)
-                if (parts.size != 3) continue
-                val id = parts[0].toIntOrNull() ?: continue
-                val trigger = parts[1].toLongOrNull() ?: continue
-                val message = try {
-                    String(Base64.getUrlDecoder().decode(parts[2]), Charsets.UTF_8)
-                } catch (_: Exception) {
+                if (parts.size != 3) {
+                    IdraakDiagnostics.recordNonFatal(context.applicationContext, "reminders.restore_record", IllegalArgumentException("Invalid reminder record format."))
                     continue
                 }
-                scheduleStored(context, id, trigger, message)
+                val id = parts[0].toIntOrNull() ?: run {
+                    IdraakDiagnostics.recordNonFatal(context.applicationContext, "reminders.restore_record", IllegalArgumentException("Invalid reminder ID."))
+                    continue
+                }
+                val trigger = parts[1].toLongOrNull() ?: run {
+                    IdraakDiagnostics.recordNonFatal(context.applicationContext, "reminders.restore_record", IllegalArgumentException("Invalid reminder time."))
+                    continue
+                }
+                val message = try {
+                    String(Base64.getUrlDecoder().decode(parts[2]), Charsets.UTF_8)
+                } catch (error: Exception) {
+                    IdraakDiagnostics.recordNonFatal(context.applicationContext, "reminders.restore_decode", error)
+                    continue
+                }
+                try {
+                    scheduleStored(context, id, trigger, message)
+                } catch (error: Exception) {
+                    IdraakDiagnostics.recordNonFatal(context.applicationContext, "reminders.restore_schedule", error)
+                }
             }
         }
 
