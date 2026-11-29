@@ -246,7 +246,7 @@ class SettingsActivity : Activity() {
             }
         }, matchWrap().apply { topMargin = 6 })
         root.addView(TextView(this).apply {
-            text = "Gemini is optional and uses your own API key. Unknown commands may be sent to Google when Gemini is enabled. Phone actions remain controlled by Idraak's offline engine; Gemini cannot execute them directly."
+            text = "Gemini settings are saved for future integration. In the current offline-first build, Gemini is not called: unknown commands remain on this device and ask for clarification. Phone actions are handled only by Idraak's offline engine."
             textSize = 10f
             setTextColor(Color.LTGRAY)
             setPadding(4, 8, 4, 14)
