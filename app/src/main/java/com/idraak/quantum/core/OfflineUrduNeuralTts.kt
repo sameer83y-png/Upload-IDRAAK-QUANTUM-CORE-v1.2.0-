@@ -1,6 +1,7 @@
 package com.idraak.quantum.core
 
 import android.content.Context
+import com.idraak.quantum.IdraakDiagnostics
 import com.github.csukuangfj.piper.phonemize.piperPhonemizeInitialize
 import com.github.csukuangfj.piper.phonemize.piperPhonemizeText
 import com.k2fsa.sherpa.onnx.GenerationConfig
@@ -32,11 +33,16 @@ class OfflineUrduNeuralTts(context: Context) {
 
     @Synchronized
     fun prepare(onProgress: (Int) -> Unit = {}) {
-        if (isModelReady()) return
-        downloadRoot.mkdirs()
-        downloadModel(onProgress)
-        extractModel()
-        check(isModelReady()) { "اردو نیورل وائس ماڈل مکمل طور پر انسٹال نہیں ہو سکا۔" }
+        try {
+            if (isModelReady()) return
+            downloadRoot.mkdirs()
+            downloadModel(onProgress)
+            extractModel()
+            check(isModelReady()) { "اردو نیورل وائس ماڈل مکمل طور پر انسٹال نہیں ہو سکا۔" }
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(appContext, "voice.urdu_tts_model_prepare", error)
+            throw error
+        }
     }
 
     @Synchronized
