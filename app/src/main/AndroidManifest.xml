@@ -39,7 +39,7 @@
     </queries>
 
     <application
-        <activity\n            android:name=".OfflineUrduNeuralVoiceActivity"\n            android:exported="false" />\n        android:allowBackup="false"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="Idraak Quantum"
@@ -78,6 +78,9 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+        <activity
+            android:name=".OfflineUrduNeuralVoiceActivity"
+            android:exported="false" />
         <activity
             android:name=".PluginManagerActivity"
             android:exported="false" />
