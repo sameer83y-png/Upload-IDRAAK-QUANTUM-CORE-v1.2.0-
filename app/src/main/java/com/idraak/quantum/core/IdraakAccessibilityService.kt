@@ -734,6 +734,51 @@ class IdraakAccessibilityService : AccessibilityService() {
         return field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments)
     }
 
+    /** Selects the sentence before/after the cursor, or the containing sentence, safely. */
+    private fun selectAdjacentSentence(forward: Boolean): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val focusedFields = allNodes(root).filter { node ->
+            node.isVisibleToUser && node.isEnabled && node.isEditable &&
+                node.isFocused && !node.isPassword
+        }
+        if (focusedFields.size != 1) return false
+        val field = focusedFields.single()
+        val text = field.text?.toString() ?: return false
+        val cursor = field.textSelectionStart
+        if (text.isEmpty() || cursor < 0 || field.textSelectionEnd != cursor ||
+            cursor > text.length
+        ) return false
+
+        val iterator = BreakIterator.getSentenceInstance(Locale.ROOT)
+        iterator.setText(text)
+        val candidates = ArrayList<Pair<Int, Int>>()
+        var start = iterator.first()
+        while (true) {
+            val end = iterator.next()
+            if (end == BreakIterator.DONE) break
+            var cleanStart = start
+            var cleanEnd = end
+            while (cleanStart < cleanEnd && text[cleanStart].isWhitespace()) cleanStart++
+            while (cleanEnd > cleanStart && text[cleanEnd - 1].isWhitespace()) cleanEnd--
+            if (cleanEnd > cleanStart) candidates.add(cleanStart to cleanEnd)
+            start = end
+        }
+
+        val selected = candidates.firstOrNull { (a, b) ->
+            cursor > a && cursor < b
+        } ?: if (forward) {
+            candidates.firstOrNull { (a, _) -> a >= cursor }
+        } else {
+            candidates.lastOrNull { (_, b) -> b <= cursor }
+        } ?: return false
+
+        val arguments = Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, selected.first)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, selected.second)
+        }
+        return field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments)
+    }
+
     /** Selects the nearest previous or next word at a collapsed cursor in one safe field. */
     private fun selectAdjacentWord(forward: Boolean): Boolean {
         val root = rootInActiveWindow ?: return false
@@ -1111,6 +1156,7 @@ class IdraakAccessibilityService : AccessibilityService() {
             activeService?.replaceSelectedFocusedText(replacement) == true
         fun selectQuotedTextAtCursor(): Boolean = activeService?.selectQuotedTextAtCursor() == true
         fun selectAdjacentWord(forward: Boolean): Boolean = activeService?.selectAdjacentWord(forward) == true
+        fun selectAdjacentSentence(forward: Boolean): Boolean = activeService?.selectAdjacentSentence(forward) == true
         fun selectBracketedTextAtCursor(): Boolean = activeService?.selectBracketedTextAtCursor() == true
         fun selectCurrentSentence(): Boolean = activeService?.selectCurrentSentence() == true
         fun selectCurrentParagraph(): Boolean = activeService?.selectCurrentParagraph() == true
