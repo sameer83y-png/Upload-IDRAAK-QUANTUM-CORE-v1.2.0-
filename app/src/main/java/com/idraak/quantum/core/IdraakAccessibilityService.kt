@@ -629,6 +629,45 @@ class IdraakAccessibilityService : AccessibilityService() {
         return field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments)
     }
 
+    /** Selects the adjacent non-empty line at a collapsed cursor in a safe text field. */
+    private fun selectAdjacentLine(forward: Boolean): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val focusedFields = allNodes(root).filter { node ->
+            node.isVisibleToUser && node.isEnabled && node.isEditable &&
+                node.isFocused && !node.isPassword
+        }
+        if (focusedFields.size != 1) return false
+        val field = focusedFields.single()
+        val text = field.text?.toString() ?: return false
+        val cursor = field.textSelectionStart
+        if (text.isEmpty() || cursor < 0 || field.textSelectionEnd != cursor ||
+            cursor > text.length
+        ) return false
+
+        val ranges = Regex("[^\\r\\n]+").findAll(text).mapNotNull { match ->
+            var start = match.range.first
+            var end = match.range.last + 1
+            while (start < end && text[start].isWhitespace()) start++
+            while (end > start && text[end - 1].isWhitespace()) end--
+            if (end > start) start to end else null
+        }.toList()
+        if (ranges.isEmpty()) return false
+
+        val selected = ranges.firstOrNull { (start, end) ->
+            cursor > start && cursor < end
+        } ?: if (forward) {
+            ranges.firstOrNull { (start, _) -> start >= cursor }
+        } else {
+            ranges.lastOrNull { (_, end) -> end <= cursor }
+        } ?: return false
+
+        val arguments = Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, selected.first)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, selected.second)
+        }
+        return field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments)
+    }
+
     /** Selects the word at the cursor in one focused, visible, editable, non-password field. */
     private fun selectWordAtCursor(): Boolean {
         val root = rootInActiveWindow ?: return false
@@ -1186,6 +1225,7 @@ class IdraakAccessibilityService : AccessibilityService() {
         fun selectCurrentParagraph(): Boolean = activeService?.selectCurrentParagraph() == true
         fun selectAdjacentParagraph(forward: Boolean): Boolean = activeService?.selectAdjacentParagraph(forward) == true
         fun selectCurrentLine(): Boolean = activeService?.selectCurrentLine() == true
+        fun selectAdjacentLine(forward: Boolean): Boolean = activeService?.selectAdjacentLine(forward) == true
         fun selectWordAtCursor(): Boolean = activeService?.selectWordAtCursor() == true
         fun selectExactText(phrase: String): Boolean =
             activeService?.selectExactFocusedText(phrase) == true
