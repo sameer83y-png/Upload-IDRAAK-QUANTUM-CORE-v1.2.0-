@@ -51,8 +51,19 @@ class AndroidActionExecutor(private val context: Context) {
             is CommandAction.ShareTextToApp -> {
                 val packageName = AppPluginRegistry.findConnectedPackage(context, action.appName)
                 when {
-                    packageName == null ->
-                        "یہ ایپ ابھی Idraak Plugin Manager میں connected نہیں۔ پہلے اسے connect کریں۔"
+                    packageName == null -> {
+                        // A named app may be installed and share-capable without an Idraak
+                        // plugin connection. Fall back to Android's generic chooser instead
+                        // of incorrectly treating the app as unavailable.
+                        val shareIntent = Intent(Intent.ACTION_SEND)
+                            .setType("text/plain")
+                            .putExtra(Intent.EXTRA_TEXT, action.text)
+                        context.startActivity(
+                            Intent.createChooser(shareIntent, "پیغام بھیجنے کے لیے ایپ منتخب کریں")
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                        "عام شیئر مینو کھل گیا ہے۔ مطلوبہ ایپ منتخب کرکے پیغام چیک کریں اور خود Send کریں۔"
+                    }
                     !AppPluginRegistry.supportsTextShare(context, packageName) ->
                         "یہ ایپ Android کے ذریعے text sharing سپورٹ نہیں کرتی۔ عام share menu یا Accessibility استعمال کریں۔"
                     else -> {
