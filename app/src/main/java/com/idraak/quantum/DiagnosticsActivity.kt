@@ -125,8 +125,11 @@ class DiagnosticsActivity : Activity() {
             return
         }
 
-        reportView.text = reports.joinToString("\n\n") { file ->
-            "===== ${file.name} =====\n" + readFile(file, "[Could not read report]")
+        reportView.text = reports.joinToString("
+
+") { file ->
+            "===== ${file.name} =====
+" + readFile(file, "[Could not read report]")
         }.takeLast(60_000)
     }
 
@@ -184,7 +187,8 @@ class DiagnosticsActivity : Activity() {
         names.forEach { name ->
             val file = File(directory, name)
             if (file.isFile && file.length() > 0L) {
-                sections.add("===== $name =====\n" + readFile(file, "[No data]"))
+                sections.add("===== $name =====
+" + readFile(file, "[No data]"))
             }
         }
 
@@ -199,7 +203,9 @@ class DiagnosticsActivity : Activity() {
         val summary = if (sections.isEmpty()) {
             "Idraak diagnostics: no reports or events recorded yet."
         } else {
-            "IDRAAK DIAGNOSTIC SUMMARY\n\n" + sections.joinToString("\n\n").take(100_000)
+            "IDRAAK DIAGNOSTIC SUMMARY\n\n" + sections.joinToString("
+
+").take(100_000)
         }
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
