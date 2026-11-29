@@ -15,7 +15,8 @@ data class CommandErrorEntry(
  * It stores failures only, never credentials, and can be reviewed or cleared by the user.
  */
 class CommandErrorStore(context: Context) {
-    private val preferences = context.applicationContext
+    private val appContext = context.applicationContext
+    private val preferences = appContext
         .getSharedPreferences("idraak_command_errors", Context.MODE_PRIVATE)
 
     @Synchronized
@@ -63,7 +64,10 @@ class CommandErrorStore(context: Context) {
     private fun readArray(): JSONArray =
         try {
             JSONArray(preferences.getString(KEY_ENTRIES, "[]") ?: "[]")
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            com.idraak.quantum.IdraakDiagnostics.recordNonFatal(
+                appContext, "diagnostics.command_error_store_read", error
+            )
             JSONArray()
         }
 
