@@ -1,5 +1,6 @@
 package com.idraak.quantum.core
 
+import com.idraak.quantum.IdraakDiagnostics
 import android.content.Context
 import java.util.Locale
 
