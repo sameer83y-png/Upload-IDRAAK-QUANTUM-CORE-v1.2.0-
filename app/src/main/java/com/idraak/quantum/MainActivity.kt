@@ -1074,8 +1074,9 @@ class MainActivity : FragmentActivity() {
             val fact = command.drop(rememberPrefix.length).trim()
             if (fact.isBlank()) return "Please tell me what you want me to remember."
             return try {
-                memoryStore.remember(fact)
-                "Saved in this device's offline memory."
+                val savedId = memoryStore.remember(fact)
+                if (savedId > 0L) "Saved in this device's offline memory."
+                else "I couldn't save that memory because local storage is unavailable."
             } catch (error: Exception) {
                 "I couldn't save that memory: ${error.localizedMessage ?: "storage error"}"
             }
