@@ -160,7 +160,7 @@ class OfflineUrduNeuralVoiceActivity : Activity() {
 
     override fun onDestroy() {
         cancelled.set(true)
-        try { audioTrack?.pause(); audioTrack?.flush(); audioTrack?.release() } catch (_: Exception) { }
+        try { audioTrack?.stop() } catch (_: Exception) { }
         audioTrack = null
         worker.shutdownNow()
         super.onDestroy()
