@@ -61,7 +61,8 @@ class DiagnosticsActivity : Activity() {
         }
         addAction(root, "VIEW SUSPECTED UI STALL HISTORY") {
             showReport("suspected_anr_history.log", "No suspected UI stall history has been recorded.")
-        }\n        addAction(root, "VIEW LATEST ANDROID EXIT REPORT") {
+        }
+        addAction(root, "VIEW LATEST ANDROID EXIT REPORT") {
             showReport("latest_system_exit.txt", "No Android process-exit report has been recorded.")
         }
         addAction(root, "VIEW ANDROID EXIT HISTORY") {
