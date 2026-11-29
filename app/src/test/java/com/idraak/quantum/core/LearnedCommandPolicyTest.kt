@@ -6,6 +6,19 @@ import org.junit.Test
 
 class LearnedCommandPolicyTest {
     @Test
+    fun learnedAliasesApplyOnlyToGenuinelyUnknownCommands() {
+        val engine = OfflineCommandEngine()
+        assertTrue(LearnedCommandPolicy.shouldApplyAlias(engine.process("my special phrase")))
+    }
+
+    @Test
+    fun learnedAliasesDoNotOverrideBuiltInCommands() {
+        val engine = OfflineCommandEngine()
+        assertFalse(LearnedCommandPolicy.shouldApplyAlias(engine.process("open settings")))
+        assertFalse(LearnedCommandPolicy.shouldApplyAlias(engine.process("السلام علیکم")))
+    }
+
+    @Test
     fun acceptsNormalSupportedAlias() {
         LearnedCommandPolicy.validate("youtube chalao", "youtube kholo")
         assertTrue(true)
