@@ -88,13 +88,6 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        // SettingsActivity may have changed the selected voice, speed, or pitch.
-        // Re-apply those values when the dashboard becomes active again.
-        if (speechOutputReady) applySavedSpeechSettings()
-    }
-
     override fun onStop() {
         super.onStop()
         // One-shot voice input belongs to the visible activity. Never leave its
@@ -1128,6 +1121,9 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // SettingsActivity may have changed the selected voice, speed, or pitch.
+        // Re-apply them when the dashboard becomes active again.
+        if (speechOutputReady) applySavedSpeechSettings()
         // Re-arm reminders that fired while notification permission was disabled.
         ReminderPermissionRecovery.restorePendingIfAllowed(this)
         if (!isLocked && ::responseView.isInitialized) {
