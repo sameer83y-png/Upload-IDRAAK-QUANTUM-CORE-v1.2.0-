@@ -25,6 +25,7 @@ class IdraakApplication : Application() {
         IdraakDiagnostics.install(this)
         IdraakDiagnostics.recordEvent(this, "application_started")
         IdraakDiagnostics.inspectPreviousProcessExits(this)
+        IdraakAnrWatchdog.start(this)
     }
 }
 
