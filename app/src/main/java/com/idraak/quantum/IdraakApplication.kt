@@ -36,7 +36,7 @@ object IdraakDiagnostics {
         if (installed) return
         installed = true
         val previous = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+        Thread.setDefaultUncaughtExceptionHandler { thread: Thread, error: Throwable ->
             try {
                 writeFatalReport(application, thread, error)
             } catch (_: Throwable) {
@@ -62,10 +62,8 @@ object IdraakDiagnostics {
             val file = diagnosticsDirectory(context).resolve(EVENTS_FILE)
             file.parentFile?.mkdirs()
             FileOutputStream(file, true).bufferedWriter(Charsets.UTF_8).use { writer ->
-                writer.append(timestamp())
-                    .append(" | ")
-                    .append(safeEvent)
-                    .newLine()
+                writer.write(timestamp() + " | " + safeEvent)
+                writer.newLine()
             }
             trimEventFile(file)
         } catch (_: Exception) {
