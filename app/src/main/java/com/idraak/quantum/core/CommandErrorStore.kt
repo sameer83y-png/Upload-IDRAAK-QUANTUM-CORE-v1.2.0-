@@ -29,15 +29,22 @@ class CommandErrorStore(context: Context) {
             LocalMemoryStore.containsCredentialMaterial(cleanError)
         ) return
 
-        val entries = readArray()
-        entries.put(
-            JSONObject()
-                .put("command", cleanCommand)
-                .put("error", cleanError)
-                .put("created_at", System.currentTimeMillis())
-        )
-        while (entries.length() > MAX_ENTRIES) entries.remove(0)
-        preferences.edit().putString(KEY_ENTRIES, entries.toString()).apply()
+        try {
+            val entries = readArray()
+            entries.put(
+                JSONObject()
+                    .put("command", cleanCommand)
+                    .put("error", cleanError)
+                    .put("created_at", System.currentTimeMillis())
+            )
+            while (entries.length() > MAX_ENTRIES) entries.remove(0)
+            preferences.edit().putString(KEY_ENTRIES, entries.toString()).apply()
+        } catch (error: Exception) {
+            com.idraak.quantum.IdraakDiagnostics.recordNonFatal(
+                appContext, "diagnostics.command_error_store_write", error
+            )
+            throw error
+        }
     }
 
     @Synchronized
@@ -58,7 +65,14 @@ class CommandErrorStore(context: Context) {
 
     @Synchronized
     fun clear() {
-        preferences.edit().remove(KEY_ENTRIES).apply()
+        try {
+            preferences.edit().remove(KEY_ENTRIES).apply()
+        } catch (error: Exception) {
+            com.idraak.quantum.IdraakDiagnostics.recordNonFatal(
+                appContext, "diagnostics.command_error_store_clear", error
+            )
+            throw error
+        }
     }
 
     private fun readArray(): JSONArray =
