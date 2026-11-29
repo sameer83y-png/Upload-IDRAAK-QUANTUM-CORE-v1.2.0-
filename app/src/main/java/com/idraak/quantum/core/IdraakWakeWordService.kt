@@ -110,12 +110,14 @@ class IdraakWakeWordService : Service() {
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "voice.foreground_start", error)
             stopSelf()
             return START_NOT_STICKY
         }
         active = true
         stopping.set(false)
+        IdraakDiagnostics.recordEvent(applicationContext, "voice_service_started")
         Thread({ listenForWakeWord() }, "idraak-wake-word").start()
         return START_STICKY
     }
@@ -307,12 +309,14 @@ class IdraakWakeWordService : Service() {
         val reply = processed.response
         try {
             if (!processed.handled) processor.recordExchange(text, reply)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "voice.history_write", error)
             // Conversation history is optional; it must not suppress the spoken reply.
         } finally {
             try {
                 processor.close()
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                IdraakDiagnostics.recordNonFatal(applicationContext, "voice.processor_cleanup", error)
                 // Store cleanup must not prevent the service from speaking/resuming.
             }
         }
@@ -497,6 +501,7 @@ class IdraakWakeWordService : Service() {
     private fun stopAssistant() {
         if (!stopping.compareAndSet(false, true)) return
         active = false
+        IdraakDiagnostics.recordEvent(applicationContext, "voice_service_stopped")
         voiceController?.destroy()
         voiceController = null
         // The wake-word worker owns AudioRecord, OnlineStream, and KeywordSpotter.
