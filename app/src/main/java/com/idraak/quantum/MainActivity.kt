@@ -517,11 +517,11 @@ class MainActivity : FragmentActivity() {
         val networkConnected = try {
             val connectivity = getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
             val activeNetwork = connectivity.activeNetwork
-            activeNetwork != null && connectivity.getNetworkCapabilities(activeNetwork)?.hasCapability(
-                android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET
-            ) == true
+            val capabilities = activeNetwork?.let(connectivity::getNetworkCapabilities)
+            capabilities?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+                capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
         } catch (_: Exception) {
-            true
+            false
         }
         val suggestionCategories = com.idraak.quantum.core.CommandSuggestionEngine.dashboardSuggestions(
             hour,
