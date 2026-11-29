@@ -39,7 +39,7 @@
     </queries>
 
     <application
-        android:allowBackup="false"
+        <activity\n            android:name=".OfflineUrduNeuralVoiceActivity"\n            android:exported="false" />\n        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="Idraak Quantum"
