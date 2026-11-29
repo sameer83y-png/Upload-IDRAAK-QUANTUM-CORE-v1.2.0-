@@ -30,7 +30,9 @@ class OfflineCommandEngine {
             "^(?:السلام علیکم|وعلیکم السلام|assalamu\\s+alaikum|assalamualaikum|assalam|salam|hello|hi|hey)[\\s،,!.؟?۔]+",
             RegexOption.IGNORE_CASE
         )
-        val original = greetingPrefix.replaceFirst(rawOriginal, "").trim()
+        val original = greetingPrefix.replaceFirst(rawOriginal, "")
+            .replace(Regex("[.!?؟،,۔]+$"), "")
+            .trim()
         if (original.isBlank()) return CommandResult(greetingReply)
         val numericText = normalizeDigits(original)
         val text = original.lowercase(Locale.ROOT)
