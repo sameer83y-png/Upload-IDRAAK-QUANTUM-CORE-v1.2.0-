@@ -406,6 +406,49 @@ class IdraakAccessibilityService : AccessibilityService() {
         return field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments)
     }
 
+    /** Selects the uniquely quoted span containing the cursor in a safe focused field. */
+    private fun selectQuotedTextAtCursor(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val focusedFields = allNodes(root).filter { node ->
+            node.isVisibleToUser && node.isEnabled && node.isEditable &&
+                node.isFocused && !node.isPassword
+        }
+        if (focusedFields.size != 1) return false
+        val field = focusedFields.single()
+        val text = field.text?.toString() ?: return false
+        val cursor = field.textSelectionStart
+        if (text.isEmpty() || cursor < 0 || field.textSelectionEnd != cursor ||
+            cursor > text.length
+        ) return false
+
+        val quotePairs = listOf(
+            '"' to '"', '“' to '”', '‘' to '’', '„' to '”',
+            '«' to '»', '「' to '」', '『' to '』'
+        )
+        val matches = mutableListOf<IntRange>()
+        for ((opening, closing) in quotePairs) {
+            var searchFrom = 0
+            while (searchFrom < text.length) {
+                val start = text.indexOf(opening, searchFrom)
+                if (start < 0) break
+                val end = text.indexOf(closing, start + 1)
+                if (end < 0) break
+                if (cursor >= start + 1 && cursor <= end) {
+                    matches.add((start + 1)..(end - 1))
+                }
+                searchFrom = end + 1
+            }
+        }
+        if (matches.size != 1) return false
+        val range = matches.single()
+        if (range.isEmpty() || range.first < 0 || range.last >= text.length) return false
+        val arguments = Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, range.first)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, range.last + 1)
+        }
+        return field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments)
+    }
+
     /** Selects the sentence containing the cursor in one safe focused text field. */
     private fun selectCurrentSentence(): Boolean {
         val root = rootInActiveWindow ?: return false
@@ -949,6 +992,7 @@ class IdraakAccessibilityService : AccessibilityService() {
         fun cutSelectedText(): Boolean = activeService?.cutSelectedFocusedText() == true
         fun replaceSelectedText(replacement: String): Boolean =
             activeService?.replaceSelectedFocusedText(replacement) == true
+        fun selectQuotedTextAtCursor(): Boolean = activeService?.selectQuotedTextAtCursor() == true
         fun selectCurrentSentence(): Boolean = activeService?.selectCurrentSentence() == true
         fun selectCurrentParagraph(): Boolean = activeService?.selectCurrentParagraph() == true
         fun selectCurrentLine(): Boolean = activeService?.selectCurrentLine() == true
