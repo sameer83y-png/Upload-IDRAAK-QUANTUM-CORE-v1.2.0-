@@ -148,9 +148,14 @@ class OfflineWhisperModelManager(context: Context) {
 
     private fun findModelFiles(base: File = modelDir): ModelFiles? {
         if (!base.exists()) return null
-        val encoder = base.walkTopDown().firstOrNull { it.isFile && it.name == "tiny-encoder.onnx" }
-        val decoder = base.walkTopDown().firstOrNull { it.isFile && it.name == "tiny-decoder.onnx" }
-        val tokens = base.walkTopDown().firstOrNull { it.isFile && it.name == "tiny-tokens.txt" }
+        // Prefer the quantized CPU models to reduce memory use on Android devices.
+        // Fall back to the full-precision files if an archive does not contain int8 variants.
+        val files = base.walkTopDown().filter { it.isFile }.toList()
+        val encoder = files.firstOrNull { it.name == "tiny-encoder.int8.onnx" }
+            ?: files.firstOrNull { it.name == "tiny-encoder.onnx" }
+        val decoder = files.firstOrNull { it.name == "tiny-decoder.int8.onnx" }
+            ?: files.firstOrNull { it.name == "tiny-decoder.onnx" }
+        val tokens = files.firstOrNull { it.name == "tiny-tokens.txt" }
         if (encoder == null || decoder == null || tokens == null) return null
         if (encoder.length() < 1_000_000L || decoder.length() < 1_000_000L || tokens.length() < 10_000L) return null
         return ModelFiles(encoder, decoder, tokens)
