@@ -7,12 +7,14 @@ import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 /**
- * Captures fatal app crashes and explicitly reported non-fatal failures.
+ * App-private diagnostics.
  *
- * Reports stay in app-private storage. No command text, conversation text,
- * contacts, microphone audio, or credentials are collected.
+ * Captures uncaught JVM crashes and explicitly reported non-fatal failures.
+ * Reports contain technical stack locations and device/app metadata only;
+ * exception messages and user content are deliberately excluded.
  */
 class IdraakApplication : Application() {
     override fun onCreate() {
@@ -24,9 +26,14 @@ class IdraakApplication : Application() {
 
 object IdraakDiagnostics {
     private const val DIRECTORY = "diagnostics"
-    private const val CRASH_FILE = "latest_crash.txt"
     private const val EVENTS_FILE = "events.log"
-    private const val MAX_EVENT_BYTES = 96 * 1024
+    private const val ISSUE_HISTORY_FILE = "issue_history.log"
+    private const val CRASH_HISTORY_FILE = "crash_history.log"
+    private const val MAX_EVENT_BYTES = 128 * 1024
+    private const val MAX_HISTORY_BYTES = 256 * 1024
+    private const val MAX_ARCHIVED_REPORTS = 40
+    private const val MAX_STACK_CHARS = 48_000
+
     @Volatile private var installed = false
 
     @Synchronized
@@ -38,39 +45,40 @@ object IdraakDiagnostics {
             try {
                 writeFatalReport(application, thread, error)
             } catch (_: Throwable) {
-                // Never prevent Android's normal crash handling if diagnostics fail.
+                // Diagnostics must never interfere with Android's crash handling.
             } finally {
                 try {
                     previous?.uncaughtException(thread, error)
                 } catch (_: Throwable) {
-                    // The original process is already terminating.
+                    // The process is already terminating.
                 }
             }
         }
     }
 
-    /** Record a short technical milestone. Do not pass user text or secrets. */
+    /** Record a fixed technical milestone. Never pass user text or secrets. */
     @Synchronized
     @JvmStatic
     fun recordEvent(context: android.content.Context, event: String) {
-        val safeEvent = event
-            .replace(Regex("[^A-Za-z0-9_.:-]"), "_")
-            .take(100)
+        val safeEvent = sanitize(event, 100)
         if (safeEvent.isBlank()) return
         try {
             val file = diagnosticsDirectory(context).resolve(EVENTS_FILE)
             file.parentFile?.mkdirs()
             FileOutputStream(file, true).bufferedWriter(Charsets.UTF_8).use { writer ->
-                writer.write(timestamp() + " | " + safeEvent)
+                writer.write("${timestamp()} | $safeEvent")
                 writer.newLine()
             }
-            trimEventFile(file)
-        } catch (_: Exception) {
-            // Diagnostics must never interrupt normal app behavior.
+            trimLogFile(file, MAX_EVENT_BYTES, 600)
+        } catch (_: Throwable) {
+            // Logging is best-effort and must not affect app behavior.
         }
     }
 
-    /** Call this from catch blocks for unexpected failures; pass a fixed component name. */
+    /**
+     * Call from catch blocks for unexpected failures.
+     * Component must be a fixed technical identifier, not user-provided text.
+     */
     @Synchronized
     @JvmStatic
     fun recordNonFatal(
@@ -78,95 +86,132 @@ object IdraakDiagnostics {
         component: String,
         error: Throwable
     ) {
-        val safeComponent = component
-            .replace(Regex("[^A-Za-z0-9_.:-]"), "_")
-            .take(80)
+        val safeComponent = sanitize(component, 80).ifBlank { "unknown" }
         try {
-            val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            val report = buildString {
-                appendLine("IDRAAK NON-FATAL FAILURE REPORT")
-                appendLine("Time: ${timestamp()}")
-                appendLine("App: ${context.packageName}")
-                appendLine("Version: ${packageInfo.versionName ?: "unknown"} (${packageInfo.versionCode})")
-                appendLine("Component: ${safeComponent.ifBlank { "unknown" }}")
-                appendLine("Thread: ${Thread.currentThread().name}")
-                appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
-                appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-                appendLine()
-                appendLine(stackTraceOf(error).take(24_000))
-            }
-            appendBoundedReport(diagnosticsDirectory(context).resolve("latest_issue.txt"), report)
-            recordEvent(context, "non_fatal_${safeComponent.ifBlank { "unknown" }}")
-        } catch (_: Exception) {
-            // Ignore diagnostic write failures.
+            val report = buildReport(
+                context = context,
+                title = "IDRAAK NON-FATAL FAILURE REPORT",
+                component = safeComponent,
+                thread = Thread.currentThread(),
+                error = error
+            )
+            saveReport(context, "issue", report, "latest_issue.txt", ISSUE_HISTORY_FILE)
+            recordEvent(context, "non_fatal_$safeComponent")
+        } catch (_: Throwable) {
+            // Never let diagnostics break the code that is being diagnosed.
         }
     }
 
-    /** Returns the app-private latest fatal crash report, if one exists. */
+    /** Returns the latest app-private fatal crash report, if available. */
     @JvmStatic
-    fun latestCrashReport(context: android.content.Context): File? {
-        val file = diagnosticsDirectory(context).resolve(CRASH_FILE)
-        return file.takeIf { it.isFile && it.length() > 0L }
-    }
+    fun latestCrashReport(context: android.content.Context): File? =
+        existingReport(context, "latest_crash.txt")
 
-    /** Returns the app-private event history, if one exists. */
+    /** Returns the latest app-private non-fatal report, if available. */
     @JvmStatic
-    fun eventLog(context: android.content.Context): File? {
-        val file = diagnosticsDirectory(context).resolve(EVENTS_FILE)
-        return file.takeIf { it.isFile && it.length() > 0L }
-    }
+    fun latestIssueReport(context: android.content.Context): File? =
+        existingReport(context, "latest_issue.txt")
+
+    /** Returns the app-private event history, if available. */
+    @JvmStatic
+    fun eventLog(context: android.content.Context): File? =
+        existingReport(context, EVENTS_FILE)
+
+    /** Returns the archive directory containing individual issue/crash reports. */
+    @JvmStatic
+    fun reportArchive(context: android.content.Context): File =
+        diagnosticsDirectory(context).resolve("reports").apply { mkdirs() }
 
     private fun writeFatalReport(
         context: android.content.Context,
         thread: Thread,
         error: Throwable
     ) {
-        val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-        val report = buildString {
-            appendLine("IDRAAK FATAL CRASH REPORT")
-            appendLine("Time: ${timestamp()}")
-            appendLine("App: ${context.packageName}")
-            appendLine("Version: ${packageInfo.versionName ?: "unknown"} (${packageInfo.versionCode})")
-            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
-            appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-            appendLine("Thread: ${thread.name} (id=${thread.id})")
-            appendLine()
-            appendLine(stackTraceOf(error).take(48_000))
-        }
-        appendBoundedReport(diagnosticsDirectory(context).resolve(CRASH_FILE), report)
+        val report = buildReport(
+            context = context,
+            title = "IDRAAK FATAL CRASH REPORT",
+            component = "uncaught_exception",
+            thread = thread,
+            error = error
+        )
+        saveReport(context, "crash", report, "latest_crash.txt", CRASH_HISTORY_FILE)
         recordEvent(context, "fatal_crash_captured")
     }
 
-    private fun stackTraceOf(error: Throwable): String {
-        // Record exception types and code locations, but omit exception messages:
-        // platform/library messages can sometimes contain user-provided text.
+    private fun buildReport(
+        context: android.content.Context,
+        title: String,
+        component: String,
+        thread: Thread,
+        error: Throwable
+    ): String {
+        val packageInfo = try {
+            context.packageManager.getPackageInfo(context.packageName, 0)
+        } catch (_: Throwable) {
+            null
+        }
+        val version = packageInfo?.let {
+            "${it.versionName ?: "unknown"} (${it.versionCode})"
+        } ?: "unknown"
+        val processName = if (Build.VERSION.SDK_INT >= 28) {
+            try { Application.getProcessName() } catch (_: Throwable) { context.packageName }
+        } else {
+            context.packageName
+        }
+
         return buildString {
-            var current: Throwable? = error
-            var depth = 0
-            while (current != null && depth < 8) {
-                appendLine(if (depth == 0) current.javaClass.name else "Caused by: ${current.javaClass.name}")
-                current.stackTrace.take(80).forEach { frame ->
-                    appendLine("    at ${frame.className}.${frame.methodName}(${frame.fileName ?: "Unknown"}:${frame.lineNumber})")
-                }
-                current = current.cause
-                depth++
-            }
+            appendLine(title)
+            appendLine("Time: ${timestamp()}")
+            appendLine("App: ${context.packageName}")
+            appendLine("Version: $version")
+            appendLine("Component: $component")
+            appendLine("Process: $processName")
+            appendLine("Thread: ${thread.name} (id=${thread.id})")
+            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
+            appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            appendLine("Exception type: ${error.javaClass.name}")
+            appendLine("Note: Exception messages are omitted to protect user data.")
+            appendLine()
+            appendLine(stackTraceOf(error).take(MAX_STACK_CHARS))
         }
     }
 
-    private fun diagnosticsDirectory(context: android.content.Context): File =
-        File(context.filesDir, DIRECTORY)
+    private fun stackTraceOf(error: Throwable): String = buildString {
+        var current: Throwable? = error
+        var depth = 0
+        while (current != null && depth < 12) {
+            appendLine(if (depth == 0) current.javaClass.name else "Caused by: ${current.javaClass.name}")
+            current.stackTrace.take(100).forEach { frame ->
+                appendLine("    at ${frame.className}.${frame.methodName}(${frame.fileName ?: "Unknown"}:${frame.lineNumber})")
+            }
+            current = current.cause
+            depth++
+        }
+    }
 
-    private fun appendBoundedReport(file: File, report: String) {
+    private fun saveReport(
+        context: android.content.Context,
+        type: String,
+        report: String,
+        latestName: String,
+        historyName: String
+    ) {
+        val directory = diagnosticsDirectory(context)
+        directory.mkdirs()
+        val archive = reportArchive(context)
+        val archiveName = "${type}_${fileTimestamp()}_${UUID.randomUUID().toString().take(8)}.txt"
+        writeAtomically(archive.resolve(archiveName), report)
+        writeAtomically(directory.resolve(latestName), report)
+        appendHistory(directory.resolve(historyName), report)
+        trimArchive(archive)
+    }
+
+    private fun writeAtomically(file: File, content: String) {
         file.parentFile?.mkdirs()
         val temporary = File(file.parentFile, file.name + ".tmp")
         FileOutputStream(temporary, false).use { output ->
-            output.write(report.toByteArray(Charsets.UTF_8))
+            output.write(content.toByteArray(Charsets.UTF_8))
             output.fd.sync()
-        }
-        if (file.exists() && !file.delete()) {
-            temporary.delete()
-            return
         }
         if (!temporary.renameTo(file)) {
             temporary.copyTo(file, overwrite = true)
@@ -174,12 +219,49 @@ object IdraakDiagnostics {
         }
     }
 
-    private fun trimEventFile(file: File) {
-        if (file.length() <= MAX_EVENT_BYTES) return
-        val lines = file.readLines(Charsets.UTF_8).takeLast(500)
-        file.writeText(lines.joinToString(separator = "\n", postfix = "\n"), Charsets.UTF_8)
+    private fun appendHistory(file: File, report: String) {
+        file.parentFile?.mkdirs()
+        FileOutputStream(file, true).bufferedWriter(Charsets.UTF_8).use { writer ->
+            writer.write("\n===== REPORT =====\n")
+            writer.write(report)
+            writer.newLine()
+        }
+        trimLogFile(file, MAX_HISTORY_BYTES, 1200)
     }
+
+    private fun trimLogFile(file: File, maxBytes: Int, maxLines: Int) {
+        if (file.length() <= maxBytes) return
+        val lines = file.readLines(Charsets.UTF_8).takeLast(maxLines)
+        val temporary = File(file.parentFile, file.name + ".tmp")
+        temporary.writeText(lines.joinToString(separator = "\n", postfix = "\n"), Charsets.UTF_8)
+        if (!temporary.renameTo(file)) {
+            temporary.copyTo(file, overwrite = true)
+            temporary.delete()
+        }
+    }
+
+    private fun trimArchive(directory: File) {
+        val reports = directory.listFiles()
+            ?.filter { it.isFile && it.extension == "txt" }
+            ?.sortedByDescending { it.lastModified() }
+            ?: return
+        reports.drop(MAX_ARCHIVED_REPORTS).forEach { it.delete() }
+    }
+
+    private fun existingReport(context: android.content.Context, name: String): File? {
+        val file = diagnosticsDirectory(context).resolve(name)
+        return file.takeIf { it.isFile && it.length() > 0L }
+    }
+
+    private fun diagnosticsDirectory(context: android.content.Context): File =
+        File(context.filesDir, DIRECTORY)
+
+    private fun sanitize(value: String, maxLength: Int): String =
+        value.replace(Regex("[^A-Za-z0-9_.:-]"), "_").take(maxLength)
 
     private fun timestamp(): String =
         SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.US).format(Date())
+
+    private fun fileTimestamp(): String =
+        SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
 }
