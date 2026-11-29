@@ -16,6 +16,19 @@ class OfflineCommandEngineTest {
     }
 
     @Test
+    fun urduFullStopDoesNotBreakGreetingRecognition() {
+        val result = engine.process("السلام علیکم۔")
+        assertEquals(CommandAction.None, result.action)
+        assertEquals("وعلیکم السلام۔ ادراک حاضر ہے۔", result.message)
+    }
+
+    @Test
+    fun urduFullStopAfterGreetingDoesNotBlockFollowingCommand() {
+        val result = engine.process("السلام علیکم۔ یوٹیوب کھولو")
+        assertEquals(CommandAction.OpenApp("youtube"), result.action)
+    }
+
+    @Test
     fun greetingPrefixDoesNotSwallowAnUrduYoutubeCommand() {
         val result = engine.process("السلام علیکم، یوٹیوب پر آج کی خبریں تلاش کرو")
         assertTrue(result.action is CommandAction.OpenUrl)
