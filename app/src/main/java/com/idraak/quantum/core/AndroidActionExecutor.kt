@@ -100,7 +100,14 @@ class AndroidActionExecutor(private val context: Context) {
             }
             is CommandAction.ScheduleReminder -> {
                 ReminderReceiver.schedule(context, action.triggerAtMillis, action.message)
-                "یاد دہانی محفوظ کر دی گئی ہے۔ مقررہ وقت پر نوٹیفکیشن آئے گا۔"
+                val notificationsAllowed = android.os.Build.VERSION.SDK_INT < 33 ||
+                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
+                if (notificationsAllowed) {
+                    "یاد دہانی محفوظ کر دی گئی ہے۔ مقررہ وقت پر نوٹیفکیشن آئے گا۔"
+                } else {
+                    "یاد دہانی محفوظ ہے، لیکن نوٹیفکیشن کی اجازت بند ہے۔ اجازت فعال ہونے تک اطلاع نہیں آئے گی۔"
+                }
             }
             is CommandAction.AdjustVolume -> {
                 val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
