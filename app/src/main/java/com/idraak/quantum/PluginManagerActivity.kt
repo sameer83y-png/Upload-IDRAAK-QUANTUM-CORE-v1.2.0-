@@ -73,7 +73,8 @@ class PluginManagerActivity : Activity() {
                 .filter { it.activityInfo.packageName != packageName }
                 .distinctBy { it.activityInfo.packageName }
                 .sortedBy { it.loadLabel(packageManager).toString().lowercase() }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "plugins.app_discovery", error)
             emptyList()
         }
 
