@@ -1,5 +1,6 @@
 package com.idraak.quantum.core
 
+import com.idraak.quantum.IdraakDiagnostics
 import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -75,6 +76,7 @@ class OnDeviceVoiceController(
                     stream.release()
                 }
             } catch (error: Exception) {
+                IdraakDiagnostics.recordNonFatal(appContext, "voice.offline_recognition", error)
                 onStatus("آف لائن وائس شروع نہیں ہو سکی: " + (error.message ?: "دوبارہ کوشش کریں۔"))
             } finally {
                 releaseRecorder()
