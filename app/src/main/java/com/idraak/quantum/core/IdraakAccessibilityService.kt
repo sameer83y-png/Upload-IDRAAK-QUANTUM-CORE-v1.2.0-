@@ -368,6 +368,29 @@ class IdraakAccessibilityService : AccessibilityService() {
     }
 
 
+    /** Selects one uniquely matching phrase in the single focused, visible, editable, non-password field. */
+    private fun selectExactFocusedText(phrase: String): Boolean {
+        if (phrase.isBlank()) return false
+        val root = rootInActiveWindow ?: return false
+        val focusedFields = allNodes(root).filter { node ->
+            node.isVisibleToUser && node.isEnabled && node.isEditable &&
+                node.isFocused && !node.isPassword
+        }
+        if (focusedFields.size != 1) return false
+        val field = focusedFields.single()
+        val text = field.text?.toString() ?: return false
+        val start = text.indexOf(phrase, ignoreCase = true)
+        if (start < 0) return false
+        val second = text.indexOf(phrase, startIndex = start + phrase.length, ignoreCase = true)
+        if (second >= 0) return false
+        val end = start + phrase.length
+        val arguments = Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, start)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, end)
+        }
+        return field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments)
+    }
+
     /** Selects the word at the cursor in one focused, visible, editable, non-password field. */
     private fun selectWordAtCursor(): Boolean {
         val root = rootInActiveWindow ?: return false
@@ -802,6 +825,8 @@ class IdraakAccessibilityService : AccessibilityService() {
         fun replaceSelectedText(replacement: String): Boolean =
             activeService?.replaceSelectedFocusedText(replacement) == true
         fun selectWordAtCursor(): Boolean = activeService?.selectWordAtCursor() == true
+        fun selectExactText(phrase: String): Boolean =
+            activeService?.selectExactFocusedText(phrase) == true
         fun moveCursorByCharacter(forward: Boolean): Boolean =
             activeService?.moveFocusedCursorByCharacter(forward) == true
         fun deleteCharacter(forward: Boolean): Boolean =

@@ -511,6 +511,18 @@ class IdraakCommandProcessor(
             }
         }
 
+        val selectedPhrase = SelectTextCommandParser.parse(command)
+        if (selectedPhrase != null) {
+            if (!IdraakAccessibilityService.isConnected()) {
+                return "متن منتخب کرنے کے لیے Idraak Accessibility فعال کریں۔"
+            }
+            return if (IdraakAccessibilityService.selectExactText(selectedPhrase)) {
+                "آپ کی بتائی ہوئی عبارت منتخب کر دی۔"
+            } else {
+                "یہ عبارت منتخب نہیں ہوئی؛ اسے کسی عام editable فیلڈ میں ایک ہی بار موجود ہونا چاہیے۔ پاس ورڈ فیلڈ محفوظ رہے گی۔"
+            }
+        }
+
         val replacementText = ReplaceSelectedTextCommandParser.parse(command)
         if (replacementText != null) {
             if (!IdraakAccessibilityService.isConnected()) {
