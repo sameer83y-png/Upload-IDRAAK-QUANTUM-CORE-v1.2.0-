@@ -1,0 +1,173 @@
+package com.idraak.quantum
+
+import android.app.Activity
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import android.os.Bundle
+import android.view.Gravity
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.idraak.quantum.core.OfflineUrduNeuralTts
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Explicit, user-triggered download and preview for the generic offline Urdu neural voice.
+ * This is not a clone of the device owner's voice.
+ */
+class OfflineUrduNeuralVoiceActivity : Activity() {
+    private val worker = Executors.newSingleThreadExecutor()
+    private val cancelled = AtomicBoolean(false)
+    @Volatile private var audioTrack: AudioTrack? = null
+    private lateinit var status: TextView
+    private lateinit var startButton: Button
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(24, 36, 24, 24)
+            setBackgroundColor(getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                .getInt("background", 0xFF050A17.toInt()))
+        }
+        root.addView(TextView(this).apply {
+            text = "OFFLINE URDU NEURAL VOICE"
+            textSize = 21f
+            gravity = Gravity.CENTER
+            setTextColor(0xFF43DAFF.toInt())
+            setPadding(0, 0, 0, 18)
+        }, match())
+        root.addView(TextView(this).apply {
+            text = "This optional model downloads about 21 MB once, then generates Urdu speech on this device without an online voice API. It is a generic Urdu voice, not your personal voice."
+            textSize = 14f
+            setTextColor(0xFFE0E7F0.toInt())
+            setPadding(0, 0, 0, 20)
+        }, match())
+        status = TextView(this).apply {
+            text = "Model has not been downloaded by this screen yet. Tap below when you are ready."
+            textSize = 13f
+            setTextColor(0xFFB8C7D9.toInt())
+            setPadding(0, 8, 0, 18)
+        }
+        root.addView(status, match())
+        startButton = Button(this).apply {
+            text = "DOWNLOAD MODEL & TEST URDU VOICE"
+            setOnClickListener { downloadAndPreview() }
+        }
+        root.addView(startButton, match())
+        root.addView(Button(this).apply {
+            text = "BACK TO SETTINGS"
+            setOnClickListener { finish() }
+        }, match().apply { topMargin = 12 })
+        setContentView(root)
+    }
+
+    private fun downloadAndPreview() {
+        if (!startButton.isEnabled) return
+        startButton.isEnabled = false
+        status.text = "Preparing the offline Urdu voice model…"
+        worker.execute {
+            val engine = OfflineUrduNeuralTts(applicationContext)
+            try {
+                engine.prepare { percent ->
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            status.text = "Downloading Urdu voice model: $percent%"
+                        }
+                    }
+                }
+                if (cancelled.get()) return@execute
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) status.text = "Model ready. Generating Urdu preview…"
+                }
+                val preferences = getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                val audio = engine.generate(
+                    "السلام علیکم، میں ادراک ہوں۔ یہ آف لائن اردو نیورل آواز کا نمونہ ہے۔",
+                    preferences.getFloat("voice_speech_rate", 1.0f)
+                )
+                if (cancelled.get()) return@execute
+                playAudio(audio)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        status.text = "Preview finished. The generic Urdu neural voice is ready for the next integration stage."
+                        startButton.isEnabled = true
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        status.text = "Voice setup failed: " + (error.localizedMessage ?: "unknown error")
+                        startButton.isEnabled = true
+                    }
+                }
+            } finally {
+                engine.release()
+            }
+        }
+    }
+
+    private fun playAudio(audio: OfflineUrduNeuralTts.FloatAudio) {
+        val minimum = AudioTrack.getMinBufferSize(
+            audio.sampleRate,
+            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.ENCODING_PCM_FLOAT
+        )
+        check(minimum > 0) { "Audio output is unavailable on this device." }
+        val track = AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+                    .setSampleRate(audio.sampleRate)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build()
+            )
+            .setBufferSizeInBytes(maxOf(minimum, minOf(audio.samples.size * 4, audio.sampleRate * 4)))
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .build()
+        audioTrack = track
+        try {
+            track.play()
+            var offset = 0
+            while (offset < audio.samples.size && !cancelled.get()) {
+                val written = track.write(
+                    audio.samples,
+                    offset,
+                    audio.samples.size - offset,
+                    AudioTrack.WRITE_BLOCKING
+                )
+                check(written > 0) { "Audio playback stopped unexpectedly." }
+                offset += written
+            }
+            while (!cancelled.get() && track.playbackHeadPosition < audio.samples.size) {
+                Thread.sleep(20)
+            }
+        } finally {
+            try { track.stop() } catch (_: Exception) { }
+            track.release()
+            audioTrack = null
+        }
+    }
+
+    override fun onDestroy() {
+        cancelled.set(true)
+        try { audioTrack?.pause(); audioTrack?.flush(); audioTrack?.release() } catch (_: Exception) { }
+        audioTrack = null
+        worker.shutdownNow()
+        super.onDestroy()
+    }
+
+    private fun match() = LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT,
+        LinearLayout.LayoutParams.WRAP_CONTENT
+    )
+}
