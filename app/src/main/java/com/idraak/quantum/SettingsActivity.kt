@@ -252,7 +252,16 @@ class SettingsActivity : Activity() {
                     if (enteredKey.isNotBlank()) {
                         GeminiKeyStore(this@SettingsActivity).save(enteredKey)
                     }
-                    preferences.edit().putString("gemini_model", model).apply()
+                    try {
+                        preferences.edit().putString("gemini_model", model).apply()
+                    } catch (storageError: Exception) {
+                        IdraakDiagnostics.recordNonFatal(
+                            applicationContext,
+                            "settings.gemini_model_save",
+                            storageError
+                        )
+                        throw storageError
+                    }
                     android.widget.Toast.makeText(
                         this@SettingsActivity,
                         "Gemini settings saved securely on this device.",
