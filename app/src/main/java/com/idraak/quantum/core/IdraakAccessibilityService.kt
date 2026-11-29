@@ -202,7 +202,10 @@ class IdraakAccessibilityService : AccessibilityService() {
     private fun setTextInField(fieldLabel: String, value: String): Boolean {
         val root = rootInActiveWindow ?: return false
         val node = uniqueMatchingNode(root, fieldLabel) ?: return false
-        if (!node.isVisibleToUser || !node.isEnabled || !node.isEditable) return false
+        if (!AccessibilityMatchPolicy.isSafeEditableTarget(
+                node.isVisibleToUser, node.isEnabled, node.isEditable, node.isPassword
+            )
+        ) return false
         val arguments = Bundle().apply {
             putCharSequence(
                 AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
@@ -215,7 +218,9 @@ class IdraakAccessibilityService : AccessibilityService() {
     private fun searchVisibleApp(query: String): Boolean {
         val root = rootInActiveWindow ?: return false
         val editableFields = allNodes(root).filter { node ->
-            node.isVisibleToUser && node.isEnabled && node.isEditable
+            AccessibilityMatchPolicy.isSafeEditableTarget(
+                node.isVisibleToUser, node.isEnabled, node.isEditable, node.isPassword
+            )
         }
         val searchTerms = listOf("search", "find", "تلاش", "کھوج", "buscar")
         val searchFields = editableFields.filter { node ->
