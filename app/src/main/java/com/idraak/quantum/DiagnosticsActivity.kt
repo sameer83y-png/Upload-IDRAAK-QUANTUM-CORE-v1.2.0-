@@ -166,6 +166,8 @@ class DiagnosticsActivity : Activity() {
             "crash_history.log",
             "latest_issue.txt",
             "issue_history.log",
+            "latest_system_exit.txt",
+            "system_exit_history.log",
             "events.log"
         )
         val sections = mutableListOf<String>()
