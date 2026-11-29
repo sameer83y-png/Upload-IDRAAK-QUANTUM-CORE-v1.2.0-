@@ -46,6 +46,7 @@ import java.util.Calendar
 class MainActivity : FragmentActivity() {
     companion object {
         private const val REQUEST_MICROPHONE = 4201
+        private const val REQUEST_CONTACTS = 4203
     }
 
     private val commandEngine = OfflineCommandEngine()
@@ -64,6 +65,7 @@ class MainActivity : FragmentActivity() {
     // Keep the command result visible after Urdu speech finishes.
     @Volatile private var responseHudState = "idle"
     private var startBackgroundAfterPermission = false
+    private var pendingContactCommand: String? = null
     private var isLocked = false
     private var lockOnReturn = false
 
@@ -740,6 +742,16 @@ class MainActivity : FragmentActivity() {
             }
             return
         }
+        if (requestCode == REQUEST_CONTACTS) {
+            val pendingCommand = pendingContactCommand
+            pendingContactCommand = null
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                if (!pendingCommand.isNullOrBlank()) executeCommand(pendingCommand)
+            } else {
+                responseView.text = "رابطے تلاش کرنے کے لیے Contacts permission درکار ہے۔ اجازت نہ ملنے پر رابطہ نہیں کھولا گیا۔"
+            }
+            return
+        }
         if (requestCode == REQUEST_MICROPHONE) {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 if (startBackgroundAfterPermission) {
@@ -780,6 +792,15 @@ class MainActivity : FragmentActivity() {
             responseHudState = "error"
             launcherSurface?.setState("error", command)
             responseView.text = "کمانڈ پروسیس نہیں ہو سکی: " + (error.localizedMessage ?: "unknown error")
+            return
+        }
+
+        if (processed.response.startsWith("رابطے تلاش کرنے کے لیے Idraak کو Contacts permission دیں") &&
+            checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            processor.close()
+            pendingContactCommand = command
+            requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), REQUEST_CONTACTS)
             return
         }
 
