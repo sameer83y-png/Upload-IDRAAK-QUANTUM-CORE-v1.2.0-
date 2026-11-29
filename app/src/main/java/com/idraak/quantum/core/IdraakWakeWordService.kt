@@ -378,6 +378,9 @@ class IdraakWakeWordService : Service() {
                         } catch (_: Exception) {
                             neuralFailedForSession = true
                             if (!stopping.get()) speakWithDeviceTts(message)
+                        } finally {
+                            // Do not release Sherpa while native generation is still running.
+                            if (stopping.get()) releaseNeuralEngine()
                         }
                     }
                 } catch (_: Exception) {
@@ -498,8 +501,20 @@ class IdraakWakeWordService : Service() {
         tts?.stop()
         try { neuralTrack?.stop() } catch (_: Exception) { }
         neuralWorker.shutdownNow()
+        if (neuralWorker.isTerminated) releaseNeuralEngine()
         stopForeground(true)
         stopSelf()
+    }
+
+    @Synchronized
+    private fun releaseNeuralEngine() {
+        try {
+            neuralTts?.release()
+        } catch (_: Exception) {
+            // Service teardown must continue even if native cleanup fails.
+        } finally {
+            neuralTts = null
+        }
     }
 
     private fun createChannel() {
@@ -548,8 +563,7 @@ class IdraakWakeWordService : Service() {
         stopAssistant()
         tts?.shutdown()
         tts = null
-        neuralTts?.release()
-        neuralTts = null
+        if (neuralWorker.isTerminated) releaseNeuralEngine()
         super.onDestroy()
     }
 
