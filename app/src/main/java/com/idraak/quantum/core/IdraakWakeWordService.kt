@@ -180,7 +180,7 @@ class IdraakWakeWordService : Service() {
                 when (AudioReadPolicy.classify(count)) {
                     AudioReadPolicy.Outcome.FAILURE ->
                         throw IllegalStateException("Microphone read failed (code $count).")
-                    AudioReadPolicy.Outcome.RETRY -> continue
+                    AudioReadPolicy.Outcome.RETRY -> if (!AudioReadPolicy.pauseBeforeRetry()) break
                     AudioReadPolicy.Outcome.PROCESS -> Unit
                 }
                 val samples = FloatArray(count) { buffer[it] / 32768.0f }
