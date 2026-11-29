@@ -32,6 +32,8 @@ data class MemoryCorrection(
 class LocalMemoryStore(context: Context) :
     SQLiteOpenHelper(context.applicationContext, DATABASE_NAME, null, DATABASE_VERSION) {
 
+    private val appContext = context.applicationContext
+
     private inline fun <T> withDatabaseDiagnostics(
         component: String,
         fallback: T,
@@ -39,7 +41,7 @@ class LocalMemoryStore(context: Context) :
     ): T = try {
         operation()
     } catch (error: SQLException) {
-        IdraakDiagnostics.recordNonFatal(context.applicationContext, component, error)
+        IdraakDiagnostics.recordNonFatal(appContext, component, error)
         fallback
     }
 
