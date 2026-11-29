@@ -130,7 +130,11 @@ class LocalMemoryStore(context: Context) :
         require(MemoryInputPolicy.isValidContentLength(corrected.length)) {
             "Corrected memory must be $MAX_CONTENT_LENGTH characters or fewer."
         }
-        require(!containsCredentialMaterial(previous) && !containsCredentialMaterial(corrected)) {
+        require(
+            !containsCredentialMaterial(previous) &&
+                !containsCredentialMaterial(corrected) &&
+                !containsCredentialMaterial(reason)
+        ) {
             "Credentials and authentication codes must not be stored in correction history."
         }
 

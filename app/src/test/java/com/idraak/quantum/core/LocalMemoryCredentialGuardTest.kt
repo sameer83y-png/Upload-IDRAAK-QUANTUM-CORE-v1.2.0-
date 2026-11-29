@@ -23,6 +23,12 @@ class LocalMemoryCredentialGuardTest {
     }
 
     @Test
+    fun detectsCredentialsInCorrectionReasonsToo() {
+        assertTrue(LocalMemoryStore.containsCredentialMaterial("reason: OTP 123456 was entered"))
+        assertTrue(LocalMemoryStore.containsCredentialMaterial("وجہ: پاس ورڈ: Secret123"))
+    }
+
+    @Test
     fun detectsCommonApiAndSessionTokens() {
         assertTrue(LocalMemoryStore.containsCredentialMaterial("API key: sk-1234567890abcdef"))
         assertTrue(LocalMemoryStore.containsCredentialMaterial("token eyJabcdefghijklmnopqrstuvwxyz.abcdefghijk.abcdefghijk"))
