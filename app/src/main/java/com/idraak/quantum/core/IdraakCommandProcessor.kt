@@ -334,7 +334,10 @@ class IdraakCommandProcessor(
                 PendingSensitiveClickConfirmation.clear()
                 return "ٹھیک ہے، یہ عمل منسوخ کر دیا۔"
             }
-            return "اس عمل کی تصدیق درکار ہے۔ آگے بڑھنے کے لیے “ہاں” یا روکنے کے لیے “نہیں” کہیں۔"
+            // Any different instruction cancels the pending click. The visible screen may
+            // have changed since the confirmation prompt, so never reuse a stale target.
+            PendingSensitiveClickConfirmation.clear()
+            return "نئی ہدایت ملنے پر پچھلی تصدیق منسوخ کر دی گئی۔ مطلوبہ عمل دوبارہ بتائیں۔"
         }
 
         if (SelectBracketedTextCommandParser.matches(command)) {
