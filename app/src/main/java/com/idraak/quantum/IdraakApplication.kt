@@ -333,7 +333,7 @@ object IdraakDiagnostics {
                 writer.write(report.take(MAX_STACK_CHARS + 4_000))
                 writer.newLine()
             }
-            trimLogFile(file, MAX_HISTORY_BYTES * 2, 2400)
+            trimCentralReportFile(file)
         } catch (_: Throwable) {
             // Central reporting must never interrupt the app or the original failure.
         }
@@ -378,6 +378,59 @@ object IdraakDiagnostics {
             writer.newLine()
         }
         trimLogFile(file, MAX_HISTORY_BYTES, 1200)
+    }
+
+    /**
+     * Keep the central feed bounded while retaining complete report entries.
+     * A plain line-based tail can cut the first retained report in half.
+     */
+    private fun trimCentralReportFile(file: File) {
+        val maxBytes = MAX_HISTORY_BYTES * 2
+        val maxBlockBytes = MAX_STACK_CHARS + 4_096
+        if (file.length() <= maxBytes) return
+
+        val retained = java.util.ArrayDeque<String>()
+        var retainedBytes = 0
+        var current = StringBuilder()
+        var currentBytes = 0
+        var currentTruncated = false
+
+        fun keepCurrent() {
+            if (current.isEmpty()) return
+            val block = current.toString()
+            val size = block.toByteArray(Charsets.UTF_8).size
+            retained.addLast(block)
+            retainedBytes += size
+            while (retained.isNotEmpty() &&
+                (retainedBytes > maxBytes || retained.size > 80)
+            ) {
+                retainedBytes -= retained.removeFirst().toByteArray(Charsets.UTF_8).size
+            }
+            current = StringBuilder()
+            currentBytes = 0
+            currentTruncated = false
+        }
+
+        file.bufferedReader(Charsets.UTF_8).useLines { lines ->
+            lines.forEach { line ->
+                if (line.startsWith("===== ") && current.isNotEmpty()) {
+                    keepCurrent()
+                }
+                if (!currentTruncated) {
+                    val lineWithNewline = "$line\n"
+                    val lineBytes = lineWithNewline.toByteArray(Charsets.UTF_8).size
+                    if (currentBytes + lineBytes <= maxBlockBytes) {
+                        current.append(lineWithNewline)
+                        currentBytes += lineBytes
+                    } else {
+                        current.append("[Report content truncated while retaining central history.]\n")
+                        currentTruncated = true
+                    }
+                }
+            }
+        }
+        keepCurrent()
+        writeAtomically(file, retained.joinToString(separator = ""))
     }
 
     private fun trimLogFile(file: File, maxBytes: Int, maxLines: Int) {
