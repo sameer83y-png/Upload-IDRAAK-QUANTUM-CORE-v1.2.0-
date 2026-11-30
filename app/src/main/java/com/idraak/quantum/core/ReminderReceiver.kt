@@ -120,9 +120,26 @@ class ReminderReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
-            // Android 13+ can deny notification permission. Keep reminders persisted
-            // and re-arm them later from the app/settings permission recovery path.
+            // Restore reminders first. On the user's Android 9 device, resume the
+            // explicitly enabled foreground voice service after a reboot as well.
             ReminderPermissionRecovery.restorePendingIfAllowed(context)
+            val preferences = context.getSharedPreferences("idraak_settings", Context.MODE_PRIVATE)
+            val voiceEnabled = preferences.getBoolean("voice_background_enabled", false)
+            val microphoneGranted =
+                context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P && voiceEnabled && microphoneGranted) {
+                try {
+                    val serviceIntent = Intent(context, IdraakWakeWordService::class.java)
+                        .setAction(IdraakWakeWordService.ACTION_START)
+                    context.startForegroundService(serviceIntent)
+                } catch (error: Exception) {
+                    IdraakDiagnostics.recordNonFatal(
+                        context.applicationContext,
+                        "voice.boot_resume",
+                        error
+                    )
+                }
+            }
             return
         }
         val id = intent.getIntExtra(EXTRA_ID, 0)
