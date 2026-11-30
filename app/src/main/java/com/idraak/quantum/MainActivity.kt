@@ -719,6 +719,8 @@ class MainActivity : FragmentActivity() {
             return
         }
         try {
+            getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                .edit().putBoolean("voice_background_enabled", true).apply()
             val serviceIntent = Intent(this, com.idraak.quantum.core.IdraakWakeWordService::class.java)
                 .setAction(com.idraak.quantum.core.IdraakWakeWordService.ACTION_START)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
@@ -732,6 +734,8 @@ class MainActivity : FragmentActivity() {
 
     private fun stopBackgroundVoice() {
         try {
+            getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                .edit().putBoolean("voice_background_enabled", false).apply()
             stopService(Intent(this, com.idraak.quantum.core.IdraakWakeWordService::class.java))
             responseView.text = "پس منظر میں سننا بند کرنے کی درخواست بھیج دی گئی۔"
         } catch (error: Exception) {
