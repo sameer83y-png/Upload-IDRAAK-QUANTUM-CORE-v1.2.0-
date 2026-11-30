@@ -76,10 +76,12 @@ class IdraakWakeWordService : Service() {
 
                         @Deprecated("Deprecated in Java")
                         override fun onError(utteranceId: String?) {
+                            IdraakDiagnostics.recordEvent(applicationContext, "expected_wake_service_tts_utterance_failed")
                             finishSpeechAndResumeListening()
                         }
 
                         override fun onError(utteranceId: String?, errorCode: Int) {
+                            IdraakDiagnostics.recordEvent(applicationContext, "expected_wake_service_tts_utterance_failed")
                             finishSpeechAndResumeListening()
                         }
                     }) ?: TextToSpeech.ERROR
@@ -102,6 +104,7 @@ class IdraakWakeWordService : Service() {
                     speakPendingIfReady()
                 }
             } else {
+                IdraakDiagnostics.recordEvent(applicationContext, "expected_wake_service_tts_initialization_unavailable")
                 ttsReady = false
                 pendingSpeech = null
                 speechPending.set(false)
