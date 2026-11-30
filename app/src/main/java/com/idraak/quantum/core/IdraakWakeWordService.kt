@@ -302,7 +302,7 @@ class IdraakWakeWordService : Service() {
                     if (!commandDetectedInCapture) conversationalCapture = false
                     restartRequested.set(true)
                     if (!speechPending.get()) {
-                        if (conversationalCapture) resumeListeningAfterSpeech()
+                        if (conversationalCapture) finishSpeechAndResumeListening()
                         else restartWakeWordListening()
                     }
                 }
