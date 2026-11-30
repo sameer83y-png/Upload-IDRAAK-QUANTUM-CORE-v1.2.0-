@@ -151,11 +151,12 @@ class DiagnosticsActivity : Activity() {
 
     private fun runDiagnosticsSelfTest() {
         val marker = "IDRAAK_DIAGNOSTICS_SELF_TEST_${System.currentTimeMillis()}"
+        var archiveProbe: File? = null
         try {
             IdraakDiagnostics.appendCentralReport(
                 applicationContext,
                 "self_test",
-                "DIAGNOSTICS SELF-TEST\\nMarker: $marker\\nPurpose: verify central report write and read."
+                "DIAGNOSTICS SELF-TEST\nMarker: $marker\nPurpose: verify report storage."
             )
             IdraakDiagnostics.recordEvent(applicationContext, "diagnostics_self_test_passed")
 
@@ -166,18 +167,26 @@ class DiagnosticsActivity : Activity() {
             val eventReadable = eventLog.isFile &&
                 eventLog.readText(Charsets.UTF_8).contains("diagnostics_self_test_passed")
 
-            if (!reportReadable || !eventReadable) {
-                throw java.io.IOException("Diagnostics self-test read-back verification failed.")
+            val archiveDirectory = IdraakDiagnostics.reportArchive(applicationContext)
+            archiveProbe = File(archiveDirectory, "self_test_${System.currentTimeMillis()}.tmp")
+            archiveProbe.writeText(marker, Charsets.UTF_8)
+            val archiveReadable = archiveProbe.isFile &&
+                archiveProbe.readText(Charsets.UTF_8) == marker
+            val archiveDeleted = archiveProbe.delete()
+
+            if (!reportReadable || !eventReadable || !archiveReadable || !archiveDeleted) {
+                throw java.io.IOException("Diagnostics storage self-test verification failed.")
             }
 
-            reportView.text = "DIAGNOSTICS SELF-TEST: PASS\\n\\nCentral report feed: write and read verified.\\nEvent history: write and read verified.\\n\\nThis test checks report storage only. It does not simulate a crash or prove that every possible app error is detectable."
+            reportView.text = "DIAGNOSTICS SELF-TEST: PASS\n\nCentral report feed: write/read verified.\nEvent history: write/read verified.\nReport archive: create/read/delete verified.\n\nThis checks storage only. It does not simulate a crash or prove every possible app error is detectable."
         } catch (error: Exception) {
+            archiveProbe?.let { probe -> if (probe.exists()) probe.delete() }
             IdraakDiagnostics.recordNonFatal(
                 applicationContext,
                 "diagnostics.self_test",
                 error
             )
-            reportView.text = "DIAGNOSTICS SELF-TEST: FAILED\\n\\nThe report storage check could not be completed. A technical failure record was submitted when possible. Please share the diagnostic summary."
+            reportView.text = "DIAGNOSTICS SELF-TEST: FAILED\n\nA report-storage check could not be completed. A technical failure record was submitted when possible. Please share the diagnostic summary."
         }
     }
 
