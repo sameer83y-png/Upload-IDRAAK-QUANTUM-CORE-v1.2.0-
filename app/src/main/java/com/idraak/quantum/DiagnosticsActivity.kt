@@ -74,6 +74,9 @@ class DiagnosticsActivity : Activity() {
         addAction(root, "VIEW EVENT HISTORY") {
             showReport("events.log", "No diagnostic events have been recorded.")
         }
+        addAction(root, "VIEW FAILED COMMAND HISTORY") {
+            showFailedCommands()
+        }
         addAction(root, "RUN DIAGNOSTICS SELF-TEST") {
             runDiagnosticsSelfTest()
         }
@@ -120,6 +123,20 @@ class DiagnosticsActivity : Activity() {
         reportView.text = readFile(file, emptyMessage)
     }
 
+    private fun showFailedCommands() {
+        val failures = com.idraak.quantum.core.CommandErrorStore(applicationContext).recent(100)
+        reportView.text = if (failures.isEmpty()) {
+            "No failed commands have been recorded."
+        } else {
+            failures.joinToString("\n\n") { entry ->
+                val time = java.text.SimpleDateFormat(
+                    "yyyy-MM-dd HH:mm:ss.SSS Z",
+                    java.util.Locale.US
+                ).format(java.util.Date(entry.createdAt))
+                "===== FAILED COMMAND | $time =====\nCommand: ${entry.command}\nFailure: ${entry.error}"
+            }
+        }
+    }
     private fun showArchivedReports() {
         val archive = File(File(filesDir, "diagnostics"), "reports")
         val reports = archive.listFiles()
@@ -220,6 +237,11 @@ class DiagnosticsActivity : Activity() {
                 else IdraakDiagnostics.recordEvent(this, "diagnostics_report_delete_failed")
             }
         }
+        try {
+            com.idraak.quantum.core.CommandErrorStore(applicationContext).clear()
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "diagnostics.clear_command_errors", error)
+        }
         val archive = File(directory, "reports")
         archive.listFiles()?.forEach {
             if (it.isFile) {
@@ -264,6 +286,16 @@ class DiagnosticsActivity : Activity() {
                 sections.add("===== archive/${file.name} =====\n" + readFile(file, "[Could not read report]"))
             }
 
+        val commandFailures = com.idraak.quantum.core.CommandErrorStore(applicationContext).recent(100)
+        if (commandFailures.isNotEmpty()) {
+            sections.add(
+                "===== failed_commands (latest ${commandFailures.size}) =====\n" +
+                    commandFailures.joinToString("\n\n") { entry ->
+                        "Time: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", java.util.Locale.US).format(java.util.Date(entry.createdAt))}\n" +
+                            "Command: ${entry.command}\nFailure: ${entry.error}"
+                    }
+            )
+        }
         val fullSummary = if (sections.isEmpty()) {
             "Idraak diagnostics: no reports or events recorded yet."
         } else {
