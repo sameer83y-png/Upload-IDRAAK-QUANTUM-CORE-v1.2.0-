@@ -66,23 +66,41 @@ class IdraakWakeWordService : Service() {
                     updateNotification("Urdu speech voice unavailable. Install an Urdu (Pakistan) TTS voice.")
                     if (restartRequested.get()) restartWakeWordListening()
                 }
-                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) = Unit
+                val listenerResult = try {
+                    tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) = Unit
 
-                    override fun onDone(utteranceId: String?) {
-                        finishSpeechAndResumeListening()
-                    }
+                        override fun onDone(utteranceId: String?) {
+                            finishSpeechAndResumeListening()
+                        }
 
-                    @Deprecated("Deprecated in Java")
-                    override fun onError(utteranceId: String?) {
-                        finishSpeechAndResumeListening()
-                    }
+                        @Deprecated("Deprecated in Java")
+                        override fun onError(utteranceId: String?) {
+                            finishSpeechAndResumeListening()
+                        }
 
-                    override fun onError(utteranceId: String?, errorCode: Int) {
-                        finishSpeechAndResumeListening()
-                    }
-                })
-                speakPendingIfReady()
+                        override fun onError(utteranceId: String?, errorCode: Int) {
+                            finishSpeechAndResumeListening()
+                        }
+                    }) ?: TextToSpeech.ERROR
+                } catch (error: Exception) {
+                    IdraakDiagnostics.recordNonFatal(
+                        applicationContext, "voice.device_tts_listener", error
+                    )
+                    TextToSpeech.ERROR
+                }
+                if (listenerResult == TextToSpeech.ERROR) {
+                    IdraakDiagnostics.recordNonFatal(
+                        applicationContext, "voice.device_tts_listener",
+                        IllegalStateException("Text-to-speech progress listener could not be registered.")
+                    )
+                    ttsReady = false
+                    pendingSpeech = null
+                    speechPending.set(false)
+                    updateNotification("Urdu speech progress tracking is unavailable on this device.")
+                } else {
+                    speakPendingIfReady()
+                }
             } else {
                 ttsReady = false
                 pendingSpeech = null
