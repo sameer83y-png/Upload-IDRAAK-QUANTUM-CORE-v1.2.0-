@@ -161,10 +161,18 @@ class DiagnosticsActivity : Activity() {
         var deleted = 0
         names.forEach { name ->
             val file = File(directory, name)
-            if (file.exists() && file.delete()) deleted++
+            if (file.exists()) {
+                if (file.delete()) deleted++
+                else IdraakDiagnostics.recordEvent(this, "diagnostics_report_delete_failed")
+            }
         }
         val archive = File(directory, "reports")
-        archive.listFiles()?.forEach { if (it.isFile && it.delete()) deleted++ }
+        archive.listFiles()?.forEach {
+            if (it.isFile) {
+                if (it.delete()) deleted++
+                else IdraakDiagnostics.recordEvent(this, "diagnostics_archive_delete_failed")
+            }
+        }
         reportView.text = if (deleted > 0) {
             "Diagnostic reports cleared. New events may be recorded as the app continues running."
         } else {
@@ -212,7 +220,16 @@ class DiagnosticsActivity : Activity() {
             putExtra(Intent.EXTRA_SUBJECT, "Idraak diagnostic report")
             putExtra(Intent.EXTRA_TEXT, summary)
         }
-        startActivity(Intent.createChooser(send, "Share diagnostics"))
+        try {
+            startActivity(Intent.createChooser(send, "Share diagnostics"))
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(
+                applicationContext,
+                "diagnostics.share",
+                error
+            )
+            reportView.text = "Could not open Android's share sheet. Please try again or copy the report from this screen."
+        }
     }
 
     private fun matchWrap(): LinearLayout.LayoutParams =
