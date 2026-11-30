@@ -6,18 +6,20 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Movie
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
+import android.os.SystemClock
 import android.view.View
 import kotlin.math.min
 
 /**
  * Clean, text-free Idraak home surface.
  *
- * The supplied original launcher artwork is drawn without a HUD, tint, crop, or
- * text overlay so the avatar artwork remains the visual focus. Launcher controls
- * are added as separate movable views by MainActivity.
+ * When the original avatar GIF is added as res/raw/idraak_avatar_animation.gif,
+ * it is played here without an extra dashboard or text overlay. Until then the
+ * existing supplied portrait JPG remains the safe fallback.
  */
 class HomeLauncherView(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -28,15 +30,35 @@ class HomeLauncherView(context: Context) : View(context) {
         context.getSharedPreferences("idraak_settings", Context.MODE_PRIVATE)
     private val themeBackground =
         themePreferences.getInt("background", Color.rgb(5, 10, 23))
-    private var backgroundBitmap: Bitmap? = loadBackground()
+    private var avatarMovie: Movie? = loadAvatarMovie()
+    private var movieStartedAt = SystemClock.uptimeMillis()
+    private var backgroundBitmap: Bitmap? = if (avatarMovie == null) loadBackground() else null
 
-    // Retained for command-state compatibility; the clean home surface shows no text.
+    // Retained for command-state compatibility; spoken progress is not painted on the home.
     @Volatile private var currentMode: String = "idle"
 
     fun setState(nextMode: String, text: String) {
         currentMode = nextMode.lowercase().take(20)
-        // Spoken progress is delivered through Urdu TTS, not painted over the avatar.
         invalidate()
+    }
+
+    private fun loadAvatarMovie(): Movie? {
+        val id = resources.getIdentifier(
+            "idraak_avatar_animation",
+            "raw",
+            context.packageName
+        )
+        if (id == 0) return null
+        return try {
+            resources.openRawResource(id).use { Movie.decodeStream(it) }
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(
+                context.applicationContext,
+                "launcher.avatar_animation_load",
+                error
+            )
+            null
+        }
     }
 
     private fun loadBackground(): Bitmap? {
@@ -65,6 +87,25 @@ class HomeLauncherView(context: Context) : View(context) {
         if (w <= 0f || h <= 0f) return
 
         canvas.drawColor(themeBackground)
+        val movie = avatarMovie
+        if (movie != null && movie.width() > 0 && movie.height() > 0) {
+            val duration = movie.duration().takeIf { it > 0 } ?: 1000
+            val elapsed = (SystemClock.uptimeMillis() - movieStartedAt) % duration
+            movie.setTime(elapsed.toInt())
+            val scale = min(w / movie.width(), h / movie.height())
+            val drawWidth = movie.width() * scale
+            val drawHeight = movie.height() * scale
+            val left = (w - drawWidth) / 2f
+            val top = (h - drawHeight) / 2f
+            canvas.save()
+            canvas.translate(left, top)
+            canvas.scale(scale, scale)
+            movie.draw(canvas, 0f, 0f, paint)
+            canvas.restore()
+            postInvalidateDelayed(33L)
+            return
+        }
+
         val image = backgroundBitmap
         if (image != null && !image.isRecycled) {
             // Preserve the complete supplied portrait artwork; never crop the avatar.
@@ -116,6 +157,5 @@ class HomeLauncherView(context: Context) : View(context) {
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        // The activity owns no audio resources through this view.
     }
 }
