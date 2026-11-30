@@ -583,7 +583,7 @@ class SettingsActivity : Activity() {
         } else {
             "NOT REQUIRED ON THIS ANDROID VERSION"
         }
-        return "Microphone: $microphone\\nContacts: $contacts\\nNotifications: $notifications\\nAccessibility control: $accessibility\\nInstall unknown apps: $installUnknownApps\\n\\nAutomatically granted app capabilities:\\n• Internet access\\n• Network connection status\\n• Foreground service declaration\\n• Start after device boot declaration"
+        return "Microphone: $microphone\nContacts: $contacts\nNotifications: $notifications\nAccessibility control: $accessibility\nInstall unknown apps: $installUnknownApps\n\nAutomatically granted app capabilities:\n• Internet access\n• Network connection status\n• Foreground service declaration\n• Start after device boot declaration"
     }
 
     private fun updatePermissionStatus() {
