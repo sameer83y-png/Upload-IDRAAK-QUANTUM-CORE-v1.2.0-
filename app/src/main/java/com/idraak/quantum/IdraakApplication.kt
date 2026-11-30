@@ -147,7 +147,8 @@ object IdraakDiagnostics {
             if (newestTimestamp > lastSeenTimestamp) {
                 preferences.edit().putLong("last_exit_timestamp", newestTimestamp).apply()
             }
-        } catch (_: Throwable) {
+        } catch (error: Throwable) {
+            recordNonFatal(context, "diagnostics.system_exit_history", error)
             recordEvent(context, "system_exit_history_read_failed")
         }
     }
