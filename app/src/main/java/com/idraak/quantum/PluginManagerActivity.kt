@@ -3,6 +3,7 @@ package com.idraak.quantum
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.ActivityNotFoundException
 import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
@@ -139,10 +140,25 @@ class PluginManagerActivity : Activity() {
                             if (launch != null) {
                                 try {
                                     startActivity(launch)
-                                } catch (_: Exception) {
+                                } catch (_: ActivityNotFoundException) {
+                                    IdraakDiagnostics.recordEvent(
+                                        applicationContext,
+                                        "expected_plugin_launch_target_unavailable"
+                                    )
+                                    toast("Android could not open $appName.")
+                                } catch (error: Exception) {
+                                    IdraakDiagnostics.recordNonFatal(
+                                        applicationContext,
+                                        "plugins.app_launch",
+                                        error
+                                    )
                                     toast("Android could not open $appName.")
                                 }
                             } else {
+                                IdraakDiagnostics.recordEvent(
+                                    applicationContext,
+                                    "expected_plugin_launch_target_unavailable"
+                                )
                                 toast("No launch action is available for $appName.")
                             }
                         }
