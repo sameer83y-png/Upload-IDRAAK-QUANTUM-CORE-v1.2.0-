@@ -748,6 +748,7 @@ class MainActivity : FragmentActivity() {
             else startService(serviceIntent)
             responseView.text = "پس منظر آواز فعال کرنے کی درخواست بھیج دی گئی۔ نوٹیفکیشن میں مائیکروفون کی حالت دیکھیں۔"
         } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "voice.background_start", error)
             responseView.text = "پس منظر وائس شروع نہیں ہو سکی: " + (error.message ?: "Android restriction")
         }
     }
@@ -757,6 +758,7 @@ class MainActivity : FragmentActivity() {
             stopService(Intent(this, com.idraak.quantum.core.IdraakWakeWordService::class.java))
             responseView.text = "پس منظر میں سننا بند کرنے کی درخواست بھیج دی گئی۔"
         } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "voice.background_stop", error)
             responseView.text = "وائس سروس بند نہیں ہو سکی: " + (error.message ?: "نامعلوم خرابی")
         }
     }
@@ -878,6 +880,7 @@ class MainActivity : FragmentActivity() {
                 learnedCommandStore.remember(phrase, supportedCommand)
                 "ٹھیک ہے، میں نے یہ جملہ اپنے آف لائن کمانڈ رولز میں محفوظ کر لیا۔ آئندہ “$phrase” کو “$supportedCommand” سمجھوں گا۔"
             } catch (error: Exception) {
+                IdraakDiagnostics.recordNonFatal(applicationContext, "commands.learned_rule_save", error)
                 "یہ کمانڈ محفوظ نہیں ہو سکی: " + (error.message ?: "storage error")
             }
         }
@@ -1078,6 +1081,7 @@ class MainActivity : FragmentActivity() {
                 if (savedId > 0L) "Saved in this device's offline memory."
                 else "I couldn't save that memory because local storage is unavailable."
             } catch (error: Exception) {
+                IdraakDiagnostics.recordNonFatal(applicationContext, "memory.remember", error)
                 "I couldn't save that memory: ${error.localizedMessage ?: "storage error"}"
             }
         }
