@@ -116,6 +116,8 @@ class IdraakWakeWordService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                .edit().putBoolean("voice_background_enabled", false).apply()
             stopAssistant()
             return START_NOT_STICKY
         }
