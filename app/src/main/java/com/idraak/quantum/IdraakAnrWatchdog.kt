@@ -131,8 +131,16 @@ internal object IdraakAnrWatchdog {
                 ?.forEach { it.delete() }
 
             IdraakDiagnostics.recordEvent(application, "suspected_ui_stall_detected")
-        } catch (_: Throwable) {
-            // The watchdog must never crash or block normal app execution.
+        } catch (error: Throwable) {
+            try {
+                IdraakDiagnostics.recordNonFatal(
+                    application,
+                    "diagnostics.anr_watchdog_write",
+                    error
+                )
+            } catch (_: Throwable) {
+                // The watchdog must never crash or block normal app execution.
+            }
         }
     }
 
