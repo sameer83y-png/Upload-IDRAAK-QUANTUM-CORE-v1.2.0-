@@ -127,6 +127,14 @@ object IdraakDiagnostics {
             for (exit in exits) {
                 if (exit.timestamp <= lastSeenTimestamp) continue
                 val reason = exitReasonName(exit.reason)
+                if (exit.reason == ApplicationExitInfo.REASON_EXIT_SELF ||
+                    exit.reason == ApplicationExitInfo.REASON_USER_REQUESTED
+                ) {
+                    // Normal app shutdown or an explicit user stop is not a bug report.
+                    recordEvent(context, "previous_process_exit_expected_$reason")
+                    if (exit.timestamp > newestTimestamp) newestTimestamp = exit.timestamp
+                    continue
+                }
                 val report = buildString {
                     appendLine("IDRAAK PREVIOUS PROCESS EXIT REPORT")
                     appendLine("Time: ${Date(exit.timestamp)}")
