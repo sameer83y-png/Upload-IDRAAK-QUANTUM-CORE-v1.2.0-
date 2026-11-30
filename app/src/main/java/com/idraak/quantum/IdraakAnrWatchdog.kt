@@ -123,6 +123,7 @@ internal object IdraakAnrWatchdog {
             }
             val archiveName = "suspected_anr_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(8)}.txt"
             writeAtomically(File(archive, archiveName), report)
+            IdraakDiagnostics.appendCentralReport(application, "suspected_anr", report)
             archive.listFiles()
                 ?.filter { it.isFile && it.extension == "txt" }
                 ?.sortedByDescending { it.lastModified() }
