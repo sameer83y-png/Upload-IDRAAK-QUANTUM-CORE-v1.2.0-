@@ -76,8 +76,12 @@ class OnDeviceVoiceController(
                     stream.release()
                 }
             } catch (error: Exception) {
-                IdraakDiagnostics.recordNonFatal(appContext, "voice.offline_recognition", error)
-                onStatus("آف لائن وائس شروع نہیں ہو سکی: " + (error.message ?: "دوبارہ کوشش کریں۔"))
+                // destroy() intentionally stops AudioRecord to unblock a pending read.
+                // That shutdown path is expected and must not create a false issue report.
+                if (running.get() && !destroyRequested.get()) {
+                    IdraakDiagnostics.recordNonFatal(appContext, "voice.offline_recognition", error)
+                    onStatus("آف لائن وائس شروع نہیں ہو سکی: " + (error.message ?: "دوبارہ کوشش کریں۔"))
+                }
             } finally {
                 releaseRecorder()
                 running.set(false)
