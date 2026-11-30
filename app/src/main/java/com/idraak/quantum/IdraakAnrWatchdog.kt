@@ -25,6 +25,8 @@ internal object IdraakAnrWatchdog {
     private const val STALL_THRESHOLD_MS = 15_000L
     private const val CHECK_INTERVAL_MS = 2_000L
     private const val MAX_ARCHIVES = 40
+    private const val MAX_HISTORY_BYTES = 256 * 1024
+    private const val MAX_HISTORY_LINES = 1_200
 
     private val started = AtomicBoolean(false)
     private val foregroundActivities = AtomicInteger(0)
@@ -121,6 +123,7 @@ internal object IdraakAnrWatchdog {
                 writer.write(report)
                 writer.newLine()
             }
+            trimHistory(history)
             val archiveName = "suspected_anr_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(8)}.txt"
             writeAtomically(File(archive, archiveName), report)
             IdraakDiagnostics.appendCentralReport(application, "suspected_anr", report)
@@ -142,6 +145,25 @@ internal object IdraakAnrWatchdog {
                 // The watchdog must never crash or block normal app execution.
             }
         }
+    }
+
+    /** Keep suspected-stall history bounded without loading the whole file into memory. */
+    private fun trimHistory(file: File) {
+        if (file.length() <= MAX_HISTORY_BYTES) return
+        val retained = java.util.ArrayDeque<String>()
+        var retainedBytes = 0
+        file.bufferedReader(Charsets.UTF_8).useLines { lines ->
+            lines.forEach { line ->
+                val lineBytes = line.toByteArray(Charsets.UTF_8).size + 1
+                retained.addLast(line)
+                retainedBytes += lineBytes
+                while (retained.size > MAX_HISTORY_LINES || retainedBytes > MAX_HISTORY_BYTES) {
+                    val removed = retained.removeFirst()
+                    retainedBytes -= removed.toByteArray(Charsets.UTF_8).size + 1
+                }
+            }
+        }
+        writeAtomically(file, retained.joinToString(separator = "\n", postfix = "\n"))
     }
 
     private fun writeAtomically(file: File, content: String) {
