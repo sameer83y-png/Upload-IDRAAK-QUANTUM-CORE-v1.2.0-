@@ -250,6 +250,28 @@ object IdraakDiagnostics {
         }
     }
 
+    /**
+     * Append a complete technical report to the single chronological report feed.
+     * Report bodies must not contain user commands, conversation text, or credentials.
+     */
+    @JvmStatic
+    fun appendCentralReport(context: Context, category: String, report: String) {
+        val safeCategory = sanitize(category, 40).ifBlank { "technical" }
+        try {
+            val directory = diagnosticsDirectory(context)
+            directory.mkdirs()
+            val file = directory.resolve("all_reports.log")
+            FileOutputStream(file, true).bufferedWriter(Charsets.UTF_8).use { writer ->
+                writer.write("\n===== $safeCategory | ${timestamp()} =====\n")
+                writer.write(report.take(MAX_STACK_CHARS + 4_000))
+                writer.newLine()
+            }
+            trimLogFile(file, MAX_HISTORY_BYTES * 2, 2400)
+        } catch (_: Throwable) {
+            // Central reporting must never interrupt the app or the original failure.
+        }
+    }
+
     private fun saveReport(
         context: android.content.Context,
         type: String,
@@ -257,6 +279,7 @@ object IdraakDiagnostics {
         latestName: String,
         historyName: String
     ) {
+        appendCentralReport(context, type, report)
         val directory = diagnosticsDirectory(context)
         directory.mkdirs()
         val archive = reportArchive(context)
