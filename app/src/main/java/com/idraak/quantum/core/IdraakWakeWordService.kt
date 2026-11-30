@@ -41,6 +41,8 @@ class IdraakWakeWordService : Service() {
     @Volatile private var spotter: KeywordSpotter? = null
     @Volatile private var wakeStream: com.k2fsa.sherpa.onnx.OnlineStream? = null
     @Volatile private var voiceController: OnDeviceVoiceController? = null
+    @Volatile private var conversationalCapture = false
+    @Volatile private var commandDetectedInCapture = false
     private var tts: TextToSpeech? = null
     @Volatile private var ttsReady = false
     @Volatile private var ttsInitialized = false
@@ -231,6 +233,7 @@ class IdraakWakeWordService : Service() {
                         activeSpotter.release()
                         kws = null
                         commandHandoffStarted = true
+                        conversationalCapture = true
                         try {
                             captureCommand()
                         } catch (error: Exception) {
@@ -280,9 +283,11 @@ class IdraakWakeWordService : Service() {
 
     private fun captureCommand() {
         if (stopping.get()) return
+        commandDetectedInCapture = false
         val controller = OnDeviceVoiceController(
             this,
             onText = { text ->
+                commandDetectedInCapture = true
                 processRecognizedCommand(text)
             },
             onStatus = { status ->
@@ -292,8 +297,14 @@ class IdraakWakeWordService : Service() {
                 voiceController?.destroy()
                 voiceController = null
                 if (!stopping.get()) {
+                    // After one wake phrase, keep taking turns without requiring the
+                    // user to repeat "Idraak". Silence returns the service to wake-word mode.
+                    if (!commandDetectedInCapture) conversationalCapture = false
                     restartRequested.set(true)
-                    if (!speechPending.get()) restartWakeWordListening()
+                    if (!speechPending.get()) {
+                        if (conversationalCapture) resumeListeningAfterSpeech()
+                        else restartWakeWordListening()
+                    }
                 }
             }
         )
@@ -574,7 +585,11 @@ class IdraakWakeWordService : Service() {
     private fun finishSpeechAndResumeListening() {
         speechPending.set(false)
         if (restartRequested.get() && !stopping.get()) {
-            restartWakeWordListening()
+            if (conversationalCapture) {
+                if (restartRequested.compareAndSet(true, false)) captureCommand()
+            } else {
+                restartWakeWordListening()
+            }
         }
     }
 
