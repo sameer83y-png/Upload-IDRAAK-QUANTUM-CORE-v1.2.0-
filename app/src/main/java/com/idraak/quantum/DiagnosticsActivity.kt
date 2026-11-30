@@ -35,7 +35,7 @@ class DiagnosticsActivity : Activity() {
         }, matchWrap())
 
         root.addView(TextView(this).apply {
-            text = "Reports are stored privately on this device. Each captured error is archived separately. Sharing happens only when you choose it. Technical reports omit exception messages and personal conversation content."
+            text = "Reports are stored privately on this device. Crash reports omit exception messages. Failed-command reports include the command and failure text for debugging. Sharing happens only when you choose it."
             textSize = 13f
             setTextColor(Color.LTGRAY)
             setPadding(0, 0, 0, 14)
@@ -88,7 +88,7 @@ class DiagnosticsActivity : Activity() {
         addAction(root, "CLEAR DIAGNOSTIC REPORTS") {
             AlertDialog.Builder(this)
                 .setTitle("Clear diagnostic reports?")
-                .setMessage("This permanently deletes saved crash/error reports, their archives and event history from this app. It does not affect your memories or command history.")
+                .setMessage("This permanently deletes saved crash/error reports, failed-command reports, archives and event history. It does not delete your saved memories or conversation history.")
                 .setNegativeButton("CANCEL", null)
                 .setPositiveButton("CLEAR REPORTS") { _, _ -> clearDiagnostics() }
                 .show()
