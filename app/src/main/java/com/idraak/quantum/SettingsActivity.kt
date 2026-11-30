@@ -270,6 +270,11 @@ class SettingsActivity : Activity() {
                     geminiKeyInput.text.clear()
                     geminiModelInput.error = null
                 } catch (error: Exception) {
+                    IdraakDiagnostics.recordNonFatal(
+                        applicationContext,
+                        "settings.gemini_save",
+                        error
+                    )
                     android.widget.Toast.makeText(
                         this@SettingsActivity,
                         error.message ?: "Could not save Gemini settings securely.",
@@ -738,7 +743,20 @@ class SettingsActivity : Activity() {
                 try {
                     startActivity(intent)
                 } catch (_: Exception) {
-                    startActivity(Intent(Settings.ACTION_SETTINGS))
+                    IdraakDiagnostics.recordEvent(
+                        applicationContext,
+                        "expected_android_tts_settings_target_unavailable"
+                    )
+                    try {
+                        startActivity(Intent(Settings.ACTION_SETTINGS))
+                    } catch (error: Exception) {
+                        IdraakDiagnostics.recordNonFatal(
+                            applicationContext,
+                            "settings.android_tts_settings_launch",
+                            error
+                        )
+                        voiceStatus.text = "Android Settings could not be opened. Please open Settings manually."
+                    }
                 }
             }
         }, matchWrap().apply { topMargin = 6 })
