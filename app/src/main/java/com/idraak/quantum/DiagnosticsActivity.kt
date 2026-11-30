@@ -151,6 +151,7 @@ class DiagnosticsActivity : Activity() {
 
     private fun runDiagnosticsSelfTest() {
         val marker = "IDRAAK_DIAGNOSTICS_SELF_TEST_${System.currentTimeMillis()}"
+        val eventMarker = "diagnostics_self_test_passed_$marker"
         var archiveProbe: File? = null
         try {
             IdraakDiagnostics.appendCentralReport(
@@ -158,14 +159,14 @@ class DiagnosticsActivity : Activity() {
                 "self_test",
                 "DIAGNOSTICS SELF-TEST\nMarker: $marker\nPurpose: verify report storage."
             )
-            IdraakDiagnostics.recordEvent(applicationContext, "diagnostics_self_test_passed")
+            IdraakDiagnostics.recordEvent(applicationContext, eventMarker)
 
             val directory = File(filesDir, "diagnostics")
             val centralReport = File(directory, "all_reports.log")
             val eventLog = File(directory, "events.log")
             val reportReadable = centralReport.isFile && centralReport.readText(Charsets.UTF_8).contains(marker)
             val eventReadable = eventLog.isFile &&
-                eventLog.readText(Charsets.UTF_8).contains("diagnostics_self_test_passed")
+                eventLog.readText(Charsets.UTF_8).contains(eventMarker)
 
             val archiveDirectory = IdraakDiagnostics.reportArchive(applicationContext)
             archiveProbe = File(archiveDirectory, "self_test_${System.currentTimeMillis()}.tmp")
