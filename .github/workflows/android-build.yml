@@ -38,12 +38,12 @@ jobs:
           MODEL_DIR=sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01
           MODEL_ARCHIVE="$RUNNER_TEMP/idraak-kws-model.tar.bz2"
           mkdir -p "$RUNNER_TEMP/idraak-kws"
-          curl --fail --location --retry 3 \\
-            "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/$MODEL_DIR.tar.bz2" \\
+          curl --fail --location --retry 3 \
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/$MODEL_DIR.tar.bz2" \
             --output "$MODEL_ARCHIVE"
           tar -xjf "$MODEL_ARCHIVE" -C "$RUNNER_TEMP" "$MODEL_DIR/bpe.model"
-          python tools/generate_wake_keywords.py \\
-            --model "$RUNNER_TEMP/$MODEL_DIR/bpe.model" \\
+          python tools/generate_wake_keywords.py \
+            --model "$RUNNER_TEMP/$MODEL_DIR/bpe.model" \
             --output app/src/main/assets/idraak_wake_keywords.txt
           test -s app/src/main/assets/idraak_wake_keywords.txt
 
