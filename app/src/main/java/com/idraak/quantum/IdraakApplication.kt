@@ -254,6 +254,7 @@ object IdraakDiagnostics {
      * Append a complete technical report to the single chronological report feed.
      * Report bodies must not contain user commands, conversation text, or credentials.
      */
+    @Synchronized
     @JvmStatic
     fun appendCentralReport(context: Context, category: String, report: String) {
         val safeCategory = sanitize(category, 40).ifBlank { "technical" }
