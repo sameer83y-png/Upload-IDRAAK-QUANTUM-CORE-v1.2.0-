@@ -130,7 +130,10 @@ class ReminderReceiver : BroadcastReceiver() {
             ?: "آپ کی یاد دہانی کا وقت ہو گیا ہے۔"
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
+        ) {
+            IdraakDiagnostics.recordEvent(context.applicationContext, "expected_reminder_notification_permission_missing")
+            return
+        }
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.createNotificationChannel(
@@ -155,6 +158,7 @@ class ReminderReceiver : BroadcastReceiver() {
             // Remove the persisted reminder only after Android accepts its notification.
             removeStored(context, id)
         } catch (_: SecurityException) {
+            IdraakDiagnostics.recordEvent(context.applicationContext, "expected_reminder_notification_permission_denied")
             // Keep it persisted so it can be restored after notification permission is granted.
         }
     }
