@@ -41,7 +41,7 @@ class OnDeviceVoiceController(
             return@synchronized false
         }
         workerActive.set(true)
-        Thread({
+        val worker = Thread({
             try {
                 val files = modelManager.prepare { percent ->
                     onStatus("پہلی بار آف لائن اردو وائس ماڈل ڈاؤن لوڈ ہو رہا ہے: $percent%")
@@ -96,7 +96,16 @@ class OnDeviceVoiceController(
                     // Completion notification must not crash the voice worker.
                 }
             }
-        }, "idraak-offline-whisper").start()
+        }, "idraak-offline-whisper")
+        try {
+            worker.start()
+        } catch (error: Exception) {
+            workerActive.set(false)
+            running.set(false)
+            IdraakDiagnostics.recordNonFatal(appContext, "voice.offline_worker_start", error)
+            onStatus("آف لائن وائس ورکر شروع نہیں ہو سکا۔ دوبارہ کوشش کریں۔")
+            return@synchronized false
+        }
         return true
     }
 
