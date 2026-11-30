@@ -60,6 +60,15 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
         <service
+            android:name=".core.IdraakNotificationListenerService"
+            android:label="Idraak Notification Access"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <service
             android:name=".core.IdraakAccessibilityService"
             android:label="Idraak Accessibility"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"

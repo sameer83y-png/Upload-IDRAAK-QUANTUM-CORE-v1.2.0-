@@ -32,6 +32,7 @@ import android.widget.TextView
 import androidx.biometric.BiometricManager
 import com.idraak.quantum.core.IdraakAccessibilityService
 import com.idraak.quantum.core.ReminderPermissionRecovery
+import com.idraak.quantum.core.NotificationEventStore
 
 class SettingsActivity : Activity() {
     private val preferences by lazy { getSharedPreferences("idraak_settings", MODE_PRIVATE) }
@@ -89,6 +90,7 @@ class SettingsActivity : Activity() {
         addThemeButton(root, "ROSE QUARTZ", Color.rgb(255, 164, 205), Color.rgb(27, 10, 20))
         addThemeButton(root, "OBSIDIAN LIME", Color.rgb(190, 240, 92), Color.rgb(10, 15, 5))
         addVoiceControlSection(root)
+        addNotificationControlSection(root)
 
         root.addView(Button(this).apply {
             text = "SET UP OFFLINE URDU NEURAL VOICE"
@@ -614,6 +616,80 @@ class SettingsActivity : Activity() {
         val splitter = TextUtils.SimpleStringSplitter(':')
         splitter.setString(enabled)
         return splitter.any { it.equals(expected, ignoreCase = true) }
+    }
+
+
+    private fun isNotificationAccessEnabled(): Boolean {
+        val expected = ComponentName(this, com.idraak.quantum.core.IdraakNotificationListenerService::class.java)
+            .flattenToString()
+        val enabled = Settings.Secure.getString(
+            contentResolver,
+            "enabled_notification_listeners"
+        ) ?: return false
+        val splitter = TextUtils.SimpleStringSplitter(':')
+        splitter.setString(enabled)
+        return splitter.any { it.equals(expected, ignoreCase = true) }
+    }
+
+    private fun addNotificationControlSection(root: LinearLayout) {
+        root.addView(TextView(this).apply {
+            text = "NOTIFICATION MEMORY AGENT"
+            textSize = 15f
+            setTextColor(preferences.getInt("accent", Color.rgb(67, 218, 255)))
+            setPadding(0, 28, 0, 8)
+        }, matchWrap())
+        val status = TextView(this).apply {
+            textSize = 11f
+            setTextColor(Color.LTGRAY)
+            setPadding(4, 4, 4, 8)
+            text = if (isNotificationAccessEnabled()) {
+                "Notification access: ENABLED"
+            } else {
+                "Notification access: NOT ENABLED"
+            }
+        }
+        root.addView(status, matchWrap())
+        root.addView(TextView(this).apply {
+            text = "With your approval in Android Settings, Idraak can keep a local history of notifications. Authentication codes, passwords, payment and banking alerts are excluded. Stored entries remain on this phone and can be cleared here."
+            textSize = 10f
+            setTextColor(Color.LTGRAY)
+            setPadding(4, 4, 4, 10)
+        }, matchWrap())
+        root.addView(Button(this).apply {
+            text = "OPEN ANDROID NOTIFICATION ACCESS"
+            setOnClickListener {
+                try {
+                    startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                } catch (error: Exception) {
+                    IdraakDiagnostics.recordNonFatal(
+                        applicationContext,
+                        "notification.settings_open",
+                        error
+                    )
+                    status.text = "Android Notification Access settings could not be opened."
+                }
+            }
+        }, matchWrap())
+        root.addView(Button(this).apply {
+            text = "CLEAR SAVED NOTIFICATION HISTORY"
+            setOnClickListener {
+                android.app.AlertDialog.Builder(this@SettingsActivity)
+                    .setTitle("CLEAR NOTIFICATION HISTORY?")
+                    .setMessage("This permanently clears the notification history stored by Idraak on this phone.")
+                    .setNegativeButton("CANCEL", null)
+                    .setPositiveButton("CLEAR") { _, _ ->
+                        val deleted = NotificationEventStore(this@SettingsActivity).clearAll()
+                        status.text = "Notification access: " +
+                            if (isNotificationAccessEnabled()) "ENABLED" else "NOT ENABLED"
+                        android.widget.Toast.makeText(
+                            this@SettingsActivity,
+                            "Cleared " + deleted + " saved notifications.",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
+                    .show()
+            }
+        }, matchWrap().apply { topMargin = 8 })
     }
 
     private fun addVoiceControlSection(root: LinearLayout) {
