@@ -140,9 +140,9 @@ class WakeWordModelManager(context: Context) {
             "Idraak wake phrase tokens are missing or invalid in the APK."
         }
         val destination = File(modelDir, "keywords.txt")
-        if (destination.isFile && destination.readText() == "$generated\\n") return
+        if (destination.isFile && destination.readText() == "$generated\n") return
         val temporary = File(modelDir, "keywords.txt.part")
-        temporary.writeText("$generated\\n")
+        temporary.writeText("$generated\n")
         if (destination.exists() && !destination.delete()) {
             temporary.delete()
             throw IllegalStateException("Could not replace the default wake phrase list.")
