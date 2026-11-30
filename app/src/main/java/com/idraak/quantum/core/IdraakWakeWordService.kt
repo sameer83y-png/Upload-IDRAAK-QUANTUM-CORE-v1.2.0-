@@ -118,6 +118,7 @@ class IdraakWakeWordService : Service() {
         }
         if (active) return START_STICKY
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            IdraakDiagnostics.recordEvent(applicationContext, "expected_voice_start_microphone_permission_missing")
             stopSelf()
             return START_NOT_STICKY
         }
