@@ -105,7 +105,14 @@ class OfflineUrduNeuralTts(context: Context) {
 
     private fun downloadModel(onProgress: (Int) -> Unit) {
         if (archive.isFile && archive.length() in MIN_ARCHIVE_BYTES..MAX_ARCHIVE_BYTES) return
-        partialArchive.delete()
+        // Remove an invalid or truncated previous archive before downloading a replacement.
+        // File.renameTo() is not guaranteed to overwrite an existing destination on Android.
+        if (archive.exists()) {
+            check(archive.delete()) { "پرانا نامکمل وائس ماڈل آرکائیو حذف نہیں ہو سکا۔" }
+        }
+        if (partialArchive.exists()) {
+            check(partialArchive.delete()) { "پچھلی نامکمل ڈاؤن لوڈ فائل حذف نہیں ہو سکی۔" }
+        }
         val connection = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
             connectTimeout = 20_000
             readTimeout = 90_000
