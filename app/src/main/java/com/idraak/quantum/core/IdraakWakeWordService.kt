@@ -27,7 +27,9 @@ import com.k2fsa.sherpa.onnx.KeywordSpotterConfig
 import com.k2fsa.sherpa.onnx.OnlineModelConfig
 import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -53,6 +55,7 @@ class IdraakWakeWordService : Service() {
     @Volatile private var neuralTts: OfflineUrduNeuralTts? = null
     @Volatile private var neuralTrack: AudioTrack? = null
     @Volatile private var neuralFailedForSession = false
+    @Volatile private var progressSpeechLatch: CountDownLatch? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -73,16 +76,19 @@ class IdraakWakeWordService : Service() {
                         override fun onStart(utteranceId: String?) = Unit
 
                         override fun onDone(utteranceId: String?) {
+                            progressSpeechLatch?.countDown()
                             finishSpeechAndResumeListening()
                         }
 
                         @Deprecated("Deprecated in Java")
                         override fun onError(utteranceId: String?) {
+                            progressSpeechLatch?.countDown()
                             IdraakDiagnostics.recordEvent(applicationContext, "expected_wake_service_tts_utterance_failed")
                             finishSpeechAndResumeListening()
                         }
 
                         override fun onError(utteranceId: String?, errorCode: Int) {
+                            progressSpeechLatch?.countDown()
                             IdraakDiagnostics.recordEvent(applicationContext, "expected_wake_service_tts_utterance_failed")
                             finishSpeechAndResumeListening()
                         }
@@ -336,7 +342,9 @@ class IdraakWakeWordService : Service() {
         if (text.isBlank() || stopping.get()) return
 
         val processor = try {
-            IdraakCommandProcessor(applicationContext)
+            IdraakCommandProcessor(applicationContext) { state, _ ->
+                if (state == "executing") announceExecutionProgress()
+            }
         } catch (error: Exception) {
             IdraakDiagnostics.recordNonFatal(applicationContext, "voice.processor_initialization", error)
             if (!stopping.get()) {
@@ -375,6 +383,41 @@ class IdraakWakeWordService : Service() {
         if (!stopping.get()) {
             speak(reply)
             updateNotification("Command processed. Listening for 'Idraak' again.")
+        }
+    }
+
+    /**
+     * Announce the action before executing it. The command worker waits briefly for
+     * speech completion so the final result does not cut the progress message off.
+     */
+    private fun announceExecutionProgress() {
+        if (stopping.get()) return
+        updateNotification("آپ کا حکم سمجھ گیا ہوں؛ اب اس پر عمل کر رہا ہوں۔")
+        val engine = tts ?: return
+        if (!ttsInitialized || !ttsReady) return
+        val latch = CountDownLatch(1)
+        progressSpeechLatch = latch
+        val result = try {
+            engine.speak(
+                "آپ کا حکم سمجھ گیا ہوں۔ اب اس پر عمل کر رہا ہوں۔",
+                TextToSpeech.QUEUE_FLUSH,
+                null,
+                "idraak-execution-progress"
+            )
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "voice.progress_speech", error)
+            TextToSpeech.ERROR
+        }
+        if (result == TextToSpeech.ERROR) {
+            if (progressSpeechLatch === latch) progressSpeechLatch = null
+            return
+        }
+        try {
+            latch.await(8, TimeUnit.SECONDS)
+        } catch (error: InterruptedException) {
+            Thread.currentThread().interrupt()
+        } finally {
+            if (progressSpeechLatch === latch) progressSpeechLatch = null
         }
     }
 
