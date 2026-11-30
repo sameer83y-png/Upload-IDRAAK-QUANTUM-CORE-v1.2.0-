@@ -212,8 +212,12 @@ class IdraakWakeWordService : Service() {
                 }
             }
         } catch (error: Exception) {
-            IdraakDiagnostics.recordNonFatal(applicationContext, "voice.wake_word_loop", error)
-            if (!stopping.get()) updateNotification("Voice service stopped: " + (error.message ?: "microphone error"))
+            // Stopping the service intentionally interrupts AudioRecord.read(). That shutdown
+            // signal is expected and must not create a false diagnostic issue.
+            if (!stopping.get()) {
+                IdraakDiagnostics.recordNonFatal(applicationContext, "voice.wake_word_loop", error)
+                updateNotification("Voice service stopped: " + (error.message ?: "microphone error"))
+            }
         } finally {
             stream?.let { try { it.release() } catch (_: Exception) { } }
             val audio = recorder
