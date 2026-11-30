@@ -143,8 +143,10 @@ class AndroidActionExecutor(private val context: Context) {
             CommandAction.OpenVideoCamera -> CameraController(context).openVideoCamera()
         }
     } catch (_: ActivityNotFoundException) {
+        IdraakDiagnostics.recordEvent(context, "expected_action_target_unavailable")
         "اس کام کے لیے کوئی compatible ایپ نہیں ملی۔"
     } catch (_: SecurityException) {
+        IdraakDiagnostics.recordEvent(context, "expected_action_permission_denied")
         "Android نے مطلوبہ اجازت نہ ہونے کی وجہ سے یہ کام روک دیا۔"
     } catch (error: Exception) {
         IdraakDiagnostics.recordNonFatal(context, "action.execute", error)
