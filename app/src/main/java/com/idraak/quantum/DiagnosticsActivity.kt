@@ -41,6 +41,9 @@ class DiagnosticsActivity : Activity() {
             setPadding(0, 0, 0, 14)
         }, matchWrap())
 
+        addAction(root, "VIEW ALL REPORTS (CHRONOLOGICAL)") {
+            showReport("all_reports.log", "No diagnostic reports have been recorded yet.")
+        }
         addAction(root, "VIEW LATEST CRASH REPORT") {
             showReport("latest_crash.txt", "No fatal crash report has been recorded.")
         }
@@ -144,6 +147,7 @@ class DiagnosticsActivity : Activity() {
     private fun clearDiagnostics() {
         val directory = File(filesDir, "diagnostics")
         val names = listOf(
+            "all_reports.log",
             "latest_crash.txt",
             "latest_issue.txt",
             "crash_history.log",
@@ -171,6 +175,7 @@ class DiagnosticsActivity : Activity() {
     private fun shareDiagnostics() {
         val directory = File(filesDir, "diagnostics")
         val names = listOf(
+            "all_reports.log",
             "latest_crash.txt",
             "crash_history.log",
             "latest_issue.txt",
