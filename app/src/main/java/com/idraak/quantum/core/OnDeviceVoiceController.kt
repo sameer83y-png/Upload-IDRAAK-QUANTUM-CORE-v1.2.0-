@@ -161,6 +161,9 @@ class OnDeviceVoiceController(
         recorder.startRecording()
         try {
             while (running.get() && totalSamples < SAMPLE_RATE * MAX_RECORD_SECONDS) {
+                // After a wake phrase, give the user a short window to begin speaking.
+                // If no speech starts, release the microphone and return to wake-word mode.
+                if (!speechDetected && totalSamples >= SAMPLE_RATE * NO_SPEECH_TIMEOUT_SECONDS) break
                 val count = recorder.read(buffer, 0, buffer.size)
                 when (AudioReadPolicy.classify(count)) {
                     AudioReadPolicy.Outcome.FAILURE ->
@@ -235,6 +238,7 @@ class OnDeviceVoiceController(
         private const val MIN_SAMPLES = 4_800
         private const val SILENCE_SECONDS = 1.2
         private const val MAX_RECORD_SECONDS = 15
+        private const val NO_SPEECH_TIMEOUT_SECONDS = 10
         private const val SPEECH_RMS_THRESHOLD = 0.012
     }
 }
