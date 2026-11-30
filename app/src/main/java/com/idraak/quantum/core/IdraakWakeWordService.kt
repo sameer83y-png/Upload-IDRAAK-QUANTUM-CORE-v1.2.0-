@@ -294,7 +294,13 @@ class IdraakWakeWordService : Service() {
         voiceController = controller
         try {
             if (!controller.start()) {
-                throw IllegalStateException("Offline command capture could not start.")
+                // OnDeviceVoiceController already records its own worker-start failure.
+                // Avoid a duplicate diagnostic entry and do not leave an active service
+                // with no command-capture worker.
+                if (voiceController === controller) voiceController = null
+                controller.destroy()
+                stopAssistant()
+                return
             }
         } catch (error: Exception) {
             IdraakDiagnostics.recordNonFatal(applicationContext, "voice.command_capture_start", error)
