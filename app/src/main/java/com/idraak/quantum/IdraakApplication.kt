@@ -7,6 +7,7 @@ import android.content.Context
 import android.os.Build
 import java.io.File
 import java.io.FileOutputStream
+import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -38,6 +39,7 @@ object IdraakDiagnostics {
     private const val MAX_HISTORY_BYTES = 256 * 1024
     private const val MAX_ARCHIVED_REPORTS = 40
     private const val MAX_STACK_CHARS = 48_000
+    private const val MAX_EXIT_TRACE_BYTES = 64 * 1024
 
     @Volatile private var installed = false
 
@@ -158,9 +160,21 @@ object IdraakDiagnostics {
                     appendLine("Status: ${exit.status}")
                     appendLine("Importance: ${exit.importance}")
                     appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+                    val systemTrace = if (
+                        exit.reason == ApplicationExitInfo.REASON_ANR ||
+                        exit.reason == ApplicationExitInfo.REASON_CRASH_NATIVE ||
+                        exit.reason == ApplicationExitInfo.REASON_CRASH
+                    ) readExitTrace(exit) else null
+                    appendLine()
+                    if (systemTrace.isNullOrBlank()) {
+                        appendLine("Android did not provide an additional process trace for this exit.")
+                    } else {
+                        appendLine("ANDROID SYSTEM TRACE (bounded to ${MAX_EXIT_TRACE_BYTES} bytes):")
+                        appendLine(systemTrace)
+                    }
                     appendLine()
                     appendLine("This record was supplied by Android after the process had exited.")
-                    appendLine("It is not a live stack trace; system bug reports may provide more detail.")
+                    appendLine("The system trace is optional and may be unavailable on some devices.")
                 }
                 saveReport(context, "system_exit", report, "latest_system_exit.txt", "system_exit_history.log")
                 recordEvent(context, "previous_process_exit_$reason")
@@ -172,6 +186,35 @@ object IdraakDiagnostics {
         } catch (error: Throwable) {
             recordNonFatal(context, "diagnostics.system_exit_history", error)
             recordEvent(context, "system_exit_history_read_failed")
+        }
+    }
+
+    /**
+     * Read the optional OS-provided trace without allowing an unexpectedly large
+     * system file to consume unbounded memory. Returns null when unavailable.
+     */
+    private fun readExitTrace(exit: ApplicationExitInfo): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        return try {
+            val stream = exit.traceInputStream ?: return null
+            stream.use { input ->
+                val output = ByteArrayOutputStream()
+                val buffer = ByteArray(4 * 1024)
+                var total = 0
+                while (total < MAX_EXIT_TRACE_BYTES) {
+                    val count = input.read(
+                        buffer,
+                        0,
+                        minOf(buffer.size, MAX_EXIT_TRACE_BYTES - total)
+                    )
+                    if (count <= 0) break
+                    output.write(buffer, 0, count)
+                    total += count
+                }
+                output.toString(Charsets.UTF_8.name())
+            }
+        } catch (_: Exception) {
+            null
         }
     }
 
