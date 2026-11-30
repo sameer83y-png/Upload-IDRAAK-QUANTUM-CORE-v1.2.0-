@@ -365,12 +365,32 @@ class IdraakWakeWordService : Service() {
                 TextToSpeech.LANG_NOT_SUPPORTED
             }
         }
-        engine.setSpeechRate(
-            preferences.getFloat("voice_speech_rate", 1.0f).coerceIn(0.7f, 1.3f)
-        )
-        engine.setPitch(
-            preferences.getFloat("voice_pitch", 1.0f).coerceIn(0.7f, 1.3f)
-        )
+        try {
+            val rateResult = engine.setSpeechRate(
+                preferences.getFloat("voice_speech_rate", 1.0f).coerceIn(0.7f, 1.3f)
+            )
+            if (rateResult == TextToSpeech.ERROR) {
+                IdraakDiagnostics.recordNonFatal(
+                    applicationContext, "voice.device_tts_rate",
+                    IllegalStateException("The selected speech rate could not be applied.")
+                )
+            }
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "voice.device_tts_rate", error)
+        }
+        try {
+            val pitchResult = engine.setPitch(
+                preferences.getFloat("voice_pitch", 1.0f).coerceIn(0.7f, 1.3f)
+            )
+            if (pitchResult == TextToSpeech.ERROR) {
+                IdraakDiagnostics.recordNonFatal(
+                    applicationContext, "voice.device_tts_pitch",
+                    IllegalStateException("The selected speech pitch could not be applied.")
+                )
+            }
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "voice.device_tts_pitch", error)
+        }
         return languageResult >= TextToSpeech.SUCCESS
     }
 
