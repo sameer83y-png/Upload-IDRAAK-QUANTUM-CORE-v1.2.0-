@@ -132,9 +132,16 @@ class DiagnosticsActivity : Activity() {
             return
         }
 
-        reportView.text = reports.joinToString("\n\n") { file ->
+        val combined = reports.joinToString("\n\n") { file ->
             "===== ${file.name} =====\n" + readFile(file, "[Could not read report]")
-        }.takeLast(60_000)
+        }
+        val displayLimit = 60_000
+        reportView.text = if (combined.length > displayLimit) {
+            combined.take(displayLimit) +
+                "\n\n[OLDER ARCHIVE CONTENT OMITTED: showing the newest reports first.]"
+        } else {
+            combined
+        }
     }
 
     private fun readFile(file: File, emptyMessage: String): String {
@@ -257,10 +264,17 @@ class DiagnosticsActivity : Activity() {
                 sections.add("===== archive/${file.name} =====\n" + readFile(file, "[Could not read report]"))
             }
 
-        val summary = if (sections.isEmpty()) {
+        val fullSummary = if (sections.isEmpty()) {
             "Idraak diagnostics: no reports or events recorded yet."
         } else {
-            "IDRAAK DIAGNOSTIC SUMMARY\n\n" + sections.joinToString("\n\n").take(100_000)
+            "IDRAAK DIAGNOSTIC SUMMARY\n\n" + sections.joinToString("\n\n")
+        }
+        val shareLimit = 100_000
+        val summary = if (fullSummary.length > shareLimit) {
+            fullSummary.take(shareLimit) +
+                "\n\n[REPORT TRUNCATED: the share limit was reached. Open Diagnostics and view individual history files for the remaining content.]"
+        } else {
+            fullSummary
         }
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
