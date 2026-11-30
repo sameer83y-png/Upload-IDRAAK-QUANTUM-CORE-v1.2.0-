@@ -423,35 +423,42 @@ class IdraakWakeWordService : Service() {
 
         val preferences = getSharedPreferences("idraak_settings", MODE_PRIVATE)
         if (preferences.getBoolean("voice_use_neural", false) && !neuralFailedForSession) {
-            val neural = neuralTts ?: OfflineUrduNeuralTts(applicationContext).also { neuralTts = it }
-            // The background service never downloads the model. It uses neural speech only
-            // after the user has downloaded it from the preview screen.
-            if (neural.isModelReady()) {
-                pendingSpeech = null
-                speechPending.set(true)
-                try {
-                    neuralWorker.execute {
-                        try {
-                            val audio = neural.generate(
-                                message,
-                                preferences.getFloat("voice_speech_rate", 1.0f)
-                            )
-                            if (!stopping.get()) playNeuralAudio(audio)
-                            if (!stopping.get()) finishSpeechAndResumeListening()
-                        } catch (error: Exception) {
-                            IdraakDiagnostics.recordNonFatal(applicationContext, "voice.neural_tts_generation", error)
-                            neuralFailedForSession = true
-                            if (!stopping.get()) speakWithDeviceTts(message)
-                        } finally {
-                            // Do not release Sherpa while native generation is still running.
-                            if (stopping.get()) releaseNeuralEngine()
+            try {
+                val neural = neuralTts ?: OfflineUrduNeuralTts(applicationContext).also { neuralTts = it }
+                // The background service never downloads the model. It uses neural speech only
+                // after the user has downloaded it from the preview screen.
+                if (neural.isModelReady()) {
+                    pendingSpeech = null
+                    speechPending.set(true)
+                    try {
+                        neuralWorker.execute {
+                            try {
+                                val audio = neural.generate(
+                                    message,
+                                    preferences.getFloat("voice_speech_rate", 1.0f)
+                                )
+                                if (!stopping.get()) playNeuralAudio(audio)
+                                if (!stopping.get()) finishSpeechAndResumeListening()
+                            } catch (error: Exception) {
+                                IdraakDiagnostics.recordNonFatal(applicationContext, "voice.neural_tts_generation", error)
+                                neuralFailedForSession = true
+                                if (!stopping.get()) speakWithDeviceTts(message)
+                            } finally {
+                                // Do not release Sherpa while native generation is still running.
+                                if (stopping.get()) releaseNeuralEngine()
+                            }
                         }
+                    } catch (error: Exception) {
+                        IdraakDiagnostics.recordNonFatal(applicationContext, "voice.neural_tts_setup", error)
+                        neuralFailedForSession = true
+                        speakWithDeviceTts(message)
                     }
-                } catch (error: Exception) {
-                    IdraakDiagnostics.recordNonFatal(applicationContext, "voice.neural_tts_setup", error)
-                    neuralFailedForSession = true
-                    speakWithDeviceTts(message)
+                    return
                 }
+            } catch (error: Exception) {
+                IdraakDiagnostics.recordNonFatal(applicationContext, "voice.neural_tts_readiness", error)
+                neuralFailedForSession = true
+                speakWithDeviceTts(message)
                 return
             }
         }
