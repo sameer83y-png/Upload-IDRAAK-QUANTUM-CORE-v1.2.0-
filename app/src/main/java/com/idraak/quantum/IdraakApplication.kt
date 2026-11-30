@@ -92,6 +92,20 @@ object IdraakDiagnostics {
         error: Throwable
     ) {
         val safeComponent = sanitize(component, 80).ifBlank { "unknown" }
+        when (error) {
+            is SecurityException -> {
+                recordEvent(context, "expected_permission_denied_$safeComponent")
+                return
+            }
+            is java.util.concurrent.CancellationException -> {
+                recordEvent(context, "expected_operation_cancelled_$safeComponent")
+                return
+            }
+            is InterruptedException -> {
+                recordEvent(context, "expected_operation_interrupted_$safeComponent")
+                return
+            }
+        }
         try {
             val report = buildReport(
                 context = context,
