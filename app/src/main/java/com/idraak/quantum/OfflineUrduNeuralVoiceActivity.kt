@@ -133,6 +133,8 @@ class OfflineUrduNeuralVoiceActivity : Activity() {
                     if (!isFinishing && !isDestroyed) {
                         status.text = "Voice setup failed: " + (error.localizedMessage ?: "unknown error")
                         startButton.isEnabled = true
+                        // Keep model selection available if download succeeded but preview playback failed.
+                        useVoiceButton.isEnabled = engine.isModelReady()
                     }
                 }
             } finally {
