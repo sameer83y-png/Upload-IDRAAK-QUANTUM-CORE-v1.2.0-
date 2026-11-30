@@ -1,5 +1,6 @@
 package com.idraak.quantum.core
 
+import com.idraak.quantum.IdraakDiagnostics
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageInfo
@@ -142,6 +143,11 @@ class IdraakAutoUpdater(private val activity: Activity) {
                 throw IllegalStateException("Downloaded APK is empty.")
             }
         } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(
+                activity.applicationContext,
+                "update.apk_download",
+                error
+            )
             destination.delete()
             throw error
         } finally {
