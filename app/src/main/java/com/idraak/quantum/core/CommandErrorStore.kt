@@ -39,6 +39,21 @@ class CommandErrorStore(context: Context) {
             )
             while (entries.length() > MAX_ENTRIES) entries.remove(0)
             preferences.edit().putString(KEY_ENTRIES, entries.toString()).apply()
+            // Keep failed commands in the single chronological diagnostics feed.
+            // Reports remain app-private; sharing still requires the user's action.
+            val safeCommand = cleanCommand.replace("\r", " ").replace("\n", " ").replace("\t", " ")
+            val safeError = cleanError.replace("\r", " ").replace("\n", " ").replace("\t", " ")
+            com.idraak.quantum.IdraakDiagnostics.appendCentralReport(
+                appContext,
+                "command_failure",
+                buildString {
+                    appendLine("IDRAAK FAILED COMMAND")
+                    appendLine("Time: ${java.text.SimpleDateFormat(\"yyyy-MM-dd HH:mm:ss.SSS Z\", java.util.Locale.US).format(java.util.Date())}")
+                    appendLine("Command: ${safeCommand.take(MAX_TEXT)}")
+                    appendLine("Failure: ${safeError.take(MAX_TEXT)}")
+                }
+            )
+            com.idraak.quantum.IdraakDiagnostics.recordEvent(appContext, "command_failure_recorded")
         } catch (error: Exception) {
             com.idraak.quantum.IdraakDiagnostics.recordNonFatal(
                 appContext, "diagnostics.command_error_store_write", error
