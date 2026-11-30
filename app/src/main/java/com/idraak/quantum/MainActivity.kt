@@ -28,6 +28,7 @@ import android.widget.FrameLayout
 import android.speech.tts.UtteranceProgressListener
 import com.idraak.quantum.core.AndroidActionExecutor
 import com.idraak.quantum.core.LocalMemoryStore
+import com.idraak.quantum.core.NotificationEventStore
 import com.idraak.quantum.core.ConversationHistoryStore
 import com.idraak.quantum.core.OfflineCommandEngine
 import com.idraak.quantum.core.OnDeviceVoiceController
@@ -375,6 +376,54 @@ class MainActivity : FragmentActivity() {
         speakUrdu(
             "السلام علیکم! کیسے ہیں آپ؟ آج کیا کرنا ہے؟ کوئی کام کروانا ہے یا بس بات کرنی ہے؟ بتائیے، میں سن رہا ہوں۔"
         )
+        announcePendingNotifications()
+    }
+
+
+    /** Reads newly captured, privacy-filtered notifications when the user returns. */
+    private fun announcePendingNotifications() {
+        if (!speechOutputReady || isLocked || isFinishing || isDestroyed) return
+        val store = NotificationEventStore(applicationContext)
+        try {
+            val pending = store.pending(8)
+            if (pending.isEmpty()) return
+            val message = buildString {
+                append("آپ کی غیر موجودگی میں کچھ نئی اطلاعات آئیں۔ ")
+                pending.forEachIndexed { index, event ->
+                    val time = java.text.SimpleDateFormat("HH:mm", Locale.ROOT)
+                        .format(java.util.Date(event.postedAt))
+                    append("اطلاع ")
+                    append(index + 1)
+                    append("، وقت ")
+                    append(time)
+                    append("، ایپ ")
+                    append(event.appLabel)
+                    append("۔ ")
+                    append(event.title)
+                    if (event.body.isNotBlank()) {
+                        append("۔ ")
+                        append(event.body)
+                    }
+                    append("۔ ")
+                }
+                if (pending.size == 8) append("مزید اطلاعات محفوظ ہو سکتی ہیں۔ ")
+            }
+            val result = speechOutput?.speak(
+                message,
+                TextToSpeech.QUEUE_ADD,
+                null,
+                "idraak-notification-summary"
+            ) ?: TextToSpeech.ERROR
+            if (result == TextToSpeech.SUCCESS) {
+                store.markAnnounced(pending.map { it.id })
+            } else {
+                IdraakDiagnostics.recordEvent(applicationContext, "notification.summary_speech_rejected")
+            }
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "notification.summary", error)
+        } finally {
+            store.close()
+        }
     }
 
     /**
