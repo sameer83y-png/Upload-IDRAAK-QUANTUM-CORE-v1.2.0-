@@ -118,7 +118,13 @@ class IdraakWakeWordService : Service() {
         active = true
         stopping.set(false)
         IdraakDiagnostics.recordEvent(applicationContext, "voice_service_started")
-        Thread({ listenForWakeWord() }, "idraak-wake-word").start()
+        try {
+            Thread({ listenForWakeWord() }, "idraak-wake-word").start()
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "voice.wake_word_worker_start", error)
+            stopAssistant()
+            return START_NOT_STICKY
+        }
         return START_STICKY
     }
 
@@ -500,7 +506,12 @@ class IdraakWakeWordService : Service() {
     private fun restartWakeWordListening() {
         if (stopping.get() || !active || speechPending.get()) return
         if (!restartRequested.compareAndSet(true, false)) return
-        Thread({ listenForWakeWord() }, "idraak-wake-restart").start()
+        try {
+            Thread({ listenForWakeWord() }, "idraak-wake-restart").start()
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "voice.wake_word_restart", error)
+            stopAssistant()
+        }
     }
 
     private fun stopAssistant() {
