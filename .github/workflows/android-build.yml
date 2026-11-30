@@ -32,6 +32,11 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Set up Python for SentencePiece
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
       - name: Generate custom Idraak wake phrase tokens
         run: |
           python -m pip install --disable-pip-version-check sentencepiece==0.2.0
