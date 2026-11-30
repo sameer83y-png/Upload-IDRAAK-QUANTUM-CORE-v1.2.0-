@@ -64,20 +64,24 @@ class OfflineUrduNeuralVoiceActivity : Activity() {
             text = "USE NEURAL VOICE FOR IDRAAK REPLIES"
             isEnabled = OfflineUrduNeuralTts(applicationContext).isModelReady()
             setOnClickListener {
-                getSharedPreferences("idraak_settings", MODE_PRIVATE)
-                    .edit().putBoolean("voice_use_neural", true).apply()
-                status.text = "Offline Urdu neural voice selected for Idraak replies. Android TTS remains the fallback."
-                useVoiceButton.isEnabled = false
+                if (saveVoicePreference(true)) {
+                    status.text = "Offline Urdu neural voice selected for Idraak replies. Android TTS remains the fallback."
+                    useVoiceButton.isEnabled = false
+                } else {
+                    status.text = "Could not save the voice choice. See Diagnostics."
+                }
             }
         }
         root.addView(useVoiceButton, match().apply { topMargin = 10 })
         root.addView(Button(this).apply {
             text = "USE DEVICE URDU VOICE INSTEAD"
             setOnClickListener {
-                getSharedPreferences("idraak_settings", MODE_PRIVATE)
-                    .edit().putBoolean("voice_use_neural", false).apply()
-                status.text = "Device Urdu voice selected for Idraak replies."
-                useVoiceButton.isEnabled = true
+                if (saveVoicePreference(false)) {
+                    status.text = "Device Urdu voice selected for Idraak replies."
+                    useVoiceButton.isEnabled = true
+                } else {
+                    status.text = "Could not save the voice choice. See Diagnostics."
+                }
             }
         }, match().apply { topMargin = 6 })
         root.addView(Button(this).apply {
@@ -120,6 +124,11 @@ class OfflineUrduNeuralVoiceActivity : Activity() {
                     }
                 }
             } catch (error: Exception) {
+                IdraakDiagnostics.recordNonFatal(
+                    applicationContext,
+                    "voice.neural_setup_or_preview",
+                    error
+                )
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
                         status.text = "Voice setup failed: " + (error.localizedMessage ?: "unknown error")
@@ -186,6 +195,21 @@ class OfflineUrduNeuralVoiceActivity : Activity() {
         audioTrack = null
         worker.shutdownNow()
         super.onDestroy()
+    }
+
+    private fun saveVoicePreference(enabled: Boolean): Boolean {
+        return try {
+            getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                .edit().putBoolean("voice_use_neural", enabled).apply()
+            true
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(
+                applicationContext,
+                "voice.neural_preference_save",
+                error
+            )
+            false
+        }
     }
 
     private fun match() = LinearLayout.LayoutParams(
