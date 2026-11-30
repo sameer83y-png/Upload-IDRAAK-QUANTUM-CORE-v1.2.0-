@@ -102,13 +102,16 @@ class DiagnosticsActivity : Activity() {
             setBackgroundColor(Color.rgb(18, 28, 45))
             setTextIsSelectable(true)
         }
-        val scroll = ScrollView(this)
-        scroll.addView(reportView)
-        root.addView(scroll, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-        ))
+        reportView.minHeight = (resources.displayMetrics.density * 180).toInt()
+        root.addView(reportView, matchWrap())
 
-        setContentView(root)
+        // Keep the entire diagnostics page scrollable, including all report buttons.
+        // The previous report-only scroll area was pushed off-screen by the long button list.
+        val pageScroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(root)
+        }
+        setContentView(pageScroll)
     }
 
     private fun addAction(root: LinearLayout, label: String, action: () -> Unit) {
@@ -164,7 +167,11 @@ class DiagnosticsActivity : Activity() {
     private fun readFile(file: File, emptyMessage: String): String {
         return if (file.isFile && file.length() > 0L) {
             try {
-                file.readText(Charsets.UTF_8).takeLast(60_000)
+                val content = file.readText(Charsets.UTF_8)
+                val displayLimit = 250_000
+                if (content.length > displayLimit) {
+                    "[SHOWING NEWEST CONTENT; OLDER CONTENT EXCEEDS THE 250,000 CHARACTER DISPLAY LIMIT.]\\n\\n" + content.takeLast(displayLimit)
+                } else content
             } catch (error: Exception) {
                 IdraakDiagnostics.recordNonFatal(applicationContext, "diagnostics.report_read", error)
                 "Could not read this report."
