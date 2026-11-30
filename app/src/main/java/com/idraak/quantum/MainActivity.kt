@@ -10,6 +10,7 @@ import android.app.AlertDialog
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.content.Intent
+import android.content.ActivityNotFoundException
 import android.content.IntentFilter
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
@@ -346,9 +347,12 @@ class MainActivity : FragmentActivity() {
                     }
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
+                        IdraakDiagnostics.recordEvent(applicationContext, "expected_device_tts_utterance_failed")
                         runOnUiThread { launcherSurface?.setState(responseHudState, "") }
                     }
                 })
+            } else {
+                IdraakDiagnostics.recordEvent(applicationContext, "expected_device_tts_initialization_unavailable")
             }
         }
         buildDashboard()
@@ -397,6 +401,7 @@ class MainActivity : FragmentActivity() {
                                         .show()
                                 }
                             } catch (error: Exception) {
+                                IdraakDiagnostics.recordNonFatal(applicationContext, "updates.automatic_install_prompt", error)
                                 AlertDialog.Builder(this)
                                     .setMessage(error.message ?: "Could not open Android installer.")
                                     .setPositiveButton("OK", null)
@@ -664,7 +669,8 @@ class MainActivity : FragmentActivity() {
             packageManager.queryIntentActivities(launcherIntent, 0)
                 .distinctBy { it.activityInfo.packageName }
                 .sortedBy { it.loadLabel(packageManager).toString().lowercase(Locale.ROOT) }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "dashboard.launchable_apps_discovery", error)
             emptyList()
         }
         apps.forEach { info ->
@@ -678,9 +684,18 @@ class MainActivity : FragmentActivity() {
                     val launch = packageManager.getLaunchIntentForPackage(packageName)
                     if (launch != null) {
                         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        try { startActivity(launch) } catch (_: Exception) {
+                        try {
+                            startActivity(launch)
+                        } catch (_: ActivityNotFoundException) {
+                            IdraakDiagnostics.recordEvent(applicationContext, "expected_dashboard_app_launch_target_unavailable")
+                            responseView.text = "یہ ایپ ابھی نہیں کھل سکی۔"
+                        } catch (error: Exception) {
+                            IdraakDiagnostics.recordNonFatal(applicationContext, "dashboard.app_launch", error)
                             responseView.text = "یہ ایپ ابھی نہیں کھل سکی۔"
                         }
+                    } else {
+                        IdraakDiagnostics.recordEvent(applicationContext, "expected_dashboard_app_launch_intent_missing")
+                        responseView.text = "اس ایپ کا launch option دستیاب نہیں۔"
                     }
                 }
             }
@@ -1052,12 +1067,18 @@ class MainActivity : FragmentActivity() {
             voicePreferences.getFloat("voice_pitch", 1.0f).coerceIn(0.7f, 1.3f)
         )
         speechOutputReady = languageResult >= TextToSpeech.SUCCESS
+        if (!speechOutputReady) {
+            IdraakDiagnostics.recordEvent(applicationContext, "expected_device_urdu_tts_language_unavailable")
+        }
     }
 
     private fun speakUrdu(message: String) {
         if (speechOutputReady) {
             launcherSurface?.setState("speaking", message)
-            speechOutput?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "idraak-response")
+            val result = speechOutput?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "idraak-response")
+            if (result == TextToSpeech.ERROR) {
+                IdraakDiagnostics.recordEvent(applicationContext, "expected_device_tts_speak_rejected")
+            }
         } else {
             launcherSurface?.setState(responseHudState, message)
         }
