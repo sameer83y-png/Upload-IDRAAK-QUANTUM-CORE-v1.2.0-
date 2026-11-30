@@ -48,7 +48,7 @@ class CommandErrorStore(context: Context) {
                 "command_failure",
                 buildString {
                     appendLine("IDRAAK FAILED COMMAND")
-                    appendLine("Time: ${java.text.SimpleDateFormat(\"yyyy-MM-dd HH:mm:ss.SSS Z\", java.util.Locale.US).format(java.util.Date())}")
+                    appendLine("Time: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", java.util.Locale.US).format(java.util.Date())}")
                     appendLine("Command: ${safeCommand.take(MAX_TEXT)}")
                     appendLine("Failure: ${safeError.take(MAX_TEXT)}")
                 }
