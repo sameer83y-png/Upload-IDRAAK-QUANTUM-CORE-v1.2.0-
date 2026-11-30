@@ -393,6 +393,18 @@ class IdraakWakeWordService : Service() {
                 TextToSpeech.LANG_NOT_SUPPORTED
             }
         }
+        if (selectedResult != TextToSpeech.SUCCESS) {
+            IdraakDiagnostics.recordEvent(
+                applicationContext,
+                "expected_wake_service_saved_urdu_voice_fallback"
+            )
+        }
+        if (languageResult < TextToSpeech.SUCCESS) {
+            IdraakDiagnostics.recordEvent(
+                applicationContext,
+                "expected_wake_service_urdu_locale_unavailable"
+            )
+        }
         try {
             val rateResult = engine.setSpeechRate(
                 preferences.getFloat("voice_speech_rate", 1.0f).coerceIn(0.7f, 1.3f)
@@ -492,7 +504,13 @@ class IdraakWakeWordService : Service() {
             IdraakDiagnostics.recordNonFatal(applicationContext, "voice.device_tts_speak", error)
             TextToSpeech.ERROR
         }
-        if (result == TextToSpeech.ERROR) finishSpeechAndResumeListening()
+        if (result == TextToSpeech.ERROR) {
+            IdraakDiagnostics.recordEvent(
+                applicationContext,
+                "expected_wake_service_tts_speak_rejected"
+            )
+            finishSpeechAndResumeListening()
+        }
     }
 
     private fun playNeuralAudio(audio: OfflineUrduNeuralTts.FloatAudio) {
