@@ -338,7 +338,7 @@ class SettingsActivity : Activity() {
         }, matchWrap().apply { topMargin = 8 })
         root.addView(Button(this).apply {
             text = "CHECK PERMISSION STATUS"
-            setOnClickListener { updatePermissionStatus() }
+            setOnClickListener { showPermissionStatusDialog() }
         }, matchWrap().apply { topMargin = 8 })
         root.addView(TextView(this).apply {
             text = "Android keeps control of sensitive permissions. Idraak only requests permissions needed for its features; Accessibility must be enabled by you in Android Settings."
@@ -569,17 +569,40 @@ class SettingsActivity : Activity() {
         }
     }
 
+    private fun permissionStatusSummary(): String {
+        val microphone = if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) "GRANTED" else "NOT GRANTED"
+        val contacts = if (checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) "GRANTED" else "NOT GRANTED"
+        val notifications = when {
+            Build.VERSION.SDK_INT < 33 -> "NOT REQUIRED AS A RUNTIME PROMPT ON THIS ANDROID VERSION"
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED -> "GRANTED"
+            else -> "NOT GRANTED"
+        }
+        val accessibility = if (isAccessibilityEnabled()) "ENABLED" else "NOT ENABLED"
+        val installUnknownApps = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (packageManager.canRequestPackageInstalls()) "ALLOWED" else "NOT ALLOWED"
+        } else {
+            "NOT REQUIRED ON THIS ANDROID VERSION"
+        }
+        return "Microphone: $microphone\\nContacts: $contacts\\nNotifications: $notifications\\nAccessibility control: $accessibility\\nInstall unknown apps: $installUnknownApps\\n\\nAutomatically granted app capabilities:\\n• Internet access\\n• Network connection status\\n• Foreground service declaration\\n• Start after device boot declaration"
+    }
+
     private fun updatePermissionStatus() {
         if (!::permissionStatus.isInitialized) return
-        val microphone = if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) "Granted" else "Not granted"
-        val contacts = if (checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) "Granted" else "Not granted"
-        val notifications = when {
-            Build.VERSION.SDK_INT < 33 -> "Managed by Android (no runtime prompt on this version)"
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED -> "Granted"
-            else -> "Not granted"
-        }
-        val accessibility = if (isAccessibilityEnabled()) "Enabled" else "Not enabled"
-        permissionStatus.text = "Microphone: $microphone\nContacts: $contacts\nNotifications: $notifications\nAccessibility control: $accessibility"
+        permissionStatus.text = permissionStatusSummary()
+    }
+
+    private fun showPermissionStatusDialog() {
+        val summary = permissionStatusSummary()
+        updatePermissionStatus()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("IDRAAK PERMISSION STATUS")
+            .setMessage(summary)
+            .setPositiveButton("REFRESH") { _, _ ->
+                updatePermissionStatus()
+                showPermissionStatusDialog()
+            }
+            .setNegativeButton("CLOSE", null)
+            .show()
     }
 
     private fun isAccessibilityEnabled(): Boolean {
