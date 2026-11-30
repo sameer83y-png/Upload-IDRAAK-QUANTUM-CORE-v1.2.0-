@@ -74,6 +74,10 @@ class DiagnosticsActivity : Activity() {
         addAction(root, "VIEW EVENT HISTORY") {
             showReport("events.log", "No diagnostic events have been recorded.")
         }
+        addAction(root, "RUN DIAGNOSTICS SELF-TEST") {
+            runDiagnosticsSelfTest()
+        }
+
         addAction(root, "SHARE DIAGNOSTIC SUMMARY") {
             shareDiagnostics()
         }
@@ -142,6 +146,39 @@ class DiagnosticsActivity : Activity() {
                 "Could not read this report."
             }
         } else emptyMessage
+    }
+
+
+    private fun runDiagnosticsSelfTest() {
+        val marker = "IDRAAK_DIAGNOSTICS_SELF_TEST_${System.currentTimeMillis()}"
+        try {
+            IdraakDiagnostics.appendCentralReport(
+                applicationContext,
+                "self_test",
+                "DIAGNOSTICS SELF-TEST\\nMarker: $marker\\nPurpose: verify central report write and read."
+            )
+            IdraakDiagnostics.recordEvent(applicationContext, "diagnostics_self_test_passed")
+
+            val directory = File(filesDir, "diagnostics")
+            val centralReport = File(directory, "all_reports.log")
+            val eventLog = File(directory, "events.log")
+            val reportReadable = centralReport.isFile && centralReport.readText(Charsets.UTF_8).contains(marker)
+            val eventReadable = eventLog.isFile &&
+                eventLog.readText(Charsets.UTF_8).contains("diagnostics_self_test_passed")
+
+            if (!reportReadable || !eventReadable) {
+                throw java.io.IOException("Diagnostics self-test read-back verification failed.")
+            }
+
+            reportView.text = "DIAGNOSTICS SELF-TEST: PASS\\n\\nCentral report feed: write and read verified.\\nEvent history: write and read verified.\\n\\nThis test checks report storage only. It does not simulate a crash or prove that every possible app error is detectable."
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(
+                applicationContext,
+                "diagnostics.self_test",
+                error
+            )
+            reportView.text = "DIAGNOSTICS SELF-TEST: FAILED\\n\\nThe report storage check could not be completed. A technical failure record was submitted when possible. Please share the diagnostic summary."
+        }
     }
 
     private fun clearDiagnostics() {
