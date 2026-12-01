@@ -27,6 +27,9 @@ class NotificationPrivacyPolicyTest {
     fun excludesFinancialAlertsWithoutNumericAmounts() {
         assertNull(NotificationPrivacyPolicy.sanitize("Your bank balance has changed"))
         assertNull(NotificationPrivacyPolicy.sanitize("UPI payment received"))
+        assertNull(NotificationPrivacyPolicy.sanitize("आपके बैंक खाते में भुगतान आया"))
+        assertNull(NotificationPrivacyPolicy.sanitize("यूपीआई भुगतान प्राप्त हुआ"))
+        assertNull(NotificationPrivacyPolicy.sanitize("कार्ड लेनदेन की सूचना"))
     }
 
     @Test
