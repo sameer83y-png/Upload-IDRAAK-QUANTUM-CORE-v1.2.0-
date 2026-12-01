@@ -70,6 +70,14 @@ class IdraakCommandProcessor(
         }
         if (diagnostics != null) return completed(command, diagnostics)
 
+        val recall = try {
+            handleConversationRecall(command)
+        } catch (error: Exception) {
+            recordDiagnostic("processor.conversation_recall", error)
+            "پچھلی گفتگو اس وقت دستیاب نہیں۔"
+        }
+        if (recall != null) return completed(command, recall)
+
         val coding = try {
             codingEngine.handle(command)
         } catch (error: Exception) {
@@ -181,6 +189,20 @@ class IdraakCommandProcessor(
     private fun completed(command: String, response: String): IdraakProcessingResult {
         recordExchange(command, response)
         return IdraakProcessingResult(true, response)
+    }
+
+    private fun handleConversationRecall(raw: String): String? {
+        return when (ConversationRecallPolicy.intent(raw)) {
+            ConversationRecallPolicy.Intent.REPEAT_ASSISTANT -> {
+                val previous = historyStore.recent(20).firstOrNull { it.role == "assistant" }
+                previous?.message ?: "ابھی دہرانے کے لیے کوئی پچھلا جواب موجود نہیں۔"
+            }
+            ConversationRecallPolicy.Intent.REPEAT_USER -> {
+                val previous = historyStore.recent(20).firstOrNull { it.role == "user" }
+                previous?.message ?: "ابھی پچھلی بات محفوظ نہیں ہے۔"
+            }
+            null -> null
+        }
     }
 
     private fun handleDiagnostics(raw: String): String? {
