@@ -40,7 +40,7 @@ class VoiceBackgroundPolicyTest {
     }
 
     @Test
-    fun lockedScreenAndMissingMicrophonePermissionPreventAutoStart() {
+    fun lockedScreenAndPreviouslyDeniedMicrophonePermissionPreventAutoStart() {
         val base = mapOf(
             "enabled" to true,
             "unlocked" to true,
@@ -63,7 +63,7 @@ class VoiceBackgroundPolicyTest {
                 enabled = true,
                 unlocked = true,
                 microphoneGranted = false,
-                microphonePrompted = false,
+                microphonePrompted = true,
                 notificationPermissionRequired = false,
                 notificationGranted = false
             )
