@@ -42,6 +42,7 @@ import com.idraak.quantum.core.ReminderReceiver
 import com.idraak.quantum.core.ReminderPermissionRecovery
 import com.idraak.quantum.core.IdraakCommandProcessor
 import com.idraak.quantum.core.LauncherShortcutPolicy
+import com.idraak.quantum.core.VoiceBackgroundPolicy
 import java.util.concurrent.Executors
 import java.util.Locale
 import java.util.Calendar
