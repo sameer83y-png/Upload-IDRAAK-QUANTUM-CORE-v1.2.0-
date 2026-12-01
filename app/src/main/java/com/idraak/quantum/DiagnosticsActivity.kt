@@ -100,7 +100,7 @@ class DiagnosticsActivity : FragmentActivity() {
             setOnClickListener {
                 val entered = password.text.toString().toCharArray()
                 val valid = try { lockManager.verify(entered) }
-                finally { entered.fill('\\u0000') }
+                finally { entered.fill('\u0000') }
                 if (valid) {
                     diagnosticsAuthorized = true
                     renderDiagnostics()
