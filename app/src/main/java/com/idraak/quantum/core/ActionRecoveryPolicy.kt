@@ -18,26 +18,24 @@ object ActionRecoveryPolicy {
 
         val command = rawCommand.trim()
         val normalized = command.lowercase(Locale.ROOT)
-        val suggestions = CommandSuggestionEngine.suggestionsFor(command)
-        if (suggestions != null) return suggestions
-
         return when {
             normalized.matches(Regex("^(open|launch|start|کھولو|چلاؤ|खोलो|चलाओ|खोलना|kholo|chalao)\\s*$")) ->
                 "کون سی ایپ یا چیز کھولنی ہے؟ اس کا نام بتا دیں۔"
-            normalized.contains("تلاش") || normalized.contains("search") ||
-                normalized.contains("سرچ") || normalized.contains("گوگل") ||
-                normalized.contains("खोज") || normalized.contains("ढूंढ") ||
-                normalized.contains("search karo") || normalized.contains("talaash") ->
+            normalized == "खोज" || normalized == "ढूंढ" ||
+                normalized.contains("तलाश") || normalized.contains("تلاش") ||
+                normalized.contains("search") || normalized.contains("سرچ") ||
+                normalized.contains("گوگل") || normalized.contains("search karo") ||
+                normalized.contains("talaash") ->
                 "کیا تلاش کرنا ہے، اور کس ایپ میں؟ مثال کے طور پر یوٹیوب یا گوگل پر تلاش۔"
-            normalized.contains("کال") || normalized.contains("فون کرو") ||
-                normalized.startsWith("call ") ->
-                "کس رابطے کو کال کرنی ہے؟ رابطے کا نام یا فون نمبر بتائیں۔"
             normalized.contains("ٹیپ") || normalized.contains("کلک") ||
                 normalized.contains("टैप") || normalized.contains("क्लिक") ||
                 normalized.contains("tap") || normalized.contains("click") ->
                 "اسکرین پر کس بٹن یا تحریر کو ٹیپ کرنا ہے؟ اس کا نام بتائیں۔"
-            else ->
-                "آپ کا حکم سمجھنے کی کوشش کر رہا ہوں۔ کس ایپ یا چیز پر عمل کرنا ہے؟ ذرا واضح الفاظ میں بتائیں، میں دستیاب طریقہ آزماؤں گا۔"
+            normalized.contains("کال") || normalized.contains("فون کرو") ||
+                normalized.contains("कॉल") || normalized.startsWith("call ") ->
+                "کس رابطے کو کال کرنی ہے؟ رابطے کا نام یا فون نمبر بتائیں۔"
+            else -> CommandSuggestionEngine.suggestionsFor(command)
+                ?: "آپ کا حکم سمجھنے کی کوشش کر رہا ہوں۔ کس ایپ یا چیز پر عمل کرنا ہے؟ ذرا واضح الفاظ میں بتائیں، میں دستیاب طریقہ آزماؤں گا۔"
         }
     }
 
