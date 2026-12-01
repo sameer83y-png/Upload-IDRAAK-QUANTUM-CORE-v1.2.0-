@@ -222,3 +222,9 @@ internal object WakePhraseTokenPolicy {
             .filter { it.isNotBlank() && it !in vocabulary }
             .distinct()
 }
+
+
+/** Native Sherpa handles must be non-zero before their Kotlin wrappers are used. */
+internal object WakeWordNativeHandlePolicy {
+    fun isUsable(nativePointer: Long): Boolean = nativePointer != 0L
+}
