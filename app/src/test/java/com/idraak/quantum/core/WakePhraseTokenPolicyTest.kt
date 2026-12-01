@@ -43,6 +43,12 @@ class WakePhraseTokenPolicyTest {
     }
 
     @Test
+    fun rejectsZeroNativeStreamHandleButAcceptsInitializedHandle() {
+        org.junit.Assert.assertFalse(WakeWordNativeHandlePolicy.isUsable(0L))
+        org.junit.Assert.assertTrue(WakeWordNativeHandlePolicy.isUsable(1L))
+    }
+
+    @Test
     fun rejectsKeywordLinesUsingSherpaSeparatorInsideToken() {
         assertEquals(null, WakePhraseTokenPolicy.normalizeKeywordLine("▁ID/RAAK"))
     }
