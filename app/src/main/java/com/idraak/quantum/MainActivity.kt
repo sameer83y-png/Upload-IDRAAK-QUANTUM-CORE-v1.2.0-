@@ -71,6 +71,7 @@ class MainActivity : FragmentActivity() {
     private var pendingContactCommand: String? = null
     private var isLocked = false
     private var lockOnReturn = false
+    @Volatile private var pendingNotificationAnnouncementIds: List<Long> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -346,6 +347,9 @@ class MainActivity : FragmentActivity() {
                         runOnUiThread { launcherSurface?.setState("speaking", "") }
                     }
                     override fun onDone(utteranceId: String?) {
+                        if (utteranceId == "idraak-notification-summary") {
+                            markNotificationSummaryAnnounced()
+                        }
                         runOnUiThread { launcherSurface?.setState(responseHudState, "") }
                     }
                     @Deprecated("Deprecated in Java")
@@ -408,21 +412,38 @@ class MainActivity : FragmentActivity() {
                 }
                 if (pending.size == 8) append("مزید اطلاعات محفوظ ہو سکتی ہیں۔ ")
             }
+            pendingNotificationAnnouncementIds = pending.map { it.id }
             val result = speechOutput?.speak(
                 message,
                 TextToSpeech.QUEUE_ADD,
                 null,
                 "idraak-notification-summary"
             ) ?: TextToSpeech.ERROR
-            if (result == TextToSpeech.SUCCESS) {
-                store.markAnnounced(pending.map { it.id })
-            } else {
+            if (result != TextToSpeech.SUCCESS) {
+                pendingNotificationAnnouncementIds = emptyList()
                 IdraakDiagnostics.recordEvent(applicationContext, "notification.summary_speech_rejected")
             }
         } catch (error: Exception) {
             IdraakDiagnostics.recordNonFatal(applicationContext, "notification.summary", error)
         } finally {
             store.close()
+        }
+    }
+
+    /** Marks notification entries only after Android TTS confirms the full summary finished. */
+    private fun markNotificationSummaryAnnounced() {
+        val ids = pendingNotificationAnnouncementIds
+        if (ids.isEmpty()) return
+        try {
+            val store = NotificationEventStore(applicationContext)
+            try {
+                store.markAnnounced(ids)
+                pendingNotificationAnnouncementIds = emptyList()
+            } finally {
+                store.close()
+            }
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "notification.summary_mark_announced", error)
         }
     }
 
