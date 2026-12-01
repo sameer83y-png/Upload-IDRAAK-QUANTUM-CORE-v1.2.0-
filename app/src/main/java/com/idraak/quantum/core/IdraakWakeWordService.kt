@@ -217,16 +217,21 @@ class IdraakWakeWordService : Service() {
             audio.startRecording()
             updateNotification("Idraak is listening for its wake phrase")
             val buffer = ShortArray(SAMPLE_RATE / 10)
+            var consecutiveEmptyReads = 0
             while (!stopping.get()) {
                 val count = audio.read(buffer, 0, buffer.size)
                 when (AudioReadPolicy.classify(count)) {
                     AudioReadPolicy.Outcome.FAILURE ->
                         throw IllegalStateException("Microphone read failed (code $count).")
                     AudioReadPolicy.Outcome.RETRY -> {
+                        consecutiveEmptyReads++
+                        if (!AudioReadPolicy.shouldRetryEmptyRead(consecutiveEmptyReads)) {
+                            throw IllegalStateException("Microphone repeatedly returned empty audio.")
+                        }
                         if (!AudioReadPolicy.pauseBeforeRetry()) break
                         else continue
                     }
-                    AudioReadPolicy.Outcome.PROCESS -> Unit
+                    AudioReadPolicy.Outcome.PROCESS -> consecutiveEmptyReads = 0
                 }
                 val samples = FloatArray(count) { buffer[it] / 32768.0f }
                 activeStream.acceptWaveform(samples, SAMPLE_RATE)

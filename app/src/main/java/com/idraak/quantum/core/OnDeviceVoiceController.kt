@@ -157,6 +157,7 @@ class OnDeviceVoiceController(
         var speechDetected = false
         var quietSamples = 0
         var totalSamples = 0
+        var consecutiveEmptyReads = 0
         val silenceLimit = SAMPLE_RATE * SILENCE_SECONDS
 
         recorder.startRecording()
@@ -170,10 +171,14 @@ class OnDeviceVoiceController(
                     AudioReadPolicy.Outcome.FAILURE ->
                         throw IllegalStateException("مائیکروفون سے آواز پڑھنے میں خرابی ہوئی۔")
                     AudioReadPolicy.Outcome.RETRY -> {
+                        consecutiveEmptyReads++
+                        if (!AudioReadPolicy.shouldRetryEmptyRead(consecutiveEmptyReads)) {
+                            throw IllegalStateException("مائیکروفون مسلسل خالی آڈیو دے رہا ہے۔")
+                        }
                         if (!AudioReadPolicy.pauseBeforeRetry()) break
                         else continue
                     }
-                    AudioReadPolicy.Outcome.PROCESS -> Unit
+                    AudioReadPolicy.Outcome.PROCESS -> consecutiveEmptyReads = 0
                 }
 
                 var energy = 0.0

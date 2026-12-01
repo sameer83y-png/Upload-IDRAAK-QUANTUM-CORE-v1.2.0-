@@ -1,6 +1,6 @@
 package com.idraak.quantum.core
 
-/** Shared handling for AudioRecord.read(): zero is a transient empty read, negatives are errors. */
+/** Shared handling for AudioRecord.read(): zero is transient, negatives are errors. */
 internal object AudioReadPolicy {
     enum class Outcome { RETRY, PROCESS, FAILURE }
 
@@ -10,7 +10,11 @@ internal object AudioReadPolicy {
         else -> Outcome.PROCESS
     }
 
-    /** Avoid a tight CPU spin if AudioRecord repeatedly returns an empty read. */
+    /** Stop a broken/closed recorder instead of retrying empty reads forever. */
+    fun shouldRetryEmptyRead(consecutiveEmptyReads: Int): Boolean =
+        consecutiveEmptyReads in 1..MAX_CONSECUTIVE_EMPTY_READS
+
+    /** Avoid a tight CPU spin if AudioRecord briefly returns an empty read. */
     fun pauseBeforeRetry(): Boolean = try {
         Thread.sleep(RETRY_DELAY_MS)
         true
@@ -20,4 +24,5 @@ internal object AudioReadPolicy {
     }
 
     private const val RETRY_DELAY_MS = 10L
+    private const val MAX_CONSECUTIVE_EMPTY_READS = 100
 }
