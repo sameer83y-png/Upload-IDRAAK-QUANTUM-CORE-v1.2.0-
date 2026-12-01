@@ -29,6 +29,29 @@ class OfflineConversationPolicyTest {
     }
 
     @Test
+    fun recognizesNaturalRomanUrduAndHindiSmallTalk() {
+        val expected = OfflineConversationPolicy.reply("what's up")
+        assertEquals(expected, OfflineConversationPolicy.reply("kya chal raha hai"))
+        assertEquals(expected, OfflineConversationPolicy.reply("क्या चल रहा है"))
+        assertEquals(expected, OfflineConversationPolicy.reply("کیا ہو رہا ہے"))
+    }
+
+    @Test
+    fun answersDirectPresenceChecksInUrdu() {
+        val expected = OfflineConversationPolicy.reply("are you there")
+        assertEquals(expected, OfflineConversationPolicy.reply("idraak sun rahe ho"))
+        assertEquals(expected, OfflineConversationPolicy.reply("کیا ادراک موجود ہے"))
+    }
+
+    @Test
+    fun acknowledgesWhenUserSaysTheyAreFine() {
+        val expected = OfflineConversationPolicy.reply("i am fine")
+        assertEquals(expected, OfflineConversationPolicy.reply("main theek hun"))
+        assertEquals(expected, OfflineConversationPolicy.reply("मैं ठीक हूँ"))
+        assertEquals(expected, OfflineConversationPolicy.reply("الحمدللہ ٹھیک ہوں"))
+    }
+
+    @Test
     fun answersWhatAreYouDoingInUrdu() {
         assertTrue(
             OfflineConversationPolicy.reply("आप क्या कर रहे हैं")?.contains("آف لائن کاموں") == true
