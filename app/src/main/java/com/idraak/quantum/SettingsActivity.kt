@@ -580,13 +580,16 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED -> "GRANTED"
             else -> "NOT GRANTED"
         }
+        // Notification listener access is a separate special Android setting,
+        // not the POST_NOTIFICATIONS runtime permission shown above.
+        val notificationAccess = if (isNotificationAccessEnabled()) "ENABLED" else "NOT ENABLED"
         val accessibility = if (isAccessibilityEnabled()) "ENABLED" else "NOT ENABLED"
         val installUnknownApps = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             if (packageManager.canRequestPackageInstalls()) "ALLOWED" else "NOT ALLOWED"
         } else {
             "NOT REQUIRED ON THIS ANDROID VERSION"
         }
-        return "Microphone: $microphone\nContacts: $contacts\nNotifications: $notifications\nAccessibility control: $accessibility\nInstall unknown apps: $installUnknownApps\n\nAutomatically granted app capabilities:\n• Internet access\n• Network connection status\n• Foreground service declaration\n• Start after device boot declaration"
+        return "Microphone: $microphone\nContacts: $contacts\nNotifications (runtime prompt): $notifications\nNotification Access (special setting): $notificationAccess\nAccessibility control (special setting): $accessibility\nInstall unknown apps: $installUnknownApps\n\nAutomatically granted app capabilities:\n• Internet access\n• Network connection status\n• Foreground service declaration\n• Start after device boot declaration"
     }
 
     private fun updatePermissionStatus() {
