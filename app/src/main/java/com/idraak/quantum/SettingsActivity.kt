@@ -33,6 +33,7 @@ import androidx.biometric.BiometricManager
 import com.idraak.quantum.core.IdraakAccessibilityService
 import com.idraak.quantum.core.ReminderPermissionRecovery
 import com.idraak.quantum.core.NotificationEventStore
+import com.idraak.quantum.core.NotificationAppAllowlist
 
 class SettingsActivity : Activity() {
     private val preferences by lazy { getSharedPreferences("idraak_settings", MODE_PRIVATE) }
@@ -650,10 +651,14 @@ class SettingsActivity : Activity() {
         }
         root.addView(status, matchWrap())
         root.addView(TextView(this).apply {
-            text = "With your approval in Android Settings, Idraak can keep a local history of notifications. Authentication codes, passwords, payment and banking alerts are excluded. Stored entries remain on this phone and can be cleared here."
+            text = "Only apps you select below will be added to local notification history. Idraak applies best-effort filters for credentials and financial details, but no text filter can guarantee that every sensitive message is detected. Stored entries remain on this phone and can be cleared here."
             textSize = 10f
             setTextColor(Color.LTGRAY)
             setPadding(4, 4, 4, 10)
+        }, matchWrap())
+        root.addView(Button(this).apply {
+            text = "CHOOSE APPS FOR NOTIFICATION MEMORY"
+            setOnClickListener { showNotificationAppPicker(status) }
         }, matchWrap())
         root.addView(Button(this).apply {
             text = "OPEN ANDROID NOTIFICATION ACCESS"
@@ -690,6 +695,44 @@ class SettingsActivity : Activity() {
                     .show()
             }
         }, matchWrap().apply { topMargin = 8 })
+    }
+
+    private fun showNotificationAppPicker(status: TextView) {
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val apps = try {
+            packageManager.queryIntentActivities(launcherIntent, 0)
+                .filter { it.activityInfo.packageName != packageName }
+                .distinctBy { it.activityInfo.packageName }
+                .sortedBy { it.loadLabel(packageManager).toString().lowercase(Locale.ROOT) }
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "notification.app_picker", error)
+            emptyList()
+        }
+        if (apps.isEmpty()) {
+            status.text = "No selectable apps were found."
+            return
+        }
+        val saved = NotificationAppAllowlist.selectedPackages(this)
+        val labels = apps.map { it.loadLabel(packageManager).toString() }.toTypedArray()
+        val checked = BooleanArray(apps.size) { index ->
+            apps[index].activityInfo.packageName in saved
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("SELECT NOTIFICATION APPS")
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+                checked[which] = isChecked
+            }
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("SAVE") { _, _ ->
+                val selected = apps.mapIndexedNotNull { index, info ->
+                    if (checked[index]) info.activityInfo.packageName else null
+                }.toSet()
+                NotificationAppAllowlist.setSelectedPackages(this, selected)
+                status.text = "Notification access: " +
+                    (if (isNotificationAccessEnabled()) "ENABLED" else "NOT ENABLED") +
+                    " • Selected apps: " + selected.size
+            }
+            .show()
     }
 
     private fun addVoiceControlSection(root: LinearLayout) {

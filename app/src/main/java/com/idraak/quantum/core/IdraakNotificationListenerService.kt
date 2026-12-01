@@ -9,6 +9,7 @@ import com.idraak.quantum.IdraakDiagnostics
 class IdraakNotificationListenerService : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null || sbn.packageName == packageName) return
+        if (!NotificationAppAllowlist.isAllowed(applicationContext, sbn.packageName)) return
         try {
             val notification = sbn.notification ?: return
             val flags = notification.flags
