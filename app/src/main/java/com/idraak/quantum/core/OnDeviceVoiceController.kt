@@ -160,8 +160,10 @@ class OnDeviceVoiceController(
         var consecutiveEmptyReads = 0
         val silenceLimit = SAMPLE_RATE * SILENCE_SECONDS
 
-        recorder.startRecording()
         try {
+            // Include startRecording() in the guarded section: some Android 9 audio
+            // drivers throw here, and the finally block must still release the recorder.
+            recorder.startRecording()
             while (running.get() && totalSamples < SAMPLE_RATE * MAX_RECORD_SECONDS) {
                 // After a wake phrase, give the user a short window to begin speaking.
                 // If no speech starts, release the microphone and return to wake-word mode.
@@ -200,8 +202,11 @@ class OnDeviceVoiceController(
             }
         } finally {
             try { recorder.stop() } catch (_: Exception) { }
-            recorder.release()
-            if (audioRecord === recorder) audioRecord = null
+            try { recorder.release() } catch (error: Exception) {
+                IdraakDiagnostics.recordNonFatal(appContext, "voice.audio_recorder_cleanup", error)
+            } finally {
+                if (audioRecord === recorder) audioRecord = null
+            }
         }
 
         return if (speechDetected) collected else arrayListOf()
