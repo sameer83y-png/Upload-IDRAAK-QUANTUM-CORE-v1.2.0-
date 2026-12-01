@@ -298,6 +298,8 @@ object IdraakDiagnostics {
             appendLine("Thread: ${thread.name} (id=${thread.id})")
             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
             appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            appendLine("Supported ABIs: ${Build.SUPPORTED_ABIS.joinToString()}")
+            appendLine("Memory: ${deviceMemorySummary(context)}")
             appendLine("Exception type: ${error.javaClass.name}")
             appendLine("Note: Exception messages are omitted to protect user data.")
             appendLine()
