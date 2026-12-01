@@ -8,6 +8,21 @@ class OfflineCommandEngineTest {
     private val engine = OfflineCommandEngine()
 
     @Test
+    fun recognizesHindiAndRomanHindiGreetingsOffline() {
+        listOf("नमस्ते", "नमस्कार", "namaste", "namaskar").forEach { phrase ->
+            val result = engine.process(phrase)
+            assertEquals("Failed greeting: $phrase", CommandAction.None, result.action)
+            assertEquals("وعلیکم السلام۔ ادراک حاضر ہے۔", result.message)
+        }
+    }
+
+    @Test
+    fun hindiGreetingPrefixDoesNotBlockACommand() {
+        val result = engine.process("नमस्ते, यूट्यूब खोलो")
+        assertEquals(CommandAction.OpenApp("youtube"), result.action)
+    }
+
+    @Test
     fun greetingIsAHandledOfflineReplyRatherThanAnUnknownCommand() {
         val result = engine.process("السلام علیکم")
         assertEquals(CommandAction.None, result.action)

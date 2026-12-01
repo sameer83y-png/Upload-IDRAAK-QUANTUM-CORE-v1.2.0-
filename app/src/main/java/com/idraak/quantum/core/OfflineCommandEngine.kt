@@ -20,14 +20,16 @@ class OfflineCommandEngine {
         val greetingReply = "وعلیکم السلام۔ ادراک حاضر ہے۔"
         val greetingOnly = normalizedGreeting in setOf(
             "hello", "hi", "hey", "salam", "assalam", "assalamualaikum",
-            "assalamu alaikum", "سلام", "السلام", "السلام علیکم", "وعلیکم السلام"
+            "assalamu alaikum", "namaste", "namaskar", "adaab",
+            "سلام", "السلام", "السلام علیکم", "وعلیکم السلام",
+            "नमस्ते", "नमस्कार", "आदाब"
         )
         if (greetingOnly) return CommandResult(greetingReply)
 
         // Strip a leading greeting so a combined greeting + command still reaches
         // the offline command rules instead of being mistaken for a greeting-only turn.
         val greetingPrefix = Regex(
-            "^(?:السلام علیکم|وعلیکم السلام|assalamu\\s+alaikum|assalamualaikum|assalam|salam|hello|hi|hey)[\\s،,!.؟?۔]+",
+            "^(?:السلام علیکم|وعلیکم السلام|assalamu\\s+alaikum|assalamualaikum|assalam|salam|namaste|namaskar|adaab|नमस्ते|नमस्कार|आदाब|hello|hi|hey)[\\s،,!.؟?۔]+",
             RegexOption.IGNORE_CASE
         )
         val original = greetingPrefix.replaceFirst(rawOriginal, "")
