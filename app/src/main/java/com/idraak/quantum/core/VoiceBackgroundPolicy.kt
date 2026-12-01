@@ -5,6 +5,9 @@ package com.idraak.quantum.core
  * An explicit user stop or a missing Android permission must always win over auto-start.
  */
 internal object VoiceBackgroundPolicy {
+    /** A sticky Android service restart must not override an explicit user stop. */
+    fun shouldAcceptServiceStart(enabled: Boolean): Boolean = enabled
+
     fun shouldAutoStart(
         enabled: Boolean,
         unlocked: Boolean,
