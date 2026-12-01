@@ -27,8 +27,19 @@ class WakeWordModelManager(context: Context) {
     fun prepare(): ModelFiles {
         return try {
             root.mkdirs()
-            if (modelDir.isDirectory) installIdraakWakePhrase()
-            findFiles()?.let { return it }
+
+            // Reuse a cached model only when all required model files are present.
+            // Previously, any existing directory triggered custom-keyword installation
+            // before checking for tokens.txt. A partial/corrupt cache without that file
+            // threw immediately and permanently blocked the normal redownload recovery.
+            if (findFiles() != null) {
+                installIdraakWakePhrase()
+                return findFiles()
+                    ?: throw IllegalStateException("Wake-word model files became incomplete.")
+            }
+
+            // A partial cache is recoverable: download and atomically replace it rather
+            // than trying to configure a wake phrase against a missing vocabulary.
             download()
             extract()
             installIdraakWakePhrase()
