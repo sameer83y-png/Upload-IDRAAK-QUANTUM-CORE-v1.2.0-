@@ -108,9 +108,15 @@ class OfflineWhisperModelManager(context: Context) {
             if (received < 10_000_000L) {
                 throw IllegalStateException("وائس ماڈل کی فائل نامکمل ہے۔")
             }
+            checkNotCancelled()
             if (!archiveTemp.renameTo(archiveFile)) {
                 throw IllegalStateException("وائس ماڈل فائل محفوظ نہیں ہو سکی۔")
             }
+        } catch (error: Exception) {
+            if (cancelRequested.get()) {
+                throw CancellationException("Voice model download was cancelled.").also { it.initCause(error) }
+            }
+            throw error
         } finally {
             if (activeConnection === connection) activeConnection = null
             connection.disconnect()
@@ -177,6 +183,9 @@ class OfflineWhisperModelManager(context: Context) {
         } catch (error: Exception) {
             extractTemp.deleteRecursively()
             archiveFile.delete()
+            if (cancelRequested.get()) {
+                throw CancellationException("Voice model extraction was cancelled.").also { it.initCause(error) }
+            }
             throw error
         }
     }
