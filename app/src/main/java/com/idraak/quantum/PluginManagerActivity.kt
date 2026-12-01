@@ -99,7 +99,7 @@ class PluginManagerActivity : FragmentActivity() {
             setOnClickListener {
                 val entered = password.text.toString().toCharArray()
                 val valid = try { manager.verify(entered) }
-                finally { entered.fill('\\u0000') }
+                finally { entered.fill('\u0000') }
                 if (valid) {
                     screenAuthorized = true
                     render()
