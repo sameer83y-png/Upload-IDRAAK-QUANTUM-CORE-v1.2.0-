@@ -15,6 +15,7 @@ import java.io.File
 
 class DiagnosticsActivity : Activity() {
     private lateinit var reportView: TextView
+    private lateinit var pageScroll: ScrollView
     private val accent = Color.rgb(67, 218, 255)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -107,7 +108,7 @@ class DiagnosticsActivity : Activity() {
 
         // Keep the entire diagnostics page scrollable, including all report buttons.
         // The previous report-only scroll area was pushed off-screen by the long button list.
-        val pageScroll = ScrollView(this).apply {
+        pageScroll = ScrollView(this).apply {
             isFillViewport = true
             addView(root)
         }
@@ -124,6 +125,7 @@ class DiagnosticsActivity : Activity() {
     private fun showReport(name: String, emptyMessage: String) {
         val file = File(File(filesDir, "diagnostics"), name)
         reportView.text = readFile(file, emptyMessage)
+        revealReport()
     }
 
     private fun showFailedCommands() {
@@ -139,6 +141,7 @@ class DiagnosticsActivity : Activity() {
                 "===== FAILED COMMAND | $time =====\nCommand: ${entry.command}\nFailure: ${entry.error}"
             }
         }
+        revealReport()
     }
     private fun showArchivedReports() {
         val archive = File(File(filesDir, "diagnostics"), "reports")
@@ -149,6 +152,7 @@ class DiagnosticsActivity : Activity() {
 
         if (reports.isEmpty()) {
             reportView.text = "No archived reports have been recorded."
+            revealReport()
             return
         }
 
@@ -161,6 +165,15 @@ class DiagnosticsActivity : Activity() {
                 "\n\n[OLDER ARCHIVE CONTENT OMITTED: showing the newest reports first.]"
         } else {
             combined
+        }
+        revealReport()
+    }
+
+    private fun revealReport() {
+        reportView.post {
+            if (!isFinishing && !isDestroyed) {
+                pageScroll.smoothScrollTo(0, reportView.bottom)
+            }
         }
     }
 
@@ -211,6 +224,7 @@ class DiagnosticsActivity : Activity() {
             }
 
             reportView.text = "DIAGNOSTICS SELF-TEST: PASS\n\nCentral report feed: write/read verified.\nEvent history: write/read verified.\nReport archive: create/read/delete verified.\n\nThis checks storage only. It does not simulate a crash or prove every possible app error is detectable."
+            revealReport()
         } catch (error: Exception) {
             archiveProbe?.let { probe -> if (probe.exists()) probe.delete() }
             IdraakDiagnostics.recordNonFatal(
@@ -219,6 +233,7 @@ class DiagnosticsActivity : Activity() {
                 error
             )
             reportView.text = "DIAGNOSTICS SELF-TEST: FAILED\n\nA report-storage check could not be completed. A technical failure record was submitted when possible. Please share the diagnostic summary."
+            revealReport()
         }
     }
 
@@ -261,6 +276,7 @@ class DiagnosticsActivity : Activity() {
         } else {
             "There were no saved diagnostic reports to clear."
         }
+        revealReport()
     }
 
     private fun shareDiagnostics() {
@@ -322,6 +338,7 @@ class DiagnosticsActivity : Activity() {
         }
         try {
             startActivity(Intent.createChooser(send, "Share diagnostics"))
+            reportView.text = "Android share sheet opened. Choose where to share the diagnostic summary."
         } catch (error: Exception) {
             IdraakDiagnostics.recordNonFatal(
                 applicationContext,
@@ -329,6 +346,7 @@ class DiagnosticsActivity : Activity() {
                 error
             )
             reportView.text = "Could not open Android's share sheet. Please try again or copy the report from this screen."
+            revealReport()
         }
     }
 
