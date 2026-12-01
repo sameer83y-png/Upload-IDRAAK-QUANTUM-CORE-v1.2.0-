@@ -227,6 +227,8 @@ class OnDeviceVoiceController(
     }
 
     fun destroy() {
+        // Interrupt a model download immediately; cancel() never waits for prepare()'s monitor.
+        modelManager.cancel()
         synchronized(recognizerLock) {
             destroyRequested.set(true)
             running.set(false)
