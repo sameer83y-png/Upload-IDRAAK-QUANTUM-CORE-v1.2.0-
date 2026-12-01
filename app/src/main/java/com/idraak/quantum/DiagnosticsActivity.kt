@@ -311,7 +311,7 @@ class DiagnosticsActivity : FragmentActivity() {
                 val content = file.readText(Charsets.UTF_8)
                 val displayLimit = 250_000
                 if (content.length > displayLimit) {
-                    "[SHOWING NEWEST CONTENT; OLDER CONTENT EXCEEDS THE 250,000 CHARACTER DISPLAY LIMIT.]\\n\\n" + content.takeLast(displayLimit)
+                    "[SHOWING NEWEST CONTENT; OLDER CONTENT EXCEEDS THE 250,000 CHARACTER DISPLAY LIMIT.]\n\n" + content.takeLast(displayLimit)
                 } else content
             } catch (error: Exception) {
                 IdraakDiagnostics.recordNonFatal(applicationContext, "diagnostics.report_read", error)
