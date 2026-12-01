@@ -168,6 +168,7 @@ class IdraakWakeWordService : Service() {
         var commandHandoffStarted = false
         try {
             val files = WakeWordModelManager(this).prepare()
+            IdraakDiagnostics.recordEvent(applicationContext, "wake_word_model_files_ready")
             if (stopping.get()) return
             val model = OnlineModelConfig(
                 transducer = OnlineTransducerModelConfig(
@@ -189,9 +190,16 @@ class IdraakWakeWordService : Service() {
             ))
             kws = createdSpotter
             spotter = createdSpotter
+            IdraakDiagnostics.recordEvent(applicationContext, "wake_word_spotter_initialized")
             val activeSpotter = createdSpotter
-            val createdStream = activeSpotter.createStream()
-                ?: throw IllegalStateException("Wake phrase stream could not be created.")
+            IdraakDiagnostics.recordEvent(applicationContext, "wake_word_stream_creation_started")
+            val createdStream = try {
+                activeSpotter.createStream()
+            } catch (error: Exception) {
+                IdraakDiagnostics.recordEvent(applicationContext, "wake_word_stream_creation_exception")
+                throw error
+            } ?: throw IllegalStateException("Wake phrase stream could not be created.")
+            IdraakDiagnostics.recordEvent(applicationContext, "wake_word_stream_created")
             stream = createdStream
             wakeStream = createdStream
             val activeStream = createdStream
