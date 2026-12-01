@@ -10,6 +10,8 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.CancellationException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Downloads the multilingual Whisper tiny model once.
@@ -22,12 +24,15 @@ class OfflineWhisperModelManager(context: Context) {
     private val archiveFile = File(root, "whisper-tiny.tar.bz2")
     private val archiveTemp = File(root, "whisper-tiny.tar.bz2.part")
     private val extractTemp = File(root, "whisper-tiny.extracting")
+    private val cancelRequested = AtomicBoolean(false)
+    @Volatile private var activeConnection: HttpURLConnection? = null
 
     data class ModelFiles(val encoder: File, val decoder: File, val tokens: File)
 
     @Synchronized
     fun prepare(onProgress: (Int) -> Unit = {}): ModelFiles {
         return try {
+            checkNotCancelled()
             root.mkdirs()
             findModelFiles()?.let { return it }
 
@@ -36,12 +41,27 @@ class OfflineWhisperModelManager(context: Context) {
             findModelFiles()
                 ?: throw IllegalStateException("آف لائن وائس ماڈل مکمل نہیں ہوا۔ دوبارہ ڈاؤن لوڈ کریں۔")
         } catch (error: Exception) {
-            IdraakDiagnostics.recordNonFatal(appContext, "voice.whisper_model_prepare", error)
+            if (error !is CancellationException) {
+                IdraakDiagnostics.recordNonFatal(appContext, "voice.whisper_model_prepare", error)
+            }
             throw error
         }
     }
 
+    /** Interrupts a pending network read without waiting for the synchronized prepare() call. */
+    fun cancel() {
+        cancelRequested.set(true)
+        try { activeConnection?.disconnect() } catch (_: Exception) { }
+    }
+
+    private fun checkNotCancelled() {
+        if (cancelRequested.get() || Thread.currentThread().isInterrupted) {
+            throw CancellationException("Voice model preparation was cancelled.")
+        }
+    }
+
     private fun downloadModel(onProgress: (Int) -> Unit) {
+        checkNotCancelled()
         if (archiveFile.exists() && archiveFile.length() > 1_000_000L) return
         archiveTemp.delete()
 
@@ -53,8 +73,11 @@ class OfflineWhisperModelManager(context: Context) {
             setRequestProperty("User-Agent", "Idraak-Quantum-Offline-Voice")
         }
 
+        activeConnection = connection
         try {
+            checkNotCancelled()
             connection.connect()
+            checkNotCancelled()
             if (connection.responseCode !in 200..299) {
                 throw IllegalStateException("وائس ماڈل ڈاؤن لوڈ نہیں ہو سکا۔ انٹرنیٹ چیک کریں۔")
             }
@@ -68,6 +91,7 @@ class OfflineWhisperModelManager(context: Context) {
                 BufferedOutputStream(FileOutputStream(archiveTemp)).use { output ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
+                        checkNotCancelled()
                         val count = input.read(buffer)
                         if (count < 0) break
                         received += count
@@ -88,6 +112,7 @@ class OfflineWhisperModelManager(context: Context) {
                 throw IllegalStateException("وائس ماڈل فائل محفوظ نہیں ہو سکی۔")
             }
         } finally {
+            if (activeConnection === connection) activeConnection = null
             connection.disconnect()
             archiveTemp.delete()
         }
@@ -103,6 +128,7 @@ class OfflineWhisperModelManager(context: Context) {
                 BZip2CompressorInputStream(buffered, true).use { bz2 ->
                     TarArchiveInputStream(bz2).use { tar ->
                         while (true) {
+                            checkNotCancelled()
                             val entry = tar.nextTarEntry ?: break
                             if (!entry.isFile) continue
 
@@ -124,6 +150,7 @@ class OfflineWhisperModelManager(context: Context) {
                                 val buffer = ByteArray(64 * 1024)
                                 var remaining = entry.size
                                 while (remaining > 0L) {
+                                    checkNotCancelled()
                                     val count = tar.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
                                     if (count < 0) throw IllegalStateException("وائس ماڈل آرکائیو نامکمل ہے۔")
                                     output.write(buffer, 0, count)
@@ -135,6 +162,7 @@ class OfflineWhisperModelManager(context: Context) {
                 }
             }
 
+            checkNotCancelled()
             if (findModelFiles(extractTemp) == null) {
                 throw IllegalStateException("ڈاؤن لوڈ شدہ وائس ماڈل میں ضروری فائلیں نہیں ملیں۔")
             }
