@@ -23,6 +23,14 @@ class ActionRecoveryPolicyTest {
         )
         assertTrue(search.contains("کیا تلاش کرنا ہے"))
 
+        listOf("खोजो", "ढूँढो", "ڈھونڈو").forEach { phrase ->
+            val reply = ActionRecoveryPolicy.responseForUnknownCommand(
+                phrase,
+                "یہ حکم ابھی میرے آف لائن کمانڈز میں شامل نہیں۔ براہ کرم اسے دوسرے الفاظ میں بتائیں۔"
+            )
+            assertTrue("Search recovery missing for: $phrase", reply.contains("کیا تلاش کرنا ہے"))
+        }
+
         val tap = ActionRecoveryPolicy.responseForUnknownCommand(
             "स्क्रीन पर टैप", "یہ حکم ابھی میرے آف لائن کمانڈز میں شامل نہیں۔ براہ کرم اسے دوسرے الفاظ میں بتائیں۔"
         )
