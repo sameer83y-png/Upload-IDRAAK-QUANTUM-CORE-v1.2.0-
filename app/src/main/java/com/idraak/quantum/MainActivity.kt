@@ -41,6 +41,7 @@ import com.idraak.quantum.core.CodeLearningEngine
 import com.idraak.quantum.core.ReminderReceiver
 import com.idraak.quantum.core.ReminderPermissionRecovery
 import com.idraak.quantum.core.IdraakCommandProcessor
+import com.idraak.quantum.core.LauncherShortcutPolicy
 import java.util.concurrent.Executors
 import java.util.Locale
 import java.util.Calendar
@@ -673,8 +674,8 @@ class MainActivity : FragmentActivity() {
      * through PackageManager each time so stale shortcuts never crash the launcher.
      */
     private fun addPinnedAppShortcut(frame: FrameLayout, packageName: String, slot: Int) {
-        val tag = "idraak_pinned_app:$packageName"
-        if (frame.findViewWithTag<View>(tag) != null) return
+        val viewTag = "idraak_pinned_app:$packageName"
+        if (frame.findViewWithTag<View>(viewTag) != null) return
 
         val appInfo = try {
             packageManager.getApplicationInfo(packageName, 0)
@@ -702,7 +703,7 @@ class MainActivity : FragmentActivity() {
         val savedX = preferences.getFloat("$positionKey.x", Float.NaN)
         val savedY = preferences.getFloat("$positionKey.y", Float.NaN)
         val button = android.widget.ImageButton(this).apply {
-            tag = tag
+            this.tag = viewTag
             contentDescription = "$label app shortcut"
             setImageDrawable(icon)
             scaleType = ImageView.ScaleType.CENTER_INSIDE
@@ -875,7 +876,7 @@ class MainActivity : FragmentActivity() {
                             ).apply()
                             addPinnedAppShortcut(frame, packageName, updated.indexOf(packageName))
                             android.widget.Toast.makeText(
-                                this@MainActivity, "Added $label to the home screen.",
+                                this@MainActivity, "Added app to the home screen.",
                                 android.widget.Toast.LENGTH_SHORT
                             ).show()
                         }
