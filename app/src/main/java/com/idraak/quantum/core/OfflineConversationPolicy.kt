@@ -18,8 +18,14 @@ object OfflineConversationPolicy {
 
         return when (text) {
             "how are you", "how are you doing", "aap kaise ho", "aap kaise hain",
-            "tum kaise ho", "آپ کیسے ہیں", "آپ کیسے ہو", "کیا حال ہے", "کیسے ہو" ->
+            "tum kaise ho", "aap kaise hain aaj", "aaj kaise ho", "kaisa chal raha hai",
+            "आज कैसे हो", "आज कैसे हैं", "आज कैसा लग रहा है", "आज कैसा चल रहा है",
+            "आप कैसे हैं", "आप कैसे हो", "क्या हाल है", "क्या हाल है आज", "कैसे हो" ->
                 "میں ٹھیک ہوں، شکریہ۔ آپ سنائیں، آج آپ کس بارے میں بات کرنا چاہتے ہیں؟"
+
+            "what are you doing", "tum kya kar rahe ho", "aap kya kar rahe hain",
+            "kya kar rahe ho", "کیا کر رہے ہو", "آپ کیا کر رہے ہیں" ->
+                "میں آپ کی بات سننے اور دستیاب آف لائن کاموں میں مدد کے لیے تیار ہوں۔ بتائیے، کیا کرنا ہے؟"
 
             "what can you do", "what can you help me with", "tum kya kar sakte ho",
             "aap kya kar sakte hain", "آپ کیا کر سکتے ہیں", "تم کیا کر سکتے ہو" ->
@@ -46,13 +52,14 @@ object OfflineConversationPolicy {
                 "جی، آپ کی بات موصول ہوئی ہے۔ بتائیے، میں کس طرح مدد کروں؟"
 
             "i am bored", "im bored", "main bore ho raha hun", "main bore ho rahi hun",
+            "मैं बोर हो रहा हूँ", "मैं बोर हो रही हूँ",
             "میں بور ہو رہا ہوں", "میں بور ہو رہی ہوں", "بور ہو رہا ہوں" ->
                 "چلیں کچھ دلچسپ بات کرتے ہیں۔ آپ چاہیں تو کوئی سوال پوچھیں، ایک مختصر لطیفہ سنیں یا کسی موضوع پر بات کریں۔"
 
-            "i am happy", "main khush hun", "میں خوش ہوں", "آج میں خوش ہوں" ->
+            "i am happy", "main khush hun", "मैं खुश हूँ", "میں خوش ہوں", "آج میں خوش ہوں" ->
                 "یہ سن کر اچھا لگا۔ کیا آج کوئی خاص بات ہوئی جس نے آپ کو خوش کیا؟"
 
-            "i am sad", "main udaas hun", "میں اداس ہوں", "آج دل اداس ہے" ->
+            "i am sad", "main udaas hun", "मैं उदास हूँ", "میں اداس ہوں", "آج دل اداس ہے" ->
                 "افسوس ہے کہ آپ ایسا محسوس کر رہے ہیں۔ اگر آپ چاہیں تو مجھے بتا سکتے ہیں کہ کیا بات پریشان کر رہی ہے۔ میں توجہ سے سنوں گا۔"
 
             "tell me a joke", "joke sunao", "لطیفہ سناؤ", "کوئی لطیفہ سناؤ" ->

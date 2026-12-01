@@ -15,6 +15,21 @@ class OfflineConversationPolicyTest {
     }
 
     @Test
+    fun recognizesHindiAndRomanUrduDailyCheckIns() {
+        val expected = OfflineConversationPolicy.reply("آپ کیسے ہیں")
+        assertEquals(expected, OfflineConversationPolicy.reply("आज कैसे हो?"))
+        assertEquals(expected, OfflineConversationPolicy.reply("aaj kaise ho"))
+        assertEquals(expected, OfflineConversationPolicy.reply("kaisa chal raha hai"))
+    }
+
+    @Test
+    fun answersWhatAreYouDoingInUrdu() {
+        assertTrue(
+            OfflineConversationPolicy.reply("आप क्या कर रहे हैं")?.contains("آف لائن کاموں") == true
+        )
+    }
+
+    @Test
     fun explainsCapabilitiesWithoutClaimingUnrestrictedControl() {
         val reply = OfflineConversationPolicy.reply("what can you do")
         assertTrue(reply?.contains("Android کی اجازت") == true)
