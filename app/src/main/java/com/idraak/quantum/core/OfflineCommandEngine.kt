@@ -38,7 +38,7 @@ class OfflineCommandEngine {
         if (original.isBlank()) return CommandResult(greetingReply)
         val numericText = normalizeDigits(original)
         val text = original.lowercase(Locale.ROOT)
-            .replace(Regex("[.!?؟،,۔]+$"), "")
+            .replace(Regex("[.!?؟،,۔।]+$"), "")
             .replace(Regex("\\s+"), " ")
             .trim()
 

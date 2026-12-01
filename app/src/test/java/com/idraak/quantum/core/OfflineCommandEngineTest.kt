@@ -33,6 +33,16 @@ class OfflineCommandEngineTest {
     }
 
     @Test
+    fun trailingHindiDandaDoesNotBreakHindiOpenOrSearchCommands() {
+        val open = engine.process("यूट्यूब खोलो।")
+        assertEquals(CommandAction.OpenApp("youtube"), open.action)
+
+        val search = engine.process("यूट्यूब पर क्रिकेट खोजो।")
+        assertTrue(search.action is CommandAction.OpenUrl)
+        assertTrue((search.action as CommandAction.OpenUrl).url.contains("youtube.com/results"))
+    }
+
+    @Test
     fun greetingIsAHandledOfflineReplyRatherThanAnUnknownCommand() {
         val result = engine.process("السلام علیکم")
         assertEquals(CommandAction.None, result.action)
