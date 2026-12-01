@@ -134,6 +134,20 @@ class AndroidActionExecutor(private val context: Context) {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 "فون کی سیٹنگز کھول دی گئی ہیں۔"
             }
+            CommandAction.OpenAccessibilitySettings -> openSettingsPage(
+                Settings.ACTION_ACCESSIBILITY_SETTINGS, "Accessibility settings"
+            )
+            CommandAction.OpenNotificationAccessSettings -> openSettingsPage(
+                Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS, "Notification Access settings"
+            )
+            CommandAction.OpenAppPermissionSettings -> {
+                val intent = Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:${context.packageName}")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                "Idraak کی App info کھول دی گئی ہے۔ یہاں App permissions میں جا کر اجازتیں دیکھیں۔ Android کی تصدیق آپ کو خود کرنی ہوگی۔"
+            }
             CommandAction.OpenWifiSettings -> openSettingsPage(Settings.ACTION_WIFI_SETTINGS, "وائی فائی سیٹنگز")
             CommandAction.OpenBluetoothSettings -> openSettingsPage(Settings.ACTION_BLUETOOTH_SETTINGS, "بلوٹوتھ سیٹنگز")
             CommandAction.OpenDisplaySettings -> openSettingsPage(Settings.ACTION_DISPLAY_SETTINGS, "ڈسپلے سیٹنگز")

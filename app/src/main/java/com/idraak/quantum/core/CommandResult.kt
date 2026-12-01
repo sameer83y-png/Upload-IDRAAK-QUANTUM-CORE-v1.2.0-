@@ -18,6 +18,9 @@ sealed interface CommandAction {
     data class ScheduleReminder(val triggerAtMillis: Long, val message: String) : CommandAction
     data object OpenAlarm : CommandAction
     data object OpenSettings : CommandAction
+    data object OpenAccessibilitySettings : CommandAction
+    data object OpenNotificationAccessSettings : CommandAction
+    data object OpenAppPermissionSettings : CommandAction
     data object OpenWifiSettings : CommandAction
     data object OpenBluetoothSettings : CommandAction
     data object OpenDisplaySettings : CommandAction

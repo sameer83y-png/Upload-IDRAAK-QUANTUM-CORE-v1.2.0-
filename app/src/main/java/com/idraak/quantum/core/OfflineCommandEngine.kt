@@ -39,6 +39,41 @@ class OfflineCommandEngine {
             .replace(Regex("[.!?؟،,۔]+$"), "")
             .replace(Regex("\\s+"), " ")
             .trim()
+
+        OfflineConversationPolicy.reply(text)?.let { return CommandResult(it) }
+
+        if (containsAny(
+                text,
+                "accessibility settings", "open accessibility", "accessibility permission",
+                "enable accessibility", "ایکسیسبلٹی سیٹنگ", "ایکسیسبلٹی کی اجازت",
+                "رسائی کی سہولت کی سیٹنگ", "ادراک کو ایکسیسبلٹی کی اجازت دو"
+            )) {
+            return CommandResult(
+                "Accessibility settings کھول رہا ہوں۔ Idraak کو فہرست میں تلاش کریں اور صرف اپنی رضامندی سے سروس فعال کریں۔",
+                CommandAction.OpenAccessibilitySettings
+            )
+        }
+        if (containsAny(
+                text,
+                "notification access", "notification access settings", "open notification access",
+                "نوٹیفکیشن ایکسیس", "اطلاعات تک رسائی", "نوٹیفکیشن کی اجازت کھولو"
+            )) {
+            return CommandResult(
+                "Notification Access settings کھول رہا ہوں۔ Idraak کو اجازت صرف تب دیں جب آپ اس کے استعمال سے متفق ہوں۔",
+                CommandAction.OpenNotificationAccessSettings
+            )
+        }
+        if (containsAny(
+                text,
+                "app permissions", "idraak permissions", "manage app permissions",
+                "open app info", "ادراک کی اجازتیں کھولو", "ایپ کی اجازتیں کھولو",
+                "اجازتوں کی سیٹنگ کھولو", "ادراک کی ایپ معلومات کھولو"
+            )) {
+            return CommandResult(
+                "Idraak کی App info کھول رہا ہوں۔ آپ یہاں دستیاب اجازتیں دیکھ سکتے ہیں؛ Android کی منظوری خود دینی ہوگی۔",
+                CommandAction.OpenAppPermissionSettings
+            )
+        }
         if (
             text == "open settings" || text == "phone settings" || text == "settings kholo" ||
             text == "سیٹنگ کھولو" || text == "سیٹنگز کھولو" || text == "فون کی سیٹنگ" ||

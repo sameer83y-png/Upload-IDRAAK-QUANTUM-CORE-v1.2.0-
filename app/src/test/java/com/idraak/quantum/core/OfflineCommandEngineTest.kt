@@ -50,6 +50,24 @@ class OfflineCommandEngineTest {
     }
 
     @Test
+    fun opensAccessibilitySettingsWhenUserRequestsThatPermissionRoute() {
+        val result = engine.process("Idraak accessibility permission")
+        assertEquals(CommandAction.OpenAccessibilitySettings, result.action)
+    }
+
+    @Test
+    fun opensNotificationAccessSettingsWhenUserRequestsThatRoute() {
+        val result = engine.process("notification access settings kholo")
+        assertEquals(CommandAction.OpenNotificationAccessSettings, result.action)
+    }
+
+    @Test
+    fun opensIdraakAppInfoForGeneralPermissionHelp() {
+        val result = engine.process("ادراک کی اجازتیں کھولو")
+        assertEquals(CommandAction.OpenAppPermissionSettings, result.action)
+    }
+
+    @Test
     fun parsesEnglishReminder() {
         val action = engine.process("remind me to drink water in 10 minutes").action
         assertTrue(action is CommandAction.ScheduleReminder)
