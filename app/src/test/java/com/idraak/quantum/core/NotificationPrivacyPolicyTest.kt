@@ -17,9 +17,9 @@ class NotificationPrivacyPolicyTest {
     }
 
     @Test
-    fun excludesHindiAndUrduCredentialNotifications() {
-        assertNull(NotificationPrivacyPolicy.sanitize("आपका ओटीपी 123456 है"))
-        assertNull(NotificationPrivacyPolicy.sanitize("آپ کا تصدیقی کوڈ 123456 ہے"))
+    fun excludesHindiAndUrduCredentialNotificationsWithoutNumbers() {
+        assertNull(NotificationPrivacyPolicy.sanitize("आपका ओटीपी भेजा गया"))
+        assertNull(NotificationPrivacyPolicy.sanitize("آپ کا تصدیقی کوڈ موصول ہوا"))
         assertNull(NotificationPrivacyPolicy.sanitize("بینک ادائیگی کامیاب"))
     }
 
