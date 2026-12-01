@@ -367,8 +367,10 @@ class MainActivity : FragmentActivity() {
         buildDashboard()
         IdraakDiagnostics.recordEvent(applicationContext, "main_dashboard_initialized")
         requestNotificationPermissionIfNeeded()
-        if (Build.VERSION.SDK_INT < 33 ||
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (isBackgroundVoiceEnabled() && (
+            Build.VERSION.SDK_INT < 33 ||
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            )
         ) {
             startBackgroundVoice()
         }
@@ -953,6 +955,11 @@ class MainActivity : FragmentActivity() {
         voiceController?.start()
     }
 
+    /** Default to enabled on first launch; an explicit stop remains respected on later resumes. */
+    private fun isBackgroundVoiceEnabled(): Boolean =
+        getSharedPreferences("idraak_settings", MODE_PRIVATE)
+            .getBoolean("voice_background_enabled", true)
+
     private fun startBackgroundVoice() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             startBackgroundAfterPermission = true
@@ -1373,7 +1380,7 @@ class MainActivity : FragmentActivity() {
             applySavedSpeechSettings()
             greetIfPending()
         }
-        if (!isLocked &&
+        if (!isLocked && isBackgroundVoiceEnabled() &&
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         ) {
             startBackgroundVoice()
