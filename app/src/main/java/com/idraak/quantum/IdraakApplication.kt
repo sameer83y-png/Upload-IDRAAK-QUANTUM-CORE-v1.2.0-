@@ -160,6 +160,8 @@ object IdraakDiagnostics {
                     appendLine("Status: ${exit.status}")
                     appendLine("Importance: ${exit.importance}")
                     appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            appendLine("Supported ABIs: ${Build.SUPPORTED_ABIS.joinToString()}")
+            appendLine("Memory: ${deviceMemorySummary(context)}")
                     val systemTrace = if (
                         exit.reason == ApplicationExitInfo.REASON_ANR ||
                         exit.reason == ApplicationExitInfo.REASON_CRASH_NATIVE ||
@@ -303,6 +305,28 @@ object IdraakDiagnostics {
         }
     }
 
+    /** Adds non-sensitive hardware capacity details to reports for offline-model compatibility checks. */
+    private fun deviceMemorySummary(context: Context): String {
+        return try {
+            val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                ?: return "unavailable"
+            val memory = ActivityManager.MemoryInfo()
+            manager.getMemoryInfo(memory)
+            val totalRam = if (memory.totalMem > 0L) {
+                String.format(
+                    Locale.US,
+                    "%.2f GB",
+                    memory.totalMem.toDouble() / (1024.0 * 1024.0 * 1024.0)
+                )
+            } else {
+                "unknown"
+            }
+            "total=$totalRam; appMemoryClass=${manager.memoryClass} MB; " +
+                "largeMemoryClass=${manager.largeMemoryClass} MB"
+        } catch (_: Throwable) {
+            "unavailable"
+        }
+    }
     private fun stackTraceOf(error: Throwable): String = buildString {
         var current: Throwable? = error
         var depth = 0
