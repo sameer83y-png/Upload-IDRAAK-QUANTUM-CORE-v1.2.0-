@@ -6,6 +6,12 @@ import org.junit.Test
 
 class VoiceBackgroundPolicyTest {
     @Test
+    fun explicitStopBlocksAnAndroidStickyServiceRestart() {
+        assertFalse(VoiceBackgroundPolicy.shouldAcceptServiceStart(enabled = false))
+        assertTrue(VoiceBackgroundPolicy.shouldAcceptServiceStart(enabled = true))
+    }
+
+    @Test
     fun autoStartsWhenEnabledAndAllRequiredConditionsAreMet() {
         assertTrue(
             VoiceBackgroundPolicy.shouldAutoStart(
