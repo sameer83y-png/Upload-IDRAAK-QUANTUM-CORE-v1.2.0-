@@ -333,7 +333,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             }
         }, matchWrap())
 
-        addAppLockSection(root)
+        addAppLockNotice(root)
         addReleaseSigningSection(root)
 
         root.addView(TextView(this).apply {
@@ -494,154 +494,20 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         setContentView(scroll)
     }
 
-    private fun addAppLockSection(root: LinearLayout) {
+    private fun addAppLockNotice(root: LinearLayout) {
         root.addView(TextView(this).apply {
-            text = "APP LOCK & PRIVACY"
+            text = "APP ACCESS"
             textSize = 15f
             setTextColor(preferences.getInt("accent", Color.rgb(67, 218, 255)))
             setPadding(0, 28, 0, 8)
         }, matchWrap())
-        val manager = com.idraak.quantum.core.AppLockManager(this)
         root.addView(TextView(this).apply {
-            text = if (manager.isEnabled()) "App Lock: ENABLED" else "App Lock: NOT SET"
+            text = "Idraak's separate in-app password has been removed so you do not need to type it repeatedly. Android device security and Android permission approvals remain controlled by you."
             textSize = 12f
-            setTextColor(Color.WHITE)
-            setPadding(12, 10, 12, 10)
+            setTextColor(Color.LTGRAY)
+            setPadding(12, 10, 12, 12)
             setBackgroundColor(Color.rgb(22, 34, 54))
         }, matchWrap())
-        root.addView(Button(this).apply {
-            text = if (manager.isEnabled()) "CHANGE APP PASSWORD" else "SET APP PASSWORD"
-            setOnClickListener { showSetAppPasswordDialog() }
-        }, matchWrap().apply { topMargin = 8 })
-        val biometricAvailable = BiometricManager.from(this)
-            .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) ==
-            BiometricManager.BIOMETRIC_SUCCESS
-        val biometricEnabled = preferences.getBoolean("face_unlock_enabled", false)
-        root.addView(Button(this).apply {
-            text = if (biometricEnabled) "DISABLE FACE / BIOMETRIC UNLOCK"
-                else "ENABLE FACE / BIOMETRIC UNLOCK"
-            isEnabled = biometricAvailable || biometricEnabled
-            setOnClickListener {
-                if (!biometricAvailable && !biometricEnabled) {
-                    android.widget.Toast.makeText(
-                        this@SettingsActivity,
-                        "इस फोन में compatible biometric enrollment उपलब्ध नहीं है। पहले Android Settings में Face/Fingerprint सेट करें।",
-                        android.widget.Toast.LENGTH_LONG
-                    ).show()
-                } else {
-                    if (saveSetting("settings.biometric_preference_save") {
-                        preferences.edit().putBoolean("face_unlock_enabled", !biometricEnabled).apply()
-                    }) render()
-                }
-            }
-        }, matchWrap().apply { topMargin = 8 })
-        root.addView(TextView(this).apply {
-            text = "Biometric verification is handled by Android. If this phone supports face unlock, Android may show it; otherwise it may use its enrolled fingerprint or another supported biometric. Idraak never receives or stores your face image. If you forget your password, biometric verification lets you RESET it; the old password cannot be read back because only its salted hash is stored."
-            textSize = 10f
-            setTextColor(Color.LTGRAY)
-            setPadding(4, 8, 4, 12)
-        }, matchWrap())
-        if (manager.isEnabled()) {
-            root.addView(Button(this).apply {
-                text = "TURN OFF APP LOCK"
-                setOnClickListener { showDisableAppLockDialog() }
-            }, matchWrap().apply { topMargin = 6 })
-        }
-        root.addView(TextView(this).apply {
-            text = "Set a password of 6–64 characters. Idraak stores only a salted PBKDF2 verification hash, not the password itself. If biometric recovery is enabled, verify with Android biometrics to reset a forgotten password."
-            textSize = 10f
-            setTextColor(Color.LTGRAY)
-            setPadding(4, 8, 4, 12)
-        }, matchWrap())
-    }
-
-    private fun showSetAppPasswordDialog() {
-        val manager = com.idraak.quantum.core.AppLockManager(this)
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(24, 12, 24, 4)
-        }
-        val current = if (manager.isEnabled()) EditText(this).apply {
-            hint = "Current password"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        } else null
-        if (current != null) layout.addView(current, matchWrap())
-        val first = EditText(this).apply {
-            hint = "New password (6–64 characters)"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        val second = EditText(this).apply {
-            hint = "Confirm new password"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        layout.addView(first, matchWrap())
-        layout.addView(second, matchWrap().apply { topMargin = 8 })
-        val dialog = android.app.AlertDialog.Builder(this)
-            .setTitle("SET IDRAAK APP PASSWORD")
-            .setMessage("The password is never displayed again after saving.")
-            .setView(layout)
-            .setNegativeButton("CANCEL", null)
-            .setPositiveButton("SAVE", null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val oldChars = current?.text?.toString()?.toCharArray()
-                val newText = first.text.toString()
-                val confirmText = second.text.toString()
-                val oldValid = oldChars == null || manager.verify(oldChars)
-                oldChars?.fill('\u0000')
-                when {
-                    !oldValid -> android.widget.Toast.makeText(this, "Current password is incorrect.", android.widget.Toast.LENGTH_LONG).show()
-                    newText.length !in 6..64 -> android.widget.Toast.makeText(this, "Use 6–64 characters.", android.widget.Toast.LENGTH_LONG).show()
-                    newText != confirmText -> android.widget.Toast.makeText(this, "Passwords do not match.", android.widget.Toast.LENGTH_LONG).show()
-                    else -> {
-                        val chars = newText.toCharArray()
-                        val saved = manager.setPassword(chars)
-                        chars.fill('\u0000')
-                        if (saved) {
-                            android.widget.Toast.makeText(this, "App password saved on this device.", android.widget.Toast.LENGTH_LONG).show()
-                            dialog.dismiss()
-                            render()
-                        } else {
-                            android.widget.Toast.makeText(this, "Could not save app password.", android.widget.Toast.LENGTH_LONG).show()
-                        }
-                    }
-                }
-            }
-        }
-        dialog.show()
-    }
-
-    private fun showDisableAppLockDialog() {
-        val manager = com.idraak.quantum.core.AppLockManager(this)
-        val input = EditText(this).apply {
-            hint = "Current app password"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        val dialog = android.app.AlertDialog.Builder(this)
-            .setTitle("TURN OFF APP LOCK")
-            .setMessage("Enter your current password to disable the lock.")
-            .setView(input)
-            .setNegativeButton("CANCEL", null)
-            .setPositiveButton("TURN OFF", null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val chars = input.text.toString().toCharArray()
-                val valid = manager.verify(chars)
-                chars.fill('\u0000')
-                if (valid) {
-                    manager.disable()
-                    dialog.dismiss()
-                    android.widget.Toast.makeText(this, "App Lock disabled.", android.widget.Toast.LENGTH_SHORT).show()
-                    render()
-                } else {
-                    input.text.clear()
-                    android.widget.Toast.makeText(this, "Password incorrect.", android.widget.Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-        dialog.show()
     }
 
     private fun addReleaseSigningSection(root: LinearLayout) {
