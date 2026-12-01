@@ -969,14 +969,16 @@ class MainActivity : FragmentActivity() {
         )
 
     private fun startBackgroundVoice() {
+        // This method is called only by an explicit start request or an enabled auto-start path.
+        // Persist intent before requesting permission so the grant callback can verify it.
+        getSharedPreferences("idraak_settings", MODE_PRIVATE)
+            .edit().putBoolean("voice_background_enabled", true).apply()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             startBackgroundAfterPermission = true
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MICROPHONE)
             return
         }
         try {
-            getSharedPreferences("idraak_settings", MODE_PRIVATE)
-                .edit().putBoolean("voice_background_enabled", true).apply()
             val serviceIntent = Intent(this, com.idraak.quantum.core.IdraakWakeWordService::class.java)
                 .setAction(com.idraak.quantum.core.IdraakWakeWordService.ACTION_START)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
