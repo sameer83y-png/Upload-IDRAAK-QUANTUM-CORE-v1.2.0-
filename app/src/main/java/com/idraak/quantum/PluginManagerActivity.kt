@@ -99,7 +99,7 @@ class PluginManagerActivity : FragmentActivity() {
             setOnClickListener {
                 val entered = password.text.toString().toCharArray()
                 val valid = try { manager.verify(entered) }
-                finally { entered.fill('\u0000') }
+                finally { entered.fill(0.toChar()) }
                 if (valid) {
                     screenAuthorized = true
                     render()
@@ -117,11 +117,6 @@ class PluginManagerActivity : FragmentActivity() {
     }
     private val connectedPackages: Set<String>
         get() = AppPluginRegistry.connectedPackages(this)
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        render()
-    }
 
     private fun render() {
         val background = getSharedPreferences("idraak_settings", MODE_PRIVATE)
