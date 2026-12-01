@@ -68,7 +68,9 @@ class OnDeviceVoiceController(
                 onStatus("آپ کی آواز سمجھ رہا ہوں…")
                 val stream = activeRecognizer.createStream()
                 try {
-                    stream.acceptWaveform(samples.toFloatArray(), SAMPLE_RATE)
+                    // recordUntilSilence() already returns a compact primitive buffer;
+                    // avoid allocating a second boxed-List-to-array copy on low-memory devices.
+                    stream.acceptWaveform(samples, SAMPLE_RATE)
                     activeRecognizer.decode(stream)
                     val result = activeRecognizer.getResult(stream)
                     if (result.text.isNotBlank()) onText(result.text.trim())
@@ -131,7 +133,7 @@ class OnDeviceVoiceController(
         return OfflineRecognizer(config = config)
     }
 
-    private fun recordUntilSilence(): ArrayList<Float> {
+    private fun recordUntilSilence(): FloatArray {
         val minBuffer = AudioRecord.getMinBufferSize(
             SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
@@ -152,8 +154,11 @@ class OnDeviceVoiceController(
             throw IllegalStateException("مائیکروفون شروع نہیں ہو سکا۔")
         }
 
-        val collected = ArrayList<Float>(SAMPLE_RATE * 8)
         val buffer = ShortArray(SAMPLE_RATE / 10)
+        // Primitive storage avoids hundreds of thousands of boxed Float objects on
+        // Android 9 devices. One extra read-buffer allows the final read to cross the
+        // nominal duration boundary without writing beyond this array.
+        val collected = FloatArray(SAMPLE_RATE * MAX_RECORD_SECONDS + buffer.size)
         var speechDetected = false
         var quietSamples = 0
         var totalSamples = 0
@@ -186,7 +191,7 @@ class OnDeviceVoiceController(
                 var energy = 0.0
                 for (index in 0 until count) {
                     val value = buffer[index].toFloat() / 32768.0f
-                    collected.add(value)
+                    collected[totalSamples + index] = value
                     energy += value * value
                 }
                 totalSamples += count
@@ -209,7 +214,7 @@ class OnDeviceVoiceController(
             }
         }
 
-        return if (speechDetected) collected else arrayListOf()
+        return if (speechDetected) collected.copyOf(totalSamples) else FloatArray(0)
     }
 
     private fun releaseRecorder() {
