@@ -27,4 +27,23 @@ class WakePhraseTokenPolicyTest {
             WakePhraseTokenPolicy.missingTokens("UNKNOWN UNKNOWN", emptySet())
         )
     }
+
+    @Test
+    fun normalizesOneValidBpeKeywordLine() {
+        assertEquals(
+            "▁ID RAAK",
+            WakePhraseTokenPolicy.normalizeKeywordLine("  ▁ID   RAAK  \\n")
+        )
+    }
+
+    @Test
+    fun rejectsEmptyOrMultiLineKeywordFiles() {
+        assertEquals(null, WakePhraseTokenPolicy.normalizeKeywordLine("  \\n"))
+        assertEquals(null, WakePhraseTokenPolicy.normalizeKeywordLine("▁ID RAAK\\nOTHER"))
+    }
+
+    @Test
+    fun rejectsKeywordLinesUsingSherpaSeparatorInsideToken() {
+        assertEquals(null, WakePhraseTokenPolicy.normalizeKeywordLine("▁ID/RAAK"))
+    }
 }

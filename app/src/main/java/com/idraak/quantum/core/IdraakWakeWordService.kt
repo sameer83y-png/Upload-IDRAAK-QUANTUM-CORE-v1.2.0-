@@ -193,12 +193,35 @@ class IdraakWakeWordService : Service() {
             IdraakDiagnostics.recordEvent(applicationContext, "wake_word_spotter_initialized")
             val activeSpotter = createdSpotter
             IdraakDiagnostics.recordEvent(applicationContext, "wake_word_stream_creation_started")
+            val keywordLine = WakePhraseTokenPolicy.normalizeKeywordLine(
+                files.keywords.readText()
+            ) ?: throw IllegalStateException(
+                "Installed wake phrase file is empty or malformed."
+            )
             val createdStream = try {
                 activeSpotter.createStream()
-            } catch (error: Exception) {
-                IdraakDiagnostics.recordEvent(applicationContext, "wake_word_stream_creation_exception")
-                throw error
-            } ?: throw IllegalStateException("Wake phrase stream could not be created.")
+            } catch (defaultStreamError: Exception) {
+                // Sherpa's no-argument stream path can fail on some native/device
+                // combinations. Retry once with the already validated BPE line.
+                IdraakDiagnostics.recordEvent(
+                    applicationContext,
+                    "wake_word_default_stream_creation_failed_retrying_explicit_keywords"
+                )
+                try {
+                    activeSpotter.createStream(keywordLine)
+                } catch (explicitStreamError: Exception) {
+                    explicitStreamError.addSuppressed(defaultStreamError)
+                    IdraakDiagnostics.recordNonFatal(
+                        applicationContext,
+                        "voice.wake_word_explicit_stream_fallback",
+                        explicitStreamError
+                    )
+                    throw IllegalStateException(
+                        "Sherpa could not create a wake-word stream using either configured or explicit keywords.",
+                        explicitStreamError
+                    )
+                }
+            }
             IdraakDiagnostics.recordEvent(applicationContext, "wake_word_stream_created")
             stream = createdStream
             wakeStream = createdStream

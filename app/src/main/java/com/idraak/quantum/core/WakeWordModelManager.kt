@@ -134,11 +134,13 @@ class WakeWordModelManager(context: Context) {
      * sherpa-onnx from returning a null native stream for an unknown token.
      */
     private fun installIdraakWakePhrase() {
-        val generated = appContext.assets.open(WAKE_KEYWORDS_ASSET).bufferedReader().use { it.readText() }
-            .trim()
-        require(generated.isNotBlank() && generated.lines().size == 1) {
-            "Idraak wake phrase tokens are missing or invalid in the APK."
-        }
+        val generatedAsset = appContext.assets.open(WAKE_KEYWORDS_ASSET)
+            .bufferedReader()
+            .use { it.readText() }
+        val generated = WakePhraseTokenPolicy.normalizeKeywordLine(generatedAsset)
+            ?: throw IllegalStateException(
+                "Idraak wake phrase must contain exactly one non-empty line of BPE tokens."
+            )
 
         val tokensFile = File(modelDir, "tokens.txt")
         require(tokensFile.isFile) { "Wake-word model vocabulary is missing." }
@@ -188,6 +190,21 @@ class WakeWordModelManager(context: Context) {
 }
 
 internal object WakePhraseTokenPolicy {
+    /**
+     * Sherpa expects one non-empty line of space-separated BPE tokens.
+     * Reject empty or multi-line input before it reaches native stream creation.
+     */
+    fun normalizeKeywordLine(content: String): String? {
+        val lines = content.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toList()
+        if (lines.size != 1) return null
+        val tokens = lines.single().split(Regex("\\s+"))
+        if (tokens.isEmpty() || tokens.any { it.isBlank() || it.contains('/') }) return null
+        return tokens.joinToString(" ")
+    }
+
     fun missingTokens(keywordLine: String, vocabulary: Set<String>): List<String> =
         keywordLine.trim()
             .split(Regex("\\s+"))
