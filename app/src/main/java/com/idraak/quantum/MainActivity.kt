@@ -952,10 +952,10 @@ class MainActivity : FragmentActivity() {
         voiceController?.start()
     }
 
-    /** Default to enabled on first launch; an explicit stop remains respected on later resumes. */
+    /** Background microphone listening is opt-in; a permission grant alone never enables it. */
     private fun isBackgroundVoiceEnabled(): Boolean =
         getSharedPreferences("idraak_settings", MODE_PRIVATE)
-            .getBoolean("voice_background_enabled", true)
+            .getBoolean("voice_background_enabled", false)
 
     private fun shouldStartBackgroundVoice(): Boolean =
         VoiceBackgroundPolicy.shouldAutoStart(

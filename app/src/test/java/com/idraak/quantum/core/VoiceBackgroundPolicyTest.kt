@@ -12,6 +12,20 @@ class VoiceBackgroundPolicyTest {
     }
 
     @Test
+    fun backgroundListeningRequiresExplicitOptIn() {
+        assertFalse(
+            VoiceBackgroundPolicy.shouldAutoStart(
+                enabled = false,
+                unlocked = true,
+                microphoneGranted = true,
+                microphonePrompted = false,
+                notificationPermissionRequired = false,
+                notificationGranted = false
+            )
+        )
+    }
+
+    @Test
     fun autoStartsWhenEnabledAndAllRequiredConditionsAreMet() {
         assertTrue(
             VoiceBackgroundPolicy.shouldAutoStart(
@@ -71,7 +85,7 @@ class VoiceBackgroundPolicyTest {
     }
 
     @Test
-    fun asksForMicrophoneOnceAndDoesNotRepeatAfterDenial() {
+    fun afterExplicitOptInItRequestsMicrophoneOnceAndDoesNotRepeatAfterDenial() {
         assertTrue(
             VoiceBackgroundPolicy.shouldAutoStart(
                 enabled = true,

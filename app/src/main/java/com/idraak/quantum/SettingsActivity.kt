@@ -42,6 +42,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
     private lateinit var geminiKeyInput: EditText
     private lateinit var geminiModelInput: EditText
     private var voiceDiscoveryEngine: TextToSpeech? = null
+    private var backgroundVoiceStatus: TextView? = null
 
     private var settingsAuthorized = false
     private var reauthenticationRequired = false
@@ -224,6 +225,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         addThemeButton(root, "ARCTIC BLUE", Color.rgb(145, 205, 255), Color.rgb(5, 15, 29))
         addThemeButton(root, "ROSE QUARTZ", Color.rgb(255, 164, 205), Color.rgb(27, 10, 20))
         addThemeButton(root, "OBSIDIAN LIME", Color.rgb(190, 240, 92), Color.rgb(10, 15, 5))
+        addBackgroundVoiceControlSection(root)
         addVoiceControlSection(root)
         addNotificationControlSection(root)
 
@@ -533,6 +535,96 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         }, matchWrap())
     }
 
+
+    /**
+     * Continuous wake-word listening is deliberately opt-in. The user must press Start,
+     * grant microphone access, and (where Android requires it) allow notifications before
+     * the foreground microphone service is started.
+     */
+    private fun addBackgroundVoiceControlSection(root: LinearLayout) {
+        root.addView(TextView(this).apply {
+            text = "BACKGROUND WAKE-WORD LISTENING"
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            setPadding(4, 14, 4, 4)
+        }, matchWrap())
+        backgroundVoiceStatus = TextView(this).apply {
+            textSize = 11f
+            setTextColor(Color.LTGRAY)
+            setPadding(4, 4, 4, 8)
+        }
+        root.addView(backgroundVoiceStatus, matchWrap())
+        fun refreshStatus() {
+            val enabled = preferences.getBoolean("voice_background_enabled", false)
+            val micGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+            backgroundVoiceStatus?.text = when {
+                enabled && micGranted -> "Background listening is enabled. Use the ongoing Android notification to stop it."
+                enabled -> "Background listening is enabled, but microphone permission is missing. Press Start to grant it again."
+                else -> "Background listening is OFF. The microphone is not kept active in the background."
+            }
+        }
+        root.addView(Button(this).apply {
+            text = "START BACKGROUND WAKE-WORD LISTENING"
+            setOnClickListener {
+                val requested = mutableListOf<String>()
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    requested.add(Manifest.permission.RECORD_AUDIO)
+                }
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    requested.add(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                if (requested.isNotEmpty()) {
+                    requestPermissions(requested.toTypedArray(), REQUEST_BACKGROUND_VOICE)
+                } else {
+                    startBackgroundVoiceFromSettings()
+                }
+            }
+        }, matchWrap())
+        root.addView(Button(this).apply {
+            text = "STOP BACKGROUND LISTENING"
+            setOnClickListener {
+                preferences.edit().putBoolean("voice_background_enabled", false).apply()
+                stopService(Intent(this@SettingsActivity,
+                    com.idraak.quantum.core.IdraakWakeWordService::class.java)
+                    .setAction(com.idraak.quantum.core.IdraakWakeWordService.ACTION_STOP))
+                refreshStatus()
+            }
+        }, matchWrap().apply { topMargin = 8 })
+        refreshStatus()
+    }
+
+    private fun startBackgroundVoiceFromSettings() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            backgroundVoiceStatus?.text = "Microphone permission is required. Background listening was not started."
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            backgroundVoiceStatus?.text = "Notification permission is required for visible background listening."
+            return
+        }
+        try {
+            preferences.edit()
+                .putBoolean("voice_background_enabled", true)
+                .putBoolean("voice_microphone_prompted", true)
+                .apply()
+            val intent = Intent(this, com.idraak.quantum.core.IdraakWakeWordService::class.java)
+                .setAction(com.idraak.quantum.core.IdraakWakeWordService.ACTION_START)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
+            else startService(intent)
+            backgroundVoiceStatus?.text = "Background listening start requested. Check the ongoing Android notification for microphone status and Stop."
+        } catch (error: Exception) {
+            preferences.edit().putBoolean("voice_background_enabled", false).apply()
+            IdraakDiagnostics.recordNonFatal(applicationContext, "settings.background_voice_start", error)
+            backgroundVoiceStatus?.text = "Background listening could not start: " +
+                (error.message ?: "Android restriction")
+        }
+    }
+
     private fun requestRuntimePermissions() {
         val requested = mutableListOf<String>()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -566,6 +658,25 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_BACKGROUND_VOICE) {
+            val microphoneGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+            val notificationsGranted = Build.VERSION.SDK_INT < 33 ||
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+            if (microphoneGranted && notificationsGranted) {
+                startBackgroundVoiceFromSettings()
+            } else {
+                preferences.edit()
+                    .putBoolean("voice_background_enabled", false)
+                    .putBoolean("voice_microphone_prompted", true)
+                    .apply()
+                backgroundVoiceStatus?.text =
+                    "Background listening was not started because the required microphone or notification permission was denied."
+            }
+            updatePermissionStatus()
+            return
+        }
         if (requestCode == REQUEST_REQUIRED_PERMISSIONS || requestCode == REQUEST_CONTACTS_PERMISSION) {
             ReminderPermissionRecovery.restorePendingIfAllowed(this)
             updatePermissionStatus()
@@ -1021,5 +1132,6 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
     companion object {
         private const val REQUEST_REQUIRED_PERMISSIONS = 4301
         private const val REQUEST_CONTACTS_PERMISSION = 4302
+        private const val REQUEST_BACKGROUND_VOICE = 4303
     }
 }

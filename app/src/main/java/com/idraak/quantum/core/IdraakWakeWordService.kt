@@ -131,7 +131,7 @@ class IdraakWakeWordService : Service() {
         }
         if (!VoiceBackgroundPolicy.shouldAcceptServiceStart(
                 getSharedPreferences("idraak_settings", MODE_PRIVATE)
-                    .getBoolean("voice_background_enabled", true)
+                    .getBoolean("voice_background_enabled", false)
             )
         ) {
             IdraakDiagnostics.recordEvent(
