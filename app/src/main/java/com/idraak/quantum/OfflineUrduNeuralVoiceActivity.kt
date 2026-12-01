@@ -1,6 +1,8 @@
 package com.idraak.quantum
 
-import android.app.Activity
+import androidx.fragment.app.FragmentActivity
+import android.widget.EditText
+import android.text.InputType
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
@@ -17,7 +19,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Explicit, user-triggered download and preview for the generic offline Urdu neural voice.
  * This is not a clone of the device owner's voice.
  */
-class OfflineUrduNeuralVoiceActivity : Activity() {
+class OfflineUrduNeuralVoiceActivity : FragmentActivity() {
+    private var screenAuthorized = false
+    private var reauthenticationRequired = false
     private val worker = Executors.newSingleThreadExecutor()
     private val cancelled = AtomicBoolean(false)
     @Volatile private var audioTrack: AudioTrack? = null
@@ -27,7 +31,92 @@ class OfflineUrduNeuralVoiceActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        screenAuthorized = !com.idraak.quantum.core.AppLockManager(this).isEnabled()
+        if (screenAuthorized) renderVoiceScreen() else showUnlockScreen()
+    }
 
+    override fun onResume() {
+        super.onResume()
+        if (reauthenticationRequired && com.idraak.quantum.core.AppLockManager(this).isEnabled()) {
+            reauthenticationRequired = false
+            screenAuthorized = false
+            showUnlockScreen()
+        }
+    }
+
+    override fun onStop() {
+        if (screenAuthorized && !isFinishing && com.idraak.quantum.core.AppLockManager(this).isEnabled()) {
+            reauthenticationRequired = true
+            screenAuthorized = false
+        }
+        super.onStop()
+    }
+
+    private fun showUnlockScreen() {
+        screenAuthorized = false
+        val manager = com.idraak.quantum.core.AppLockManager(this)
+        if (!manager.isEnabled()) {
+            screenAuthorized = true
+            renderVoiceScreen()
+            return
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(28, 32, 28, 32)
+            setBackgroundColor(getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                .getInt("background", 0xFF050A17.toInt()))
+        }
+        root.addView(TextView(this).apply {
+            text = "PRIVATE VOICE SETTINGS"
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(0xFF43DAFF.toInt())
+        }, match())
+        root.addView(TextView(this).apply {
+            text = "آف لائن آواز کی نجی سیٹنگز کے لیے اپنا ایپ پاس ورڈ درج کریں"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(0xFFFFFFFF.toInt())
+            setPadding(0, 14, 0, 18)
+        }, match())
+        val password = EditText(this).apply {
+            hint = "App password"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+            setTextColor(0xFFFFFFFF.toInt())
+            setHintTextColor(0xFF888888.toInt())
+        }
+        root.addView(password, match())
+        val status = TextView(this).apply {
+            setTextColor(0xFFFF8282.toInt())
+            gravity = Gravity.CENTER
+            setPadding(0, 10, 0, 4)
+        }
+        root.addView(status, match())
+        root.addView(Button(this).apply {
+            text = "UNLOCK"
+            setOnClickListener {
+                val entered = password.text.toString().toCharArray()
+                val valid = try { manager.verify(entered) }
+                finally { entered.fill('\\u0000') }
+                if (valid) {
+                    screenAuthorized = true
+                    renderVoiceScreen()
+                } else {
+                    password.text.clear()
+                    status.text = "پاس ورڈ درست نہیں۔ دوبارہ کوشش کریں۔"
+                }
+            }
+        }, match().apply { topMargin = 12 })
+        root.addView(Button(this).apply {
+            text = "BACK"
+            setOnClickListener { finish() }
+        }, match().apply { topMargin = 10 })
+        setContentView(root)
+    }
+
+    private fun renderVoiceScreen() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL

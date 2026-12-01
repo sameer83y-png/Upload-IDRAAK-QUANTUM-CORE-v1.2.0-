@@ -9,6 +9,9 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.EditText
+import android.text.InputType
+import androidx.fragment.app.FragmentActivity
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -21,7 +24,97 @@ import com.idraak.quantum.core.AppPluginRegistry
  * to Idraak's app-launch/share workflows. It does not install or execute
  * third-party plugin code and does not bypass Android permissions.
  */
-class PluginManagerActivity : Activity() {
+class PluginManagerActivity : FragmentActivity() {
+    private var screenAuthorized = false
+    private var reauthenticationRequired = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        screenAuthorized = !com.idraak.quantum.core.AppLockManager(this).isEnabled()
+        if (screenAuthorized) render() else showUnlockScreen()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (reauthenticationRequired && com.idraak.quantum.core.AppLockManager(this).isEnabled()) {
+            reauthenticationRequired = false
+            screenAuthorized = false
+            showUnlockScreen()
+        }
+    }
+
+    override fun onStop() {
+        if (screenAuthorized && !isFinishing && com.idraak.quantum.core.AppLockManager(this).isEnabled()) {
+            reauthenticationRequired = true
+            screenAuthorized = false
+        }
+        super.onStop()
+    }
+
+    private fun showUnlockScreen() {
+        screenAuthorized = false
+        val manager = com.idraak.quantum.core.AppLockManager(this)
+        if (!manager.isEnabled()) {
+            screenAuthorized = true
+            render()
+            return
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(28, 32, 28, 32)
+            setBackgroundColor(getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                .getInt("background", Color.rgb(5, 10, 23)))
+        }
+        root.addView(TextView(this).apply {
+            text = "PRIVATE APP CONNECTORS"
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                .getInt("accent", Color.rgb(67, 218, 255)))
+        }, matchWrap())
+        root.addView(TextView(this).apply {
+            text = "نجی ایپ کنیکٹرز کھولنے کے لیے اپنا ایپ پاس ورڈ درج کریں"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(0, 14, 0, 18)
+        }, matchWrap())
+        val password = EditText(this).apply {
+            hint = "App password"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+        }
+        root.addView(password, matchWrap())
+        val status = TextView(this).apply {
+            setTextColor(Color.rgb(255, 130, 130))
+            gravity = Gravity.CENTER
+            setPadding(0, 10, 0, 4)
+        }
+        root.addView(status, matchWrap())
+        root.addView(Button(this).apply {
+            text = "UNLOCK"
+            setOnClickListener {
+                val entered = password.text.toString().toCharArray()
+                val valid = try { manager.verify(entered) }
+                finally { entered.fill('\\u0000') }
+                if (valid) {
+                    screenAuthorized = true
+                    render()
+                } else {
+                    password.text.clear()
+                    status.text = "پاس ورڈ درست نہیں۔ دوبارہ کوشش کریں۔"
+                }
+            }
+        }, matchWrap().apply { topMargin = 12 })
+        root.addView(Button(this).apply {
+            text = "BACK"
+            setOnClickListener { finish() }
+        }, matchWrap().apply { topMargin = 10 })
+        setContentView(root)
+    }
     private val connectedPackages: Set<String>
         get() = AppPluginRegistry.connectedPackages(this)
 
