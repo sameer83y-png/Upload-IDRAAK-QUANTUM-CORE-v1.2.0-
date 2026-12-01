@@ -367,11 +367,7 @@ class MainActivity : FragmentActivity() {
         buildDashboard()
         IdraakDiagnostics.recordEvent(applicationContext, "main_dashboard_initialized")
         requestNotificationPermissionIfNeeded()
-        if (isBackgroundVoiceEnabled() && (
-            Build.VERSION.SDK_INT < 33 ||
-                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-            )
-        ) {
+        if (shouldStartBackgroundVoice()) {
             startBackgroundVoice()
         }
         checkForUpdatesAutomatically()
@@ -960,6 +956,18 @@ class MainActivity : FragmentActivity() {
         getSharedPreferences("idraak_settings", MODE_PRIVATE)
             .getBoolean("voice_background_enabled", true)
 
+    private fun shouldStartBackgroundVoice(): Boolean =
+        VoiceBackgroundPolicy.shouldAutoStart(
+            enabled = isBackgroundVoiceEnabled(),
+            unlocked = !isLocked,
+            microphoneGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED,
+            notificationPermissionRequired = Build.VERSION.SDK_INT >= 33,
+            notificationGranted = Build.VERSION.SDK_INT < 33 ||
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+
     private fun startBackgroundVoice() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             startBackgroundAfterPermission = true
@@ -1002,7 +1010,7 @@ class MainActivity : FragmentActivity() {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 ReminderPermissionRecovery.restorePendingIfAllowed(this)
             }
-            if (!isLocked) startBackgroundVoice()
+            if (shouldStartBackgroundVoice()) startBackgroundVoice()
             return
         }
         if (requestCode == REQUEST_CONTACTS) {
@@ -1019,7 +1027,7 @@ class MainActivity : FragmentActivity() {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 if (startBackgroundAfterPermission) {
                     startBackgroundAfterPermission = false
-                    startBackgroundVoice()
+                    if (shouldStartBackgroundVoice()) startBackgroundVoice()
                 } else {
                     voiceController?.start()
                 }
@@ -1380,9 +1388,7 @@ class MainActivity : FragmentActivity() {
             applySavedSpeechSettings()
             greetIfPending()
         }
-        if (!isLocked && isBackgroundVoiceEnabled() &&
-            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        ) {
+        if (shouldStartBackgroundVoice()) {
             startBackgroundVoice()
         }
         // Re-arm reminders that fired while notification permission was disabled.
