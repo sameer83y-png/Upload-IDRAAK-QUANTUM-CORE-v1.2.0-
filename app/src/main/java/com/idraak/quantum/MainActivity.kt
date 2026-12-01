@@ -963,6 +963,8 @@ class MainActivity : FragmentActivity() {
             unlocked = !isLocked,
             microphoneGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
                 PackageManager.PERMISSION_GRANTED,
+            microphonePrompted = getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                .getBoolean("voice_microphone_prompted", false),
             notificationPermissionRequired = Build.VERSION.SDK_INT >= 33,
             notificationGranted = Build.VERSION.SDK_INT < 33 ||
                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
@@ -973,7 +975,10 @@ class MainActivity : FragmentActivity() {
         // This method is called only by an explicit start request or an enabled auto-start path.
         // Persist intent before requesting permission so the grant callback can verify it.
         getSharedPreferences("idraak_settings", MODE_PRIVATE)
-            .edit().putBoolean("voice_background_enabled", true).apply()
+            .edit()
+            .putBoolean("voice_background_enabled", true)
+            .putBoolean("voice_microphone_prompted", true)
+            .apply()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             startBackgroundAfterPermission = true
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MICROPHONE)
