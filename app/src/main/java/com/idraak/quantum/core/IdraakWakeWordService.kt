@@ -129,6 +129,18 @@ class IdraakWakeWordService : Service() {
             stopAssistant()
             return START_NOT_STICKY
         }
+        if (!VoiceBackgroundPolicy.shouldAcceptServiceStart(
+                getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                    .getBoolean("voice_background_enabled", true)
+            )
+        ) {
+            IdraakDiagnostics.recordEvent(
+                applicationContext,
+                "voice_service_start_blocked_by_user_preference"
+            )
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (active) return START_STICKY
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             IdraakDiagnostics.recordEvent(applicationContext, "expected_voice_start_microphone_permission_missing")
