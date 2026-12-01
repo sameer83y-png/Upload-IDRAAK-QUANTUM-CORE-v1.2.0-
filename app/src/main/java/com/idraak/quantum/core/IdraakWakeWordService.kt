@@ -210,31 +210,22 @@ class IdraakWakeWordService : Service() {
             ) ?: throw IllegalStateException(
                 "Installed wake phrase file is empty or malformed."
             )
+            // Use the exact keyword line validated against this model's vocabulary.
+            // Avoid the no-argument Sherpa overload: it previously failed during native
+            // OnlineStream construction on the target Android 9 device. The explicit
+            // overload is the only supported path for Idraak's generated wake phrase.
             val createdStream = try {
-                createValidatedWakeStream(activeSpotter, null)
-            } catch (defaultStreamError: Exception) {
-                // Sherpa's no-argument stream path can fail on some native/device
-                // combinations. Retry once with the already validated BPE line.
-                // A non-null Kotlin wrapper can still contain a zero native pointer;
-                // validate that before accepting it, otherwise the fallback is skipped.
-                IdraakDiagnostics.recordEvent(
+                createValidatedWakeStream(activeSpotter, keywordLine)
+            } catch (streamError: Exception) {
+                IdraakDiagnostics.recordNonFatal(
                     applicationContext,
-                    "wake_word_default_stream_creation_failed_retrying_explicit_keywords"
+                    "voice.wake_word_explicit_stream",
+                    streamError
                 )
-                try {
-                    createValidatedWakeStream(activeSpotter, keywordLine)
-                } catch (explicitStreamError: Exception) {
-                    explicitStreamError.addSuppressed(defaultStreamError)
-                    IdraakDiagnostics.recordNonFatal(
-                        applicationContext,
-                        "voice.wake_word_explicit_stream_fallback",
-                        explicitStreamError
-                    )
-                    throw IllegalStateException(
-                        "Sherpa could not create a usable wake-word stream using either configured or explicit keywords.",
-                        explicitStreamError
-                    )
-                }
+                throw IllegalStateException(
+                    "Sherpa could not create a usable wake-word stream from the validated Idraak keyword line.",
+                    streamError
+                )
             }
             IdraakDiagnostics.recordEvent(applicationContext, "wake_word_stream_created")
             stream = createdStream
