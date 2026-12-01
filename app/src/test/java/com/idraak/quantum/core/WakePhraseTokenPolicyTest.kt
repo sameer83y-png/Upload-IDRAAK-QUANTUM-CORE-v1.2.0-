@@ -32,14 +32,14 @@ class WakePhraseTokenPolicyTest {
     fun normalizesOneValidBpeKeywordLine() {
         assertEquals(
             "▁ID RAAK",
-            WakePhraseTokenPolicy.normalizeKeywordLine("  ▁ID   RAAK  \\n")
+            WakePhraseTokenPolicy.normalizeKeywordLine("  ▁ID   RAAK  \n")
         )
     }
 
     @Test
     fun rejectsEmptyOrMultiLineKeywordFiles() {
-        assertEquals(null, WakePhraseTokenPolicy.normalizeKeywordLine("  \\n"))
-        assertEquals(null, WakePhraseTokenPolicy.normalizeKeywordLine("▁ID RAAK\\nOTHER"))
+        assertEquals(null, WakePhraseTokenPolicy.normalizeKeywordLine("  \n"))
+        assertEquals(null, WakePhraseTokenPolicy.normalizeKeywordLine("▁ID RAAK\nOTHER"))
     }
 
     @Test
