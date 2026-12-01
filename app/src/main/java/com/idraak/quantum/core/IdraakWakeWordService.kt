@@ -336,7 +336,7 @@ class IdraakWakeWordService : Service() {
         } else {
             activeSpotter.createStream(explicitKeywords)
         }
-        if (created.ptr == 0L) {
+        if (!WakeWordNativeHandlePolicy.isUsable(created.ptr)) {
             // Do not leak a Kotlin wrapper whose native stream was not initialized.
             try { created.release() } catch (_: Exception) { }
             throw IllegalStateException("Sherpa returned an unusable wake-word stream (native pointer is zero).")
