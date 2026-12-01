@@ -179,12 +179,14 @@ class WakeWordModelManager(context: Context) {
 
     private fun findFiles(base: File = modelDir): ModelFiles? {
         if (!base.isDirectory) return null
-        fun file(name: String) = File(base, name).takeIf { it.isFile && it.length() > 100 }
+        // Generated wake keywords may be only a few dozen bytes; do not apply the model-file threshold.
+        fun file(name: String, minimumBytes: Long = 101L) =
+            File(base, name).takeIf { it.isFile && it.length() >= minimumBytes }
         val encoder = file("encoder-epoch-12-avg-2-chunk-16-left-64.onnx") ?: return null
         val decoder = file("decoder-epoch-12-avg-2-chunk-16-left-64.onnx") ?: return null
         val joiner = file("joiner-epoch-12-avg-2-chunk-16-left-64.onnx") ?: return null
         val tokens = file("tokens.txt") ?: return null
-        val keywords = file("keywords.txt") ?: return null
+        val keywords = file("keywords.txt", minimumBytes = 1L) ?: return null
         return ModelFiles(encoder, decoder, joiner, tokens, keywords)
     }
 
