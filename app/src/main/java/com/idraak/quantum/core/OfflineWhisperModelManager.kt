@@ -172,6 +172,9 @@ class OfflineWhisperModelManager(context: Context) {
             if (findModelFiles(extractTemp) == null) {
                 throw IllegalStateException("ڈاؤن لوڈ شدہ وائس ماڈل میں ضروری فائلیں نہیں ملیں۔")
             }
+            // Re-check immediately before replacing a previously valid model directory.
+            // A cancellation arriving during model-file validation must preserve the old model.
+            checkNotCancelled()
             modelDir.deleteRecursively()
             if (!extractTemp.renameTo(modelDir)) {
                 throw IllegalStateException("وائس ماڈل انسٹال نہیں ہو سکا۔")
