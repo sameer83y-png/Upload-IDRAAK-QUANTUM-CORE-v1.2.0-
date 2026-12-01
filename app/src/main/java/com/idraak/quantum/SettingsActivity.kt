@@ -587,9 +587,11 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             text = "STOP BACKGROUND LISTENING"
             setOnClickListener {
                 preferences.edit().putBoolean("voice_background_enabled", false).apply()
-                stopService(Intent(this@SettingsActivity,
+                val stopIntent = Intent(this@SettingsActivity,
                     com.idraak.quantum.core.IdraakWakeWordService::class.java)
-                    .setAction(com.idraak.quantum.core.IdraakWakeWordService.ACTION_STOP))
+                    .setAction(com.idraak.quantum.core.IdraakWakeWordService.ACTION_STOP)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(stopIntent)
+                else startService(stopIntent)
                 refreshStatus()
             }
         }, matchWrap().apply { topMargin = 8 })
