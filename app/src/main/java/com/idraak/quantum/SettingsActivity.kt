@@ -30,28 +30,162 @@ import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 import android.widget.TextView
 import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import com.idraak.quantum.core.IdraakAccessibilityService
 import com.idraak.quantum.core.ReminderPermissionRecovery
 import com.idraak.quantum.core.NotificationEventStore
 import com.idraak.quantum.core.NotificationAppAllowlist
 
-class SettingsActivity : Activity() {
+class SettingsActivity : androidx.fragment.app.FragmentActivity() {
     private val preferences by lazy { getSharedPreferences("idraak_settings", MODE_PRIVATE) }
     private lateinit var permissionStatus: TextView
     private lateinit var geminiKeyInput: EditText
     private lateinit var geminiModelInput: EditText
     private var voiceDiscoveryEngine: TextToSpeech? = null
 
+    private var settingsAuthorized = false
+    private var reauthenticationRequired = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        render()
+        settingsAuthorized = !com.idraak.quantum.core.AppLockManager(this).isEnabled()
+        if (settingsAuthorized) render() else showSettingsUnlockScreen()
     }
 
     override fun onResume() {
         super.onResume()
-        // Returning from Android App Settings may grant notifications without a permission callback.
-        ReminderPermissionRecovery.restorePendingIfAllowed(this)
-        if (::permissionStatus.isInitialized) updatePermissionStatus()
+        if (reauthenticationRequired &&
+            com.idraak.quantum.core.AppLockManager(this).isEnabled()
+        ) {
+            reauthenticationRequired = false
+            settingsAuthorized = false
+            showSettingsUnlockScreen()
+        }
+        if (settingsAuthorized) {
+            // Returning from Android App Settings may grant notifications without a permission callback.
+            ReminderPermissionRecovery.restorePendingIfAllowed(this)
+            if (::permissionStatus.isInitialized) updatePermissionStatus()
+        }
+    }
+
+    override fun onStop() {
+        if (settingsAuthorized &&
+            !isFinishing &&
+            com.idraak.quantum.core.AppLockManager(this).isEnabled()
+        ) {
+            reauthenticationRequired = true
+            settingsAuthorized = false
+        }
+        super.onStop()
+    }
+
+    private fun showSettingsUnlockScreen() {
+        settingsAuthorized = false
+        val lockManager = com.idraak.quantum.core.AppLockManager(this)
+        if (!lockManager.isEnabled()) {
+            settingsAuthorized = true
+            render()
+            return
+        }
+        val background = preferences.getInt("background", Color.rgb(5, 10, 23))
+        val accent = preferences.getInt("accent", Color.rgb(67, 218, 255))
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(28, 32, 28, 32)
+            setBackgroundColor(background)
+        }
+        root.addView(TextView(this).apply {
+            text = "IDRAAK PRIVATE SETTINGS"
+            textSize = 23f
+            gravity = Gravity.CENTER
+            setTextColor(accent)
+        }, matchWrap())
+        root.addView(TextView(this).apply {
+            text = "نجی سیٹنگز کھولنے کے لیے اپنی شناخت کی تصدیق کریں"
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(0, 16, 0, 18)
+        }, matchWrap())
+        val passwordInput = EditText(this).apply {
+            hint = "App password"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+            setPadding(16, 14, 16, 14)
+            setBackgroundColor(Color.rgb(22, 34, 54))
+        }
+        root.addView(passwordInput, matchWrap())
+        val status = TextView(this).apply {
+            text = ""
+            setTextColor(Color.rgb(255, 130, 130))
+            gravity = Gravity.CENTER
+            setPadding(0, 10, 0, 4)
+        }
+        root.addView(status, matchWrap())
+        root.addView(Button(this).apply {
+            text = "UNLOCK SETTINGS"
+            setOnClickListener {
+                val entered = passwordInput.text.toString().toCharArray()
+                val valid = try { lockManager.verify(entered) }
+                finally { entered.fill('\u0000') }
+                if (valid) {
+                    settingsAuthorized = true
+                    render()
+                } else {
+                    passwordInput.text.clear()
+                    status.text = "پاس ورڈ درست نہیں۔ دوبارہ کوشش کریں۔"
+                }
+            }
+        }, matchWrap().apply { topMargin = 12 })
+
+        if (preferences.getBoolean("face_unlock_enabled", false)) {
+            root.addView(Button(this).apply {
+                text = "UNLOCK WITH DEVICE BIOMETRIC"
+                setOnClickListener {
+                    val availability = BiometricManager.from(this@SettingsActivity)
+                        .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+                    if (availability != BiometricManager.BIOMETRIC_SUCCESS) {
+                        status.text = "اس فون میں biometric دستیاب نہیں۔ App password استعمال کریں۔"
+                    } else {
+                        val prompt = BiometricPrompt(
+                            this@SettingsActivity,
+                            mainExecutor,
+                            object : BiometricPrompt.AuthenticationCallback() {
+                                override fun onAuthenticationSucceeded(
+                                    result: BiometricPrompt.AuthenticationResult
+                                ) {
+                                    settingsAuthorized = true
+                                    render()
+                                }
+                                override fun onAuthenticationError(
+                                    errorCode: Int,
+                                    errString: CharSequence
+                                ) {
+                                    status.text = errString.toString()
+                                }
+                                override fun onAuthenticationFailed() {
+                                    status.text = "Biometric match نہیں ہوا۔ دوبارہ کوشش کریں۔"
+                                }
+                            }
+                        )
+                        val promptInfo = BiometricPrompt.PromptInfo.Builder()
+                            .setTitle("Unlock Idraak Settings")
+                            .setSubtitle("Use the biometric enrolled on this phone")
+                            .setNegativeButtonText("USE PASSWORD")
+                            .build()
+                        prompt.authenticate(promptInfo)
+                    }
+                }
+            }, matchWrap().apply { topMargin = 8 })
+        }
+        root.addView(Button(this).apply {
+            text = "BACK TO IDRAAK"
+            setOnClickListener { finish() }
+        }, matchWrap().apply { topMargin = 16 })
+        setContentView(root)
     }
 
     private fun render() {
