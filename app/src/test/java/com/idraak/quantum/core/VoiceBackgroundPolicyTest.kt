@@ -1,0 +1,84 @@
+package com.idraak.quantum.core
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class VoiceBackgroundPolicyTest {
+    @Test
+    fun autoStartsWhenEnabledAndAllRequiredConditionsAreMet() {
+        assertTrue(
+            VoiceBackgroundPolicy.shouldAutoStart(
+                enabled = true,
+                unlocked = true,
+                microphoneGranted = true,
+                notificationPermissionRequired = true,
+                notificationGranted = true
+            )
+        )
+    }
+
+    @Test
+    fun explicitStopAlwaysPreventsAutomaticRestart() {
+        assertFalse(
+            VoiceBackgroundPolicy.shouldAutoStart(
+                enabled = false,
+                unlocked = true,
+                microphoneGranted = true,
+                notificationPermissionRequired = false,
+                notificationGranted = false
+            )
+        )
+    }
+
+    @Test
+    fun lockedScreenAndMissingMicrophonePermissionPreventAutoStart() {
+        val base = mapOf(
+            "enabled" to true,
+            "unlocked" to true,
+            "microphoneGranted" to true,
+            "notificationPermissionRequired" to false,
+            "notificationGranted" to false
+        )
+        assertFalse(
+            VoiceBackgroundPolicy.shouldAutoStart(
+                enabled = base.getValue("enabled"),
+                unlocked = false,
+                microphoneGranted = base.getValue("microphoneGranted"),
+                notificationPermissionRequired = base.getValue("notificationPermissionRequired"),
+                notificationGranted = base.getValue("notificationGranted")
+            )
+        )
+        assertFalse(
+            VoiceBackgroundPolicy.shouldAutoStart(
+                enabled = true,
+                unlocked = true,
+                microphoneGranted = false,
+                notificationPermissionRequired = false,
+                notificationGranted = false
+            )
+        )
+    }
+
+    @Test
+    fun missingAndroid13NotificationPermissionBlocksOnlyWhenRequired() {
+        assertFalse(
+            VoiceBackgroundPolicy.shouldAutoStart(
+                enabled = true,
+                unlocked = true,
+                microphoneGranted = true,
+                notificationPermissionRequired = true,
+                notificationGranted = false
+            )
+        )
+        assertTrue(
+            VoiceBackgroundPolicy.shouldAutoStart(
+                enabled = true,
+                unlocked = true,
+                microphoneGranted = true,
+                notificationPermissionRequired = false,
+                notificationGranted = false
+            )
+        )
+    }
+}
