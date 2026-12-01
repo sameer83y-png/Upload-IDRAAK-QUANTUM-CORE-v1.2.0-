@@ -23,6 +23,16 @@ class OfflineCommandEngineTest {
     }
 
     @Test
+    fun hindiDandaDoesNotBreakGreetingRecognitionOrCommandPrefix() {
+        val greeting = engine.process("नमस्ते।")
+        assertEquals(CommandAction.None, greeting.action)
+        assertEquals("وعلیکم السلام۔ ادراک حاضر ہے۔", greeting.message)
+
+        val command = engine.process("नमस्ते। यूट्यूब खोलो")
+        assertEquals(CommandAction.OpenApp("youtube"), command.action)
+    }
+
+    @Test
     fun greetingIsAHandledOfflineReplyRatherThanAnUnknownCommand() {
         val result = engine.process("السلام علیکم")
         assertEquals(CommandAction.None, result.action)

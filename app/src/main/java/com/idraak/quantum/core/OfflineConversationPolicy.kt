@@ -11,7 +11,7 @@ import java.util.Locale
 object OfflineConversationPolicy {
     fun reply(rawText: String): String? {
         val text = rawText.lowercase(Locale.ROOT)
-            .replace(Regex("[.!?؟،,۔]+"), "")
+            .replace(Regex("[.!?؟،,۔।]+"), "")
             .replace(Regex("\\s+"), " ")
             .trim()
         if (text.isBlank()) return null

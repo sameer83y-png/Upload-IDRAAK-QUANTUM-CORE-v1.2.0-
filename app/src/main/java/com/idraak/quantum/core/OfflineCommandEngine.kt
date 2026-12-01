@@ -14,7 +14,7 @@ class OfflineCommandEngine {
         if (rawOriginal.isBlank()) return CommandResult("براہ کرم اپنا حکم بتائیں۔")
 
         val normalizedGreeting = rawOriginal.lowercase(Locale.ROOT)
-            .replace(Regex("[.!?؟،,۔]+"), "")
+            .replace(Regex("[.!?؟،,۔।]+"), "")
             .replace(Regex("\\s+"), " ")
             .trim()
         val greetingReply = "وعلیکم السلام۔ ادراک حاضر ہے۔"
@@ -29,11 +29,11 @@ class OfflineCommandEngine {
         // Strip a leading greeting so a combined greeting + command still reaches
         // the offline command rules instead of being mistaken for a greeting-only turn.
         val greetingPrefix = Regex(
-            "^(?:السلام علیکم|وعلیکم السلام|assalamu\\s+alaikum|assalamualaikum|assalam|salam|namaste|namaskar|adaab|नमस्ते|नमस्कार|आदाब|hello|hi|hey)[\\s،,!.؟?۔]+",
+            "^(?:السلام علیکم|وعلیکم السلام|assalamu\\s+alaikum|assalamualaikum|assalam|salam|namaste|namaskar|adaab|नमस्ते|नमस्कार|आदाब|hello|hi|hey)[\\s،,!.؟?۔।]+",
             RegexOption.IGNORE_CASE
         )
         val original = greetingPrefix.replaceFirst(rawOriginal, "")
-            .replace(Regex("[.!?؟،,۔]+$"), "")
+            .replace(Regex("[.!?؟،,۔।]+$"), "")
             .trim()
         if (original.isBlank()) return CommandResult(greetingReply)
         val numericText = normalizeDigits(original)

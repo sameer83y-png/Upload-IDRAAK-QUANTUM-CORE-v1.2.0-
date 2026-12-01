@@ -23,6 +23,12 @@ class OfflineConversationPolicyTest {
     }
 
     @Test
+    fun recognizesHindiDandaAsSentencePunctuation() {
+        val expected = OfflineConversationPolicy.reply("आज कैसे हो")
+        assertEquals(expected, OfflineConversationPolicy.reply("आज कैसे हो।"))
+    }
+
+    @Test
     fun answersWhatAreYouDoingInUrdu() {
         assertTrue(
             OfflineConversationPolicy.reply("आप क्या कर रहे हैं")?.contains("آف لائن کاموں") == true
