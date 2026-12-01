@@ -562,6 +562,14 @@ class MainActivity : FragmentActivity() {
             showAppDrawer(frame)
         }
 
+        preferences.getStringSet("launcher_pinned_packages", emptySet())
+            .orEmpty()
+            .toList()
+            .sorted()
+            .forEachIndexed { index, packageName ->
+                addPinnedAppShortcut(frame, packageName, index)
+            }
+
         setContentView(frame)
     }
 
@@ -660,6 +668,137 @@ class MainActivity : FragmentActivity() {
     }
 
     /**
+     * Adds a user-pinned installed app as a round, draggable home shortcut.
+     * The package name and position are stored locally; the app is re-resolved
+     * through PackageManager each time so stale shortcuts never crash the launcher.
+     */
+    private fun addPinnedAppShortcut(frame: FrameLayout, packageName: String, slot: Int) {
+        val tag = "idraak_pinned_app:$packageName"
+        if (frame.findViewWithTag<View>(tag) != null) return
+
+        val appInfo = try {
+            packageManager.getApplicationInfo(packageName, 0)
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordEvent(applicationContext, "launcher.pinned_app_unavailable")
+            return
+        }
+        val label = try {
+            packageManager.getApplicationLabel(appInfo).toString()
+        } catch (_: Exception) {
+            packageName
+        }
+        val icon = try {
+            packageManager.getApplicationIcon(appInfo)
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "launcher.pinned_app_icon", error)
+            return
+        }
+
+        val density = resources.displayMetrics.density
+        val size = (56f * density).toInt()
+        val margin = 20f * density
+        val preferences = getSharedPreferences("idraak_settings", MODE_PRIVATE)
+        val positionKey = LauncherShortcutPolicy.preferenceKey(packageName)
+        val savedX = preferences.getFloat("$positionKey.x", Float.NaN)
+        val savedY = preferences.getFloat("$positionKey.y", Float.NaN)
+        val button = android.widget.ImageButton(this).apply {
+            tag = tag
+            contentDescription = "$label app shortcut"
+            setImageDrawable(icon)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding((12 * density).toInt(), (12 * density).toInt(),
+                (12 * density).toInt(), (12 * density).toInt())
+            setColorFilter(Color.WHITE)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(0xCC0A1930.toInt())
+                setStroke((1.5f * density).toInt().coerceAtLeast(1),
+                    preferences.getInt("accent", Color.rgb(67, 218, 255)))
+            }
+            setOnClickListener {
+                val launch = packageManager.getLaunchIntentForPackage(packageName)
+                if (launch == null) {
+                    android.widget.Toast.makeText(
+                        this@MainActivity, "App shortcut is no longer available.",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    try {
+                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(launch)
+                    } catch (error: Exception) {
+                        IdraakDiagnostics.recordNonFatal(applicationContext, "launcher.pinned_app_launch", error)
+                        android.widget.Toast.makeText(
+                            this@MainActivity, "Could not open $label.",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+        }
+        frame.addView(button, FrameLayout.LayoutParams(size, size))
+        button.post {
+            val maxX = (frame.width - size).coerceAtLeast(0).toFloat()
+            val maxY = (frame.height - size).coerceAtLeast(0).toFloat()
+            val rows = ((maxY - margin).coerceAtLeast(0f) / (size + margin))
+                .toInt().coerceAtLeast(1) + 1
+            val column = slot / rows
+            val row = slot % rows
+            button.x = if (!savedX.isNaN()) (savedX * density).coerceIn(0f, maxX)
+                else (margin + column * (size + margin)).coerceIn(0f, maxX)
+            button.y = if (!savedY.isNaN()) (savedY * density).coerceIn(0f, maxY)
+                else (margin + row * (size + margin)).coerceIn(0f, maxY)
+        }
+
+        var downRawX = 0f
+        var downRawY = 0f
+        var originX = 0f
+        var originY = 0f
+        var moved = false
+        button.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    originX = view.x
+                    originY = view.y
+                    moved = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downRawX
+                    val dy = event.rawY - downRawY
+                    if (kotlin.math.abs(dx) > 5f * density ||
+                        kotlin.math.abs(dy) > 5f * density
+                    ) moved = true
+                    if (moved) {
+                        view.x = (originX + dx).coerceIn(
+                            0f, (frame.width - view.width).coerceAtLeast(0).toFloat()
+                        )
+                        view.y = (originY + dy).coerceIn(
+                            0f, (frame.height - view.height).coerceAtLeast(0).toFloat()
+                        )
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (moved) {
+                        preferences.edit()
+                            .putFloat("$positionKey.x", view.x / density)
+                            .putFloat("$positionKey.y", view.y / density)
+                            .apply()
+                    } else {
+                        view.performClick()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> true
+                else -> false
+            }
+        }
+    }
+
+    /**
      * Opens the installed-app drawer from an upward swipe on the launcher surface.
      * Apps are discovered from Android's launcher activities; no fixed app list.
      */
@@ -688,7 +827,7 @@ class MainActivity : FragmentActivity() {
         overlay.addView(header)
 
         val hint = TextView(this).apply {
-            text = "Installed apps on this phone"
+            text = "Installed apps • tap to open • long-press to add to home"
             textSize = 12f
             setTextColor(Color.LTGRAY)
             setPadding(2, 8, 2, 14)
@@ -712,6 +851,37 @@ class MainActivity : FragmentActivity() {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(10, 9, 10, 9)
                 setBackgroundColor(Color.rgb(17, 30, 47))
+                setOnLongClickListener {
+                    val settings = getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                    val existing = settings.getStringSet("launcher_pinned_packages", emptySet())
+                        .orEmpty().toSet()
+                    if (packageName in existing) {
+                        android.widget.Toast.makeText(
+                            this@MainActivity, "Already on the Idraak home screen.",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    } else {
+                        val updated = LauncherShortcutPolicy.add(
+                            existing, packageName, this@MainActivity.packageName
+                        )
+                        if (updated == null) {
+                            android.widget.Toast.makeText(
+                                this@MainActivity, "Home screen shortcut limit reached.",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            settings.edit().putStringSet(
+                                "launcher_pinned_packages", HashSet(updated)
+                            ).apply()
+                            addPinnedAppShortcut(frame, packageName, updated.indexOf(packageName))
+                            android.widget.Toast.makeText(
+                                this@MainActivity, "Added $label to the home screen.",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                    true
+                }
                 setOnClickListener {
                     val launch = packageManager.getLaunchIntentForPackage(packageName)
                     if (launch != null) {
