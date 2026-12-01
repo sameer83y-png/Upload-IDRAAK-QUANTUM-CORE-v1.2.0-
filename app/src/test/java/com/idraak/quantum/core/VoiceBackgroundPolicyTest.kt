@@ -18,6 +18,7 @@ class VoiceBackgroundPolicyTest {
                 enabled = true,
                 unlocked = true,
                 microphoneGranted = true,
+                microphonePrompted = false,
                 notificationPermissionRequired = true,
                 notificationGranted = true
             )
@@ -31,6 +32,7 @@ class VoiceBackgroundPolicyTest {
                 enabled = false,
                 unlocked = true,
                 microphoneGranted = true,
+                microphonePrompted = false,
                 notificationPermissionRequired = false,
                 notificationGranted = false
             )
@@ -51,6 +53,7 @@ class VoiceBackgroundPolicyTest {
                 enabled = base.getValue("enabled"),
                 unlocked = false,
                 microphoneGranted = base.getValue("microphoneGranted"),
+                microphonePrompted = false,
                 notificationPermissionRequired = base.getValue("notificationPermissionRequired"),
                 notificationGranted = base.getValue("notificationGranted")
             )
@@ -60,6 +63,41 @@ class VoiceBackgroundPolicyTest {
                 enabled = true,
                 unlocked = true,
                 microphoneGranted = false,
+                microphonePrompted = false,
+                notificationPermissionRequired = false,
+                notificationGranted = false
+            )
+        )
+    }
+
+    @Test
+    fun asksForMicrophoneOnceAndDoesNotRepeatAfterDenial() {
+        assertTrue(
+            VoiceBackgroundPolicy.shouldAutoStart(
+                enabled = true,
+                unlocked = true,
+                microphoneGranted = false,
+                microphonePrompted = false,
+                notificationPermissionRequired = false,
+                notificationGranted = false
+            )
+        )
+        assertFalse(
+            VoiceBackgroundPolicy.shouldAutoStart(
+                enabled = true,
+                unlocked = true,
+                microphoneGranted = false,
+                microphonePrompted = true,
+                notificationPermissionRequired = false,
+                notificationGranted = false
+            )
+        )
+        assertTrue(
+            VoiceBackgroundPolicy.shouldAutoStart(
+                enabled = true,
+                unlocked = true,
+                microphoneGranted = true,
+                microphonePrompted = true,
                 notificationPermissionRequired = false,
                 notificationGranted = false
             )
@@ -73,6 +111,7 @@ class VoiceBackgroundPolicyTest {
                 enabled = true,
                 unlocked = true,
                 microphoneGranted = true,
+                microphonePrompted = false,
                 notificationPermissionRequired = true,
                 notificationGranted = false
             )
@@ -82,6 +121,7 @@ class VoiceBackgroundPolicyTest {
                 enabled = true,
                 unlocked = true,
                 microphoneGranted = true,
+                microphonePrompted = false,
                 notificationPermissionRequired = false,
                 notificationGranted = false
             )
