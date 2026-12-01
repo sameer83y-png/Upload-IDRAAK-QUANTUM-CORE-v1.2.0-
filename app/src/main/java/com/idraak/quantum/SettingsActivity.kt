@@ -592,17 +592,34 @@ class SettingsActivity : Activity() {
     }
 
     private fun showPermissionStatusDialog() {
-        val summary = permissionStatusSummary()
-        updatePermissionStatus()
-        android.app.AlertDialog.Builder(this)
-            .setTitle("IDRAAK PERMISSION STATUS")
-            .setMessage(summary)
-            .setPositiveButton("REFRESH") { _, _ ->
-                updatePermissionStatus()
-                showPermissionStatusDialog()
-            }
-            .setNegativeButton("CLOSE", null)
-            .show()
+        try {
+            val summary = permissionStatusSummary()
+            updatePermissionStatus()
+            android.app.AlertDialog.Builder(this)
+                .setTitle("IDRAAK PERMISSION STATUS")
+                .setMessage(summary)
+                .setPositiveButton("REFRESH") { _, _ ->
+                    showPermissionStatusDialog()
+                }
+                .setNegativeButton("CLOSE", null)
+                .show()
+            android.widget.Toast.makeText(
+                this,
+                "Permission status refreshed. Full details are shown in the dialog and status panel.",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(
+                applicationContext,
+                "settings.permission_status_display",
+                error
+            )
+            android.widget.Toast.makeText(
+                this,
+                "Could not display permission status. The failure was added to Diagnostics.",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     private fun isAccessibilityEnabled(): Boolean {
