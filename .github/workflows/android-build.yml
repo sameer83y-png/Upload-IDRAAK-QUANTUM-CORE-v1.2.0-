@@ -37,7 +37,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Generate custom Idraak wake phrase tokens
+      - name: Generate and validate custom Idraak wake phrase tokens
         run: |
           python -m pip install --disable-pip-version-check sentencepiece==0.2.0
           MODEL_DIR=sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01
@@ -46,9 +46,11 @@ jobs:
           curl --fail --location --retry 3 \
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/$MODEL_DIR.tar.bz2" \
             --output "$MODEL_ARCHIVE"
-          tar -xjf "$MODEL_ARCHIVE" -C "$RUNNER_TEMP" "$MODEL_DIR/bpe.model"
+          tar -xjf "$MODEL_ARCHIVE" -C "$RUNNER_TEMP" "$MODEL_DIR/bpe.model" "$MODEL_DIR/tokens.txt"
+          python -m unittest discover -s tools -p 'test_*.py' -v
           python tools/generate_wake_keywords.py \
             --model "$RUNNER_TEMP/$MODEL_DIR/bpe.model" \
+            --tokens "$RUNNER_TEMP/$MODEL_DIR/tokens.txt" \
             --output app/src/main/assets/idraak_wake_keywords.txt
           test -s app/src/main/assets/idraak_wake_keywords.txt
 
