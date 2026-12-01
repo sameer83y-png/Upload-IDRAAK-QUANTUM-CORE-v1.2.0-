@@ -211,16 +211,18 @@ class IdraakWakeWordService : Service() {
                 "Installed wake phrase file is empty or malformed."
             )
             val createdStream = try {
-                activeSpotter.createStream()
+                createValidatedWakeStream(activeSpotter, null)
             } catch (defaultStreamError: Exception) {
                 // Sherpa's no-argument stream path can fail on some native/device
                 // combinations. Retry once with the already validated BPE line.
+                // A non-null Kotlin wrapper can still contain a zero native pointer;
+                // validate that before accepting it, otherwise the fallback is skipped.
                 IdraakDiagnostics.recordEvent(
                     applicationContext,
                     "wake_word_default_stream_creation_failed_retrying_explicit_keywords"
                 )
                 try {
-                    activeSpotter.createStream(keywordLine)
+                    createValidatedWakeStream(activeSpotter, keywordLine)
                 } catch (explicitStreamError: Exception) {
                     explicitStreamError.addSuppressed(defaultStreamError)
                     IdraakDiagnostics.recordNonFatal(
@@ -229,7 +231,7 @@ class IdraakWakeWordService : Service() {
                         explicitStreamError
                     )
                     throw IllegalStateException(
-                        "Sherpa could not create a wake-word stream using either configured or explicit keywords.",
+                        "Sherpa could not create a usable wake-word stream using either configured or explicit keywords.",
                         explicitStreamError
                     )
                 }
@@ -323,6 +325,23 @@ class IdraakWakeWordService : Service() {
                 stopAssistant()
             }
         }
+    }
+
+    private fun createValidatedWakeStream(
+        activeSpotter: KeywordSpotter,
+        explicitKeywords: String?
+    ): com.k2fsa.sherpa.onnx.OnlineStream {
+        val created = if (explicitKeywords == null) {
+            activeSpotter.createStream()
+        } else {
+            activeSpotter.createStream(explicitKeywords)
+        }
+        if (created.ptr == 0L) {
+            // Do not leak a Kotlin wrapper whose native stream was not initialized.
+            try { created.release() } catch (_: Exception) { }
+            throw IllegalStateException("Sherpa returned an unusable wake-word stream (native pointer is zero).")
+        }
+        return created
     }
 
     private fun stopWakeRecorder(
