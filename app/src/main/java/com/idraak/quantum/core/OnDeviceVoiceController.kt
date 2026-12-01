@@ -13,8 +13,9 @@ import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Fully local Urdu-only speech recognition for Android 8+.
- * The multilingual model is downloaded once; subsequent recognition needs no network.
+ * Fully local multilingual speech recognition for Android 8+.
+ * Whisper auto-detects the spoken language; Idraak's spoken replies remain Urdu.
+ * The model is downloaded once; subsequent recognition needs no network.
  */
 class OnDeviceVoiceController(
     context: Context,
@@ -44,7 +45,7 @@ class OnDeviceVoiceController(
         val worker = Thread({
             try {
                 val files = modelManager.prepare { percent ->
-                    onStatus("پہلی بار آف لائن اردو وائس ماڈل ڈاؤن لوڈ ہو رہا ہے: $percent%")
+                    onStatus("پہلی بار آف لائن وائس ماڈل ڈاؤن لوڈ ہو رہا ہے: $percent%")
                 }
                 if (!running.get()) return@Thread
 
@@ -56,7 +57,7 @@ class OnDeviceVoiceController(
                 }
                 if (!running.get()) return@Thread
 
-                onStatus("آف لائن اردو وائس تیار ہے۔ اب اردو میں بولیں۔")
+                onStatus("آف لائن وائس تیار ہے۔ اپنی پسند کی زبان میں بولیں۔")
                 val samples = recordUntilSilence()
                 if (!running.get()) return@Thread
                 if (samples.size < MIN_SAMPLES) {
@@ -64,14 +65,14 @@ class OnDeviceVoiceController(
                     return@Thread
                 }
 
-                onStatus("آف لائن اردو آواز سمجھ رہا ہوں…")
+                onStatus("آپ کی آواز سمجھ رہا ہوں…")
                 val stream = activeRecognizer.createStream()
                 try {
                     stream.acceptWaveform(samples.toFloatArray(), SAMPLE_RATE)
                     activeRecognizer.decode(stream)
                     val result = activeRecognizer.getResult(stream)
                     if (result.text.isNotBlank()) onText(result.text.trim())
-                    else onStatus("بات سمجھ نہیں آئی۔ دوبارہ اردو میں بولیں۔")
+                    else onStatus("بات سمجھ نہیں آئی۔ دوبارہ صاف اور واضح بولیں۔")
                 } finally {
                     stream.release()
                 }
