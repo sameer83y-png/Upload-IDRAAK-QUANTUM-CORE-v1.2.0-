@@ -147,6 +147,22 @@ class OfflineCommandEngineTest {
     }
 
     @Test
+    fun parsesExplicitThenYoutubeSearchInEnglishUrduAndHindi() {
+        val phrases = listOf(
+            "open youtube then search for quantum computing" to "quantum+computing",
+            "open youtube and then search for quantum computing" to "quantum+computing",
+            "youtube kholo phir cricket highlights search karo" to "cricket+highlights",
+            "یوٹیوب کھولو پھر ٹیک خبریں تلاش کرو" to "youtube.com/results",
+            "यूट्यूब खोलो फिर क्रिकेट हाइलाइट्स खोजो" to "youtube.com/results"
+        )
+        phrases.forEach { (phrase, expected) ->
+            val action = engine.process(phrase).action
+            assertTrue("Expected URL action for: $phrase", action is CommandAction.OpenUrl)
+            assertTrue("Unexpected URL for: $phrase", (action as CommandAction.OpenUrl).url.contains(expected))
+        }
+    }
+
+    @Test
     fun parsesCompositeRomanUrduYoutubeSearch() {
         val action = engine.process("youtube kholo aur cricket highlights search karo").action
         assertTrue(action is CommandAction.OpenUrl)
