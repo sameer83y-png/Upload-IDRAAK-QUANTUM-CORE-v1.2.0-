@@ -902,18 +902,31 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
 
     private fun showPermissionStatusDialog() {
         return try {
-            val summary = permissionStatusSummary()
             updatePermissionStatus()
-            IdraakDiagnostics.recordEvent(applicationContext, "settings.permission_status_checked")
-            android.app.AlertDialog.Builder(this)
+            val dialog = android.app.AlertDialog.Builder(this)
                 .setTitle("IDRAAK PERMISSION STATUS")
-                .setMessage(summary)
-                .setPositiveButton("REFRESH") { _, _ ->
-                    updatePermissionStatus()
-                    showPermissionStatusDialog()
-                }
+                .setMessage(permissionStatusSummary())
+                .setPositiveButton("REFRESH", null)
                 .setNegativeButton("CLOSE", null)
-                .show()
+                .create()
+
+            // Refresh the current dialog in place; do not stack a second dialog.
+            dialog.setOnShowListener {
+                dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    val refreshedSummary = permissionStatusSummary()
+                    updatePermissionStatus()
+                    dialog.setMessage(refreshedSummary)
+                    IdraakDiagnostics.recordEvent(
+                        applicationContext,
+                        "settings.permission_status_refreshed"
+                    )
+                }
+            }
+            IdraakDiagnostics.recordEvent(
+                applicationContext,
+                "settings.permission_status_checked"
+            )
+            dialog.show()
             Unit
         } catch (error: Exception) {
             IdraakDiagnostics.recordNonFatal(
@@ -924,6 +937,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                 "Permission status could not be displayed. See Diagnostics.",
                 android.widget.Toast.LENGTH_LONG
             ).show()
+            Unit
         }
     }
 
