@@ -6,7 +6,7 @@ package com.idraak.quantum.core
  */
 internal object CommandSequenceParser {
     private val separators = Regex(
-        """\\s+(?:and then|then|اور پھر|پھر|इसके बाद|उसके बाद|फिर)\\s+""",
+        """\s+(?:and then|then|اور پھر|پھر|इसके बाद|उसके बाद|फिर)\s+""",
         RegexOption.IGNORE_CASE
     )
 
