@@ -53,14 +53,14 @@ class IdraakCommandProcessor(
                 val summary = buildString {
                     append("صرف ").append(index + 1).append(" از ").append(steps.size)
                     append(" مراحل مکمل/اجرا شدند؛ باقی مراحل روک دیے گئے۔")
-                    append("\\n").append(completedSteps.joinToString("\\n"))
+                    append("\n").append(completedSteps.joinToString("\n"))
                 }
                 return IdraakProcessingResult(true, summary)
             }
         }
         return IdraakProcessingResult(
             true,
-            "تمام ${steps.size} مراحل مکمل ہو گئے۔\\n" + completedSteps.joinToString("\\n")
+            "تمام " + steps.size + " مراحل مکمل ہو گئے۔\n" + completedSteps.joinToString("\n")
         )
     }
 
