@@ -77,19 +77,30 @@ class IdraakWakeWordService : Service() {
                         override fun onStart(utteranceId: String?) = Unit
 
                         override fun onDone(utteranceId: String?) {
-                            progressSpeechLatch?.countDown()
+                            if (utteranceId == "idraak-execution-progress") {
+                                // Progress speech runs inside command execution. It must not
+                                // release the final-reply speech latch or restart microphone capture.
+                                progressSpeechLatch?.countDown()
+                                return
+                            }
                             finishSpeechAndResumeListening()
                         }
 
                         @Deprecated("Deprecated in Java")
                         override fun onError(utteranceId: String?) {
-                            progressSpeechLatch?.countDown()
+                            if (utteranceId == "idraak-execution-progress") {
+                                progressSpeechLatch?.countDown()
+                                return
+                            }
                             IdraakDiagnostics.recordEvent(applicationContext, "expected_wake_service_tts_utterance_failed")
                             finishSpeechAndResumeListening()
                         }
 
                         override fun onError(utteranceId: String?, errorCode: Int) {
-                            progressSpeechLatch?.countDown()
+                            if (utteranceId == "idraak-execution-progress") {
+                                progressSpeechLatch?.countDown()
+                                return
+                            }
                             IdraakDiagnostics.recordEvent(applicationContext, "expected_wake_service_tts_utterance_failed")
                             finishSpeechAndResumeListening()
                         }
