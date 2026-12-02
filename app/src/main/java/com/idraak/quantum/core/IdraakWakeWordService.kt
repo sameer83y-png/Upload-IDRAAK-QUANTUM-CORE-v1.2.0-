@@ -155,7 +155,9 @@ class IdraakWakeWordService : Service() {
         }
         if (active) return START_STICKY
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            IdraakDiagnostics.recordEvent(applicationContext, "expected_voice_start_microphone_permission_missing")
+            getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                .edit().putBoolean("voice_background_enabled", false).apply()
+            IdraakDiagnostics.recordEvent(applicationContext, "voice_service_start_rejected_microphone_permission_missing")
             stopSelf()
             return START_NOT_STICKY
         }
@@ -167,7 +169,10 @@ class IdraakWakeWordService : Service() {
                 startForeground(NOTIFICATION_ID, notification)
             }
         } catch (error: Exception) {
+            getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                .edit().putBoolean("voice_background_enabled", false).apply()
             IdraakDiagnostics.recordNonFatal(applicationContext, "voice.foreground_start", error)
+            IdraakDiagnostics.recordEvent(applicationContext, "voice_service_start_failed_foreground")
             stopSelf()
             return START_NOT_STICKY
         }
@@ -730,6 +735,10 @@ class IdraakWakeWordService : Service() {
     private fun stopAssistant() {
         if (!stopping.compareAndSet(false, true)) return
         active = false
+        // The service is no longer available after this path (user stop, startup failure,
+        // worker failure, or destruction). Keep Settings status aligned with reality.
+        getSharedPreferences("idraak_settings", MODE_PRIVATE)
+            .edit().putBoolean("voice_background_enabled", false).apply()
         IdraakDiagnostics.recordEvent(applicationContext, "voice_service_stopped")
         voiceController?.destroy()
         voiceController = null
