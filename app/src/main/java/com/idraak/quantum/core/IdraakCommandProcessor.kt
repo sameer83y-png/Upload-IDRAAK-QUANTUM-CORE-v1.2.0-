@@ -68,7 +68,27 @@ class IdraakCommandProcessor(
         val command = rawCommand.trim()
         if (command.isBlank()) return IdraakProcessingResult(true, "براہ کرم اپنا حکم واضح بتائیں۔")
 
-        val direct = handleAccessibility(command)
+        val direct = try {
+            handleAccessibility(command)
+        } catch (error: Exception) {
+            recordDiagnostic("processor.accessibility", error)
+            try {
+                onExecutionState?.invoke("error", command)
+            } catch (callbackError: Exception) {
+                recordDiagnostic("processor.accessibility_state_callback", callbackError)
+            }
+            val failure = "یہ کام مکمل نہیں ہو سکا: " +
+                (error.localizedMessage ?: error.javaClass.simpleName)
+            try {
+                errorStore.record(command, failure)
+            } catch (storageError: Exception) {
+                recordDiagnostic("processor.accessibility_error_log", storageError)
+            }
+            return IdraakProcessingResult(
+                true,
+                ActionRecoveryPolicy.responseForExecutionFailure(command, failure)
+            )
+        }
         if (direct != null) {
             if (ActionRecoveryPolicy.isExecutionFailure(direct)) {
                 onExecutionState?.invoke("error", command)
