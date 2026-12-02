@@ -29,6 +29,43 @@ class IdraakCommandProcessor(
 
     fun process(rawCommand: String): IdraakProcessingResult {
         val command = rawCommand.trim()
+        val sequence = CommandSequenceParser.parse(command)
+        if (sequence != null && sequence.all { step ->
+                commandEngine.process(step).action != CommandAction.None
+            }
+        ) {
+            return processSequence(sequence)
+        }
+        return processSingle(command)
+    }
+
+    /**
+     * Executes a bounded sequence only after every step has been recognized offline.
+     * Stops immediately on an unhandled result or an execution failure; later steps
+     * are never attempted after a failed prerequisite.
+     */
+    private fun processSequence(steps: List<String>): IdraakProcessingResult {
+        val completedSteps = mutableListOf<String>()
+        for ((index, step) in steps.withIndex()) {
+            val result = processSingle(step)
+            completedSteps.add(result.response)
+            if (!result.handled || ActionRecoveryPolicy.isExecutionFailure(result.response)) {
+                val summary = buildString {
+                    append("صرف ").append(index + 1).append(" از ").append(steps.size)
+                    append(" مراحل مکمل/اجرا شدند؛ باقی مراحل روک دیے گئے۔")
+                    append("\\n").append(completedSteps.joinToString("\\n"))
+                }
+                return IdraakProcessingResult(true, summary)
+            }
+        }
+        return IdraakProcessingResult(
+            true,
+            "تمام ${steps.size} مراحل مکمل ہو گئے۔\\n" + completedSteps.joinToString("\\n")
+        )
+    }
+
+    private fun processSingle(rawCommand: String): IdraakProcessingResult {
+        val command = rawCommand.trim()
         if (command.isBlank()) return IdraakProcessingResult(true, "براہ کرم اپنا حکم واضح بتائیں۔")
 
         val direct = handleAccessibility(command)
