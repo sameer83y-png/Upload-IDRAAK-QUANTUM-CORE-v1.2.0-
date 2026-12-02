@@ -882,12 +882,17 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         // not the POST_NOTIFICATIONS runtime permission shown above.
         val notificationAccess = if (isNotificationAccessEnabled()) "ENABLED" else "NOT ENABLED"
         val accessibility = if (isAccessibilityEnabled()) "ENABLED" else "NOT ENABLED"
+        val accessibilityConnection = if (IdraakAccessibilityService.isConnected()) "CONNECTED" else "NOT CONNECTED"
+        val backgroundVoice = if (
+            preferences.getBoolean("voice_background_enabled", false)
+        ) "ON" else "OFF"
+        val defaultHome = if (isDefaultHomeLauncher()) "IDRAAK" else "NOT SET"
         val installUnknownApps = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             if (packageManager.canRequestPackageInstalls()) "ALLOWED" else "NOT ALLOWED"
         } else {
             "NOT REQUIRED ON THIS ANDROID VERSION"
         }
-        return "Microphone: $microphone\nContacts: $contacts\nNotifications (runtime prompt): $notifications\nNotification Access (special setting): $notificationAccess\nAccessibility control (special setting): $accessibility\nInstall unknown apps: $installUnknownApps\n\nAutomatically granted app capabilities:\n• Internet access\n• Network connection status\n• Foreground service declaration\n• Start after device boot declaration"
+        return "Microphone: $microphone\nContacts: $contacts\nNotifications (runtime prompt): $notifications\nNotification Access (special setting): $notificationAccess\nAccessibility setting: $accessibility\nAccessibility service connection: $accessibilityConnection\nBackground voice setting: $backgroundVoice\nDefault Home app: $defaultHome\nInstall unknown apps: $installUnknownApps\n\nAutomatically granted app capabilities:\n• Internet access\n• Network connection status\n• Foreground service declaration\n• Start after device boot declaration"
     }
 
     private fun updatePermissionStatus() {
@@ -896,17 +901,30 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
     }
 
     private fun showPermissionStatusDialog() {
-        val summary = permissionStatusSummary()
-        updatePermissionStatus()
-        android.app.AlertDialog.Builder(this)
-            .setTitle("IDRAAK PERMISSION STATUS")
-            .setMessage(summary)
-            .setPositiveButton("REFRESH") { _, _ ->
-                updatePermissionStatus()
-                showPermissionStatusDialog()
-            }
-            .setNegativeButton("CLOSE", null)
-            .show()
+        return try {
+            val summary = permissionStatusSummary()
+            updatePermissionStatus()
+            IdraakDiagnostics.recordEvent(applicationContext, "settings.permission_status_checked")
+            android.app.AlertDialog.Builder(this)
+                .setTitle("IDRAAK PERMISSION STATUS")
+                .setMessage(summary)
+                .setPositiveButton("REFRESH") { _, _ ->
+                    updatePermissionStatus()
+                    showPermissionStatusDialog()
+                }
+                .setNegativeButton("CLOSE", null)
+                .show()
+            Unit
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(
+                applicationContext, "settings.permission_status_dialog", error
+            )
+            android.widget.Toast.makeText(
+                this,
+                "Permission status could not be displayed. See Diagnostics.",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     private fun isAccessibilityEnabled(): Boolean {
