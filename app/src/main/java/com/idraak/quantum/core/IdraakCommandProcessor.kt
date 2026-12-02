@@ -51,8 +51,8 @@ class IdraakCommandProcessor(
             completedSteps.add(result.response)
             if (!result.handled || ActionRecoveryPolicy.isExecutionFailure(result.response)) {
                 val summary = buildString {
-                    append("صرف ").append(index + 1).append(" از ").append(steps.size)
-                    append(" مراحل مکمل/اجرا شدند؛ باقی مراحل روک دیے گئے۔")
+                    append("مرحلہ ").append(index + 1)
+                    append(" پر کام رک گیا؛ باقی مراحل نہیں چلائے گئے۔")
                     append("\n").append(completedSteps.joinToString("\n"))
                 }
                 return IdraakProcessingResult(true, summary)
