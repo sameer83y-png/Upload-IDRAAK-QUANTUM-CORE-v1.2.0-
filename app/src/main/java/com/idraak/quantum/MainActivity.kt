@@ -991,7 +991,10 @@ class MainActivity : FragmentActivity() {
             else startService(serviceIntent)
             responseView.text = "پس منظر آواز فعال کرنے کی درخواست بھیج دی گئی۔ نوٹیفکیشن میں مائیکروفون کی حالت دیکھیں۔"
         } catch (error: Exception) {
+            getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                .edit().putBoolean("voice_background_enabled", false).apply()
             IdraakDiagnostics.recordNonFatal(applicationContext, "voice.background_start", error)
+            IdraakDiagnostics.recordEvent(applicationContext, "background_voice_start_request_failed")
             responseView.text = "پس منظر وائس شروع نہیں ہو سکی: " + (error.message ?: "Android restriction")
         }
     }
@@ -1040,6 +1043,14 @@ class MainActivity : FragmentActivity() {
                     voiceController?.start()
                 }
             } else {
+                if (startBackgroundAfterPermission) {
+                    getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                        .edit().putBoolean("voice_background_enabled", false).apply()
+                    IdraakDiagnostics.recordEvent(
+                        applicationContext,
+                        "background_voice_start_denied_microphone_permission"
+                    )
+                }
                 startBackgroundAfterPermission = false
                 responseView.text = "مائیکروفون کی اجازت کے بغیر آواز نہیں سن سکتا۔"
             }
