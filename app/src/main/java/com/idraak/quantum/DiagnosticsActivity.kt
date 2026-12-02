@@ -323,35 +323,81 @@ class DiagnosticsActivity : FragmentActivity() {
 
     private fun runDiagnosticsSelfTest() {
         val marker = "IDRAAK_DIAGNOSTICS_SELF_TEST_${System.currentTimeMillis()}"
+        val componentMarker = "diagnostics_self_test_${System.currentTimeMillis()}"
         val eventMarker = "diagnostics_self_test_passed_$marker"
         var archiveProbe: File? = null
         try {
+            // Exercise the same non-fatal reporting path used by real app components.
+            // The synthetic exception contains no user data and its message is omitted
+            // by IdraakDiagnostics before the report is saved.
+            IdraakDiagnostics.recordNonFatal(
+                applicationContext,
+                componentMarker,
+                IllegalStateException("Synthetic diagnostics pipeline self-test.")
+            )
             IdraakDiagnostics.appendCentralReport(
                 applicationContext,
                 "self_test",
-                "DIAGNOSTICS SELF-TEST\nMarker: $marker\nPurpose: verify report storage."
+                "DIAGNOSTICS SELF-TEST\nMarker: $marker\nPurpose: verify report storage and error-report pipeline."
             )
             IdraakDiagnostics.recordEvent(applicationContext, eventMarker)
 
             val directory = File(filesDir, "diagnostics")
             val centralReport = File(directory, "all_reports.log")
             val eventLog = File(directory, "events.log")
-            val reportReadable = centralReport.isFile && centralReport.readText(Charsets.UTF_8).contains(marker)
+            val latestIssue = File(directory, "latest_issue.txt")
+            val issueHistory = File(directory, "issue_history.log")
+            val reportReadable = centralReport.isFile &&
+                centralReport.readText(Charsets.UTF_8).contains(marker)
             val eventReadable = eventLog.isFile &&
                 eventLog.readText(Charsets.UTF_8).contains(eventMarker)
+            val latestIssueReadable = latestIssue.isFile &&
+                latestIssue.readText(Charsets.UTF_8).contains(componentMarker)
+            val issueHistoryReadable = issueHistory.isFile &&
+                issueHistory.readText(Charsets.UTF_8).contains(componentMarker)
 
             val archiveDirectory = IdraakDiagnostics.reportArchive(applicationContext)
+            val archivedIssueReadable = archiveDirectory.listFiles()
+                ?.filter { it.isFile && it.extension == "txt" }
+                ?.any { file ->
+                    try {
+                        file.readText(Charsets.UTF_8).contains(componentMarker)
+                    } catch (_: Exception) {
+                        false
+                    }
+                } == true
+
             archiveProbe = File(archiveDirectory, "self_test_${System.currentTimeMillis()}.tmp")
             archiveProbe.writeText(marker, Charsets.UTF_8)
             val archiveReadable = archiveProbe.isFile &&
                 archiveProbe.readText(Charsets.UTF_8) == marker
             val archiveDeleted = archiveProbe.delete()
 
-            if (!reportReadable || !eventReadable || !archiveReadable || !archiveDeleted) {
-                throw java.io.IOException("Diagnostics storage self-test verification failed.")
+            val checks = listOf(
+                "central report feed" to reportReadable,
+                "event history" to eventReadable,
+                "latest non-fatal report" to latestIssueReadable,
+                "non-fatal history" to issueHistoryReadable,
+                "individual archived error report" to archivedIssueReadable,
+                "archive create/read/delete" to (archiveReadable && archiveDeleted)
+            )
+            val failedChecks = checks.filterNot { it.second }.map { it.first }
+            if (failedChecks.isNotEmpty()) {
+                throw java.io.IOException(
+                    "Diagnostics self-test failed: ${failedChecks.joinToString()}"
+                )
             }
 
-            reportView.text = "DIAGNOSTICS SELF-TEST: PASS\n\nCentral report feed: write/read verified.\nEvent history: write/read verified.\nReport archive: create/read/delete verified.\n\nThis checks storage only. It does not simulate a crash or prove every possible app error is detectable."
+            reportView.text = buildString {
+                appendLine("DIAGNOSTICS SELF-TEST: PASS")
+                appendLine()
+                checks.forEach { (name, passed) ->
+                    appendLine("${if (passed) "PASS" else "FAIL"}  $name")
+                }
+                appendLine()
+                appendLine("A synthetic non-fatal error was sent through the production reporting path.")
+                appendLine("No real crash was triggered. This test does not prove every app failure is automatically detectable.")
+            }
         } catch (error: Exception) {
             archiveProbe?.let { probe -> if (probe.exists()) probe.delete() }
             IdraakDiagnostics.recordNonFatal(
@@ -359,7 +405,7 @@ class DiagnosticsActivity : FragmentActivity() {
                 "diagnostics.self_test",
                 error
             )
-            reportView.text = "DIAGNOSTICS SELF-TEST: FAILED\n\nA report-storage check could not be completed. A technical failure record was submitted when possible. Please share the diagnostic summary."
+            reportView.text = "DIAGNOSTICS SELF-TEST: FAILED\n\nThe report pipeline could not complete every storage check. A technical failure record was submitted when possible. Please share the diagnostic summary."
         }
     }
 
