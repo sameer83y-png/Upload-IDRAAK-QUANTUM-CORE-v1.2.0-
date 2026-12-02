@@ -162,10 +162,31 @@ class WakeWordModelManager(context: Context) {
             checkNotCancelled()
             val stagedModel = File(staging, MODEL_DIR)
             if (findFiles(stagedModel) == null) throw IllegalStateException("Required wake-word model files are missing.")
-            checkNotCancelled()
-            modelDir.deleteRecursively()
-            if (!stagedModel.renameTo(modelDir)) throw IllegalStateException("Could not install wake-word model.")
-            archive.delete()
+            // Keep the previous valid model recoverable until the staged model is installed.
+            val backup = File(root, "wake-word-model.backup")
+            backup.deleteRecursively()
+            val hadPreviousModel = modelDir.exists()
+            if (hadPreviousModel && !modelDir.renameTo(backup)) {
+                throw IllegalStateException("Could not preserve the previous wake-word model.")
+            }
+            try {
+                checkNotCancelled()
+                if (!stagedModel.renameTo(modelDir)) {
+                    throw IllegalStateException("Could not install wake-word model.")
+                }
+                checkNotCancelled()
+                backup.deleteRecursively()
+                archive.delete()
+            } catch (installError: Exception) {
+                modelDir.deleteRecursively()
+                if (hadPreviousModel && backup.exists() && !backup.renameTo(modelDir)) {
+                    throw IllegalStateException(
+                        "Wake-word model installation failed and the previous model could not be restored.",
+                        installError
+                    )
+                }
+                throw installError
+            }
         } catch (error: Exception) {
             staging.deleteRecursively()
             archive.delete()
