@@ -270,6 +270,7 @@ class IdraakWakeWordService : Service() {
             recorder = audio
             if (audio.state != AudioRecord.STATE_INITIALIZED) throw IllegalStateException("Microphone could not start.")
             audio.startRecording()
+            IdraakDiagnostics.recordEvent(applicationContext, "wake_word_microphone_started")
             updateNotification("Idraak is listening for its wake phrase")
             val buffer = ShortArray(SAMPLE_RATE / 10)
             var consecutiveEmptyReads = 0
@@ -294,6 +295,7 @@ class IdraakWakeWordService : Service() {
                     activeSpotter.decode(activeStream)
                     val keyword = activeSpotter.getResult(activeStream).keyword
                     if (keyword.isNotBlank()) {
+                        IdraakDiagnostics.recordEvent(applicationContext, "wake_phrase_detected")
                         activeSpotter.reset(activeStream)
                         updateNotification("Idraak woke up. Speak your command.")
                         stopWakeRecorder(audio, activeStream, activeSpotter)
@@ -308,6 +310,7 @@ class IdraakWakeWordService : Service() {
                         kws = null
                         commandHandoffStarted = true
                         conversationalCapture = true
+                        IdraakDiagnostics.recordEvent(applicationContext, "wake_word_command_handoff_started")
                         try {
                             captureCommand()
                         } catch (error: Exception) {
@@ -385,6 +388,7 @@ class IdraakWakeWordService : Service() {
                 if (!stopping.get()) updateNotification(status)
             },
             onComplete = {
+                IdraakDiagnostics.recordEvent(applicationContext, "voice_command_capture_completed")
                 voiceController?.destroy()
                 voiceController = null
                 if (!stopping.get()) {
@@ -400,6 +404,7 @@ class IdraakWakeWordService : Service() {
             }
         )
         voiceController = controller
+        IdraakDiagnostics.recordEvent(applicationContext, "voice_command_capture_started")
         try {
             if (!controller.start()) {
                 // OnDeviceVoiceController already records its own worker-start failure.
