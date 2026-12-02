@@ -43,6 +43,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
     private lateinit var geminiModelInput: EditText
     private var voiceDiscoveryEngine: TextToSpeech? = null
     private var backgroundVoiceStatus: TextView? = null
+    private var controllerSetupStatus: TextView? = null
 
     private var settingsAuthorized = false
     private var reauthenticationRequired = false
@@ -66,6 +67,8 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             // Returning from Android App Settings may grant notifications without a permission callback.
             ReminderPermissionRecovery.restorePendingIfAllowed(this)
             if (::permissionStatus.isInitialized) updatePermissionStatus()
+            refreshControllerSetupStatus()
+            resumePendingControllerSetup()
         }
     }
 
@@ -210,6 +213,8 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             setTextColor(Color.LTGRAY)
             setPadding(0, 0, 0, 26)
         }, matchWrap())
+
+        addFullControllerSetupSection(root)
 
         root.addView(TextView(this).apply {
             text = "CHOOSE YOUR CORE THEME"
@@ -541,6 +546,124 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
      * grant microphone access, and (where Android requires it) allow notifications before
      * the foreground microphone service is started.
      */
+    /**
+     * One-time setup for hands-free control. Android still requires the user to
+     * approve runtime permissions and manually enable Accessibility in system settings.
+     * Once the user returns with Accessibility enabled, the foreground voice service
+     * starts automatically; no extra in-app Start tap is needed.
+     */
+    private fun addFullControllerSetupSection(root: LinearLayout) {
+        root.addView(TextView(this).apply {
+            text = "FULL VOICE CONTROLLER SETUP"
+            textSize = 15f
+            setTextColor(preferences.getInt("accent", Color.rgb(67, 218, 255)))
+            setPadding(0, 18, 0, 8)
+        }, matchWrap())
+
+        controllerSetupStatus = TextView(this).apply {
+            textSize = 11f
+            setTextColor(Color.LTGRAY)
+            setPadding(10, 10, 10, 10)
+            setBackgroundColor(Color.rgb(18, 28, 45))
+        }
+        root.addView(controllerSetupStatus, matchWrap())
+
+        root.addView(Button(this).apply {
+            text = "SET UP HANDS-FREE VOICE CONTROL"
+            setOnClickListener { beginFullControllerSetup() }
+        }, matchWrap().apply { topMargin = 8 })
+
+        root.addView(TextView(this).apply {
+            text = "Setup requires microphone permission and your manual approval of Idraak Accessibility in Android Settings. After you enable it and return here, Idraak starts listening automatically. Notification Access is optional and only needed for reading selected app notifications."
+            textSize = 10f
+            setTextColor(Color.LTGRAY)
+            setPadding(4, 8, 4, 12)
+        }, matchWrap())
+
+        refreshControllerSetupStatus()
+    }
+
+    private fun beginFullControllerSetup() {
+        val requested = mutableListOf<String>()
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requested.add(Manifest.permission.RECORD_AUDIO)
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requested.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+
+        preferences.edit().putBoolean("controller_setup_pending", true).apply()
+        if (requested.isNotEmpty()) {
+            requestPermissions(requested.toTypedArray(), REQUEST_FULL_CONTROLLER_SETUP)
+        } else {
+            openAccessibilityForControllerSetup()
+        }
+    }
+
+    private fun openAccessibilityForControllerSetup() {
+        if (isAccessibilityEnabled()) {
+            resumePendingControllerSetup()
+            return
+        }
+        try {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            controllerSetupStatus?.text =
+                "Android Accessibility settings کھل گئی ہیں۔ وہاں Idraak Accessibility فعال کریں، پھر واپس آئیں؛ voice service خود شروع ہو جائے گی۔"
+        } catch (error: Exception) {
+            preferences.edit().putBoolean("controller_setup_pending", false).apply()
+            IdraakDiagnostics.recordNonFatal(
+                applicationContext, "settings.full_controller_accessibility", error
+            )
+            controllerSetupStatus?.text =
+                "Accessibility settings نہیں کھل سکیں۔ Android Settings میں Accessibility کھول کر Idraak فعال کریں۔"
+        }
+    }
+
+    private fun resumePendingControllerSetup() {
+        if (!preferences.getBoolean("controller_setup_pending", false)) return
+        val microphoneGranted =
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val notificationsGranted = Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+        if (!microphoneGranted || !notificationsGranted) {
+            controllerSetupStatus?.text =
+                "Setup رکا ہوا ہے: microphone اور notification کی مطلوبہ اجازتیں دیں، پھر دوبارہ setup چلائیں۔"
+            return
+        }
+        if (!isAccessibilityEnabled()) {
+            controllerSetupStatus?.text =
+                "ایک Android قدم باقی ہے: Idraak Accessibility فعال کریں۔ واپس آتے ہی voice service خود شروع ہو جائے گی۔"
+            return
+        }
+
+        preferences.edit()
+            .putBoolean("controller_setup_pending", false)
+            .putBoolean("voice_background_enabled", true)
+            .putBoolean("voice_microphone_prompted", true)
+            .apply()
+        startBackgroundVoiceFromSettings()
+        refreshControllerSetupStatus()
+    }
+
+    private fun refreshControllerSetupStatus() {
+        val view = controllerSetupStatus ?: return
+        val microphone = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        val accessibility = isAccessibilityEnabled()
+        val enabled = preferences.getBoolean("voice_background_enabled", false)
+        val notificationPermission = Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        view.text = buildString {
+            append("Microphone: ").append(if (microphone) "READY" else "NEEDS PERMISSION")
+            append("\\nAccessibility control: ").append(if (accessibility) "ENABLED" else "NEEDS YOUR APPROVAL")
+            append("\\nNotification permission: ").append(if (notificationPermission) "READY" else "NEEDS PERMISSION")
+            append("\\nBackground voice: ").append(if (enabled) "ENABLED" else "OFF")
+        }
+    }
+
     private fun addBackgroundVoiceControlSection(root: LinearLayout) {
         root.addView(TextView(this).apply {
             text = "BACKGROUND WAKE-WORD LISTENING"
@@ -660,6 +783,22 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_FULL_CONTROLLER_SETUP) {
+            val microphoneGranted =
+                checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            val notificationsGranted = Build.VERSION.SDK_INT < 33 ||
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            if (microphoneGranted && notificationsGranted) {
+                openAccessibilityForControllerSetup()
+            } else {
+                preferences.edit().putBoolean("controller_setup_pending", false).apply()
+                controllerSetupStatus?.text =
+                    "Hands-free setup منسوخ: microphone یا notification permission نہیں ملی۔"
+            }
+            updatePermissionStatus()
+            refreshControllerSetupStatus()
+            return
+        }
         if (requestCode == REQUEST_BACKGROUND_VOICE) {
             val microphoneGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
                 PackageManager.PERMISSION_GRANTED
@@ -1135,5 +1274,6 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         private const val REQUEST_REQUIRED_PERMISSIONS = 4301
         private const val REQUEST_CONTACTS_PERMISSION = 4302
         private const val REQUEST_BACKGROUND_VOICE = 4303
+        private const val REQUEST_FULL_CONTROLLER_SETUP = 4304
     }
 }
