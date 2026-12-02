@@ -34,6 +34,7 @@ class OfflineWhisperModelManager(context: Context) {
         return try {
             checkNotCancelled()
             root.mkdirs()
+            recoverPreviousModel()
             findModelFiles()?.let { return it }
 
             downloadModel(onProgress)
@@ -57,6 +58,19 @@ class OfflineWhisperModelManager(context: Context) {
     private fun checkNotCancelled() {
         if (cancelRequested.get() || Thread.currentThread().isInterrupted) {
             throw CancellationException("Voice model preparation was cancelled.")
+        }
+    }
+
+    /** Restore the last valid model if the process stopped during a directory swap. */
+    private fun recoverPreviousModel() {
+        val backup = File(root, "whisper-tiny.backup")
+        if (!backup.exists()) return
+        if (!modelDir.exists()) {
+            if (!backup.renameTo(modelDir)) {
+                throw IllegalStateException("پرانا وائس ماڈل بحال نہیں ہو سکا۔")
+            }
+        } else {
+            backup.deleteRecursively()
         }
     }
 
