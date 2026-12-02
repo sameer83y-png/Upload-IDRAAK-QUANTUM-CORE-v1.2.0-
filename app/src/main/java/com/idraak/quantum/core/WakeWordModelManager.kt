@@ -9,6 +9,8 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.CancellationException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Downloads and safely extracts the official sherpa-onnx English KWS model once. */
 class WakeWordModelManager(context: Context) {
@@ -17,6 +19,8 @@ class WakeWordModelManager(context: Context) {
     private val modelDir = File(root, MODEL_DIR)
     private val archive = File(root, "kws-model.tar.bz2")
     private val partial = File(root, "kws-model.tar.bz2.part")
+    private val cancelRequested = AtomicBoolean(false)
+    @Volatile private var activeConnection: HttpURLConnection? = null
 
     data class ModelFiles(
         val encoder: File, val decoder: File, val joiner: File,
@@ -26,6 +30,7 @@ class WakeWordModelManager(context: Context) {
     @Synchronized
     fun prepare(): ModelFiles {
         return try {
+            checkNotCancelled()
             root.mkdirs()
 
             // Reuse a cached model only when all required model files are present.
@@ -45,12 +50,27 @@ class WakeWordModelManager(context: Context) {
             installIdraakWakePhrase()
             findFiles() ?: throw IllegalStateException("Wake-word model files are incomplete.")
         } catch (error: Exception) {
-            IdraakDiagnostics.recordNonFatal(appContext, "voice.wake_word_model_prepare", error)
+            if (error !is CancellationException) {
+                IdraakDiagnostics.recordNonFatal(appContext, "voice.wake_word_model_prepare", error)
+            }
             throw error
         }
     }
 
+    /** Cancels a pending download/extraction without waiting for prepare() monitor. */
+    fun cancel() {
+        cancelRequested.set(true)
+        try { activeConnection?.disconnect() } catch (_: Exception) { }
+    }
+
+    private fun checkNotCancelled() {
+        if (cancelRequested.get() || Thread.currentThread().isInterrupted) {
+            throw CancellationException("Wake-word model preparation was cancelled.")
+        }
+    }
+
     private fun download() {
+        checkNotCancelled()
         partial.delete()
         val connection = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
             connectTimeout = 20000
@@ -58,8 +78,11 @@ class WakeWordModelManager(context: Context) {
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "Idraak-Quantum")
         }
+        activeConnection = connection
         try {
+            checkNotCancelled()
             connection.connect()
+            checkNotCancelled()
             if (connection.responseCode !in 200..299) {
                 throw IllegalStateException("Wake-word model download failed. Check internet.")
             }
@@ -72,6 +95,7 @@ class WakeWordModelManager(context: Context) {
                 FileOutputStream(partial).use { output ->
                     val buffer = ByteArray(65536)
                     while (true) {
+                        checkNotCancelled()
                         val count = input.read(buffer)
                         if (count < 0) break
                         received += count
@@ -81,8 +105,15 @@ class WakeWordModelManager(context: Context) {
                 }
             }
             if (received < MIN_ARCHIVE) throw IllegalStateException("Wake-word download is incomplete.")
+            checkNotCancelled()
             if (!partial.renameTo(archive)) throw IllegalStateException("Could not save wake-word model.")
+        } catch (error: Exception) {
+            if (cancelRequested.get()) {
+                throw CancellationException("Wake-word model download was cancelled.").also { it.initCause(error) }
+            }
+            throw error
         } finally {
+            if (activeConnection === connection) activeConnection = null
             connection.disconnect()
             partial.delete()
         }
@@ -98,6 +129,7 @@ class WakeWordModelManager(context: Context) {
                 BZip2CompressorInputStream(input, true).use { bz2 ->
                     TarArchiveInputStream(bz2).use { tar ->
                         while (true) {
+                            checkNotCancelled()
                             val entry = tar.nextTarEntry ?: break
                             if (!entry.isFile) continue
                             val relative = entry.name
@@ -116,6 +148,7 @@ class WakeWordModelManager(context: Context) {
                                 val buffer = ByteArray(65536)
                                 var remaining = entry.size
                                 while (remaining > 0) {
+                                    checkNotCancelled()
                                     val count = tar.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
                                     if (count < 0) throw IllegalStateException("Truncated wake-word archive.")
                                     output.write(buffer, 0, count)
@@ -126,8 +159,10 @@ class WakeWordModelManager(context: Context) {
                     }
                 }
             }
+            checkNotCancelled()
             val stagedModel = File(staging, MODEL_DIR)
             if (findFiles(stagedModel) == null) throw IllegalStateException("Required wake-word model files are missing.")
+            checkNotCancelled()
             modelDir.deleteRecursively()
             if (!stagedModel.renameTo(modelDir)) throw IllegalStateException("Could not install wake-word model.")
             archive.delete()
@@ -135,6 +170,9 @@ class WakeWordModelManager(context: Context) {
             staging.deleteRecursively()
             archive.delete()
             partial.delete()
+            if (cancelRequested.get()) {
+                throw CancellationException("Wake-word model extraction was cancelled.").also { it.initCause(error) }
+            }
             throw error
         }
     }
