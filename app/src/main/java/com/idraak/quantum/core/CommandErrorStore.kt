@@ -39,18 +39,17 @@ class CommandErrorStore(context: Context) {
             )
             while (entries.length() > MAX_ENTRIES) entries.remove(0)
             preferences.edit().putString(KEY_ENTRIES, entries.toString()).apply()
-            // Keep failed commands in the single chronological diagnostics feed.
-            // Reports remain app-private; sharing still requires the user's action.
-            val safeCommand = cleanCommand.replace("\r", " ").replace("\n", " ").replace("\t", " ")
-            val safeError = cleanError.replace("\r", " ").replace("\n", " ").replace("\t", " ")
+            // Keep the central/exportable diagnostics feed privacy-safe.
+            // Raw command and error text remain only in the local Failed Commands view;
+            // they must never be copied into all_reports.log, which users may share.
             com.idraak.quantum.IdraakDiagnostics.appendCentralReport(
                 appContext,
                 "command_failure",
                 buildString {
                     appendLine("IDRAAK FAILED COMMAND")
                     appendLine("Time: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", java.util.Locale.US).format(java.util.Date())}")
-                    appendLine("Command: ${safeCommand.take(MAX_TEXT)}")
-                    appendLine("Failure: ${safeError.take(MAX_TEXT)}")
+                    appendLine("Details: withheld from central diagnostic export to protect user content.")
+                    appendLine("See the on-device Failed Commands view for locally stored details.")
                 }
             )
             com.idraak.quantum.IdraakDiagnostics.recordEvent(appContext, "command_failure_recorded")
