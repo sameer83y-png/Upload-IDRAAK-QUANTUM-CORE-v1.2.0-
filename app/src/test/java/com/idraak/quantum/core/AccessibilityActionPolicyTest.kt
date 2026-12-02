@@ -6,15 +6,22 @@ import org.junit.Test
 
 class AccessibilityActionPolicyTest {
     @Test
-    fun sensitiveEnglishActionsRequireConfirmation() {
-        listOf("Like", "Subscribe", "Follow", "Send message", "Post", "Delete", "Remove", "Block", "Report", "Buy", "Purchase", "Unsubscribe")
+    fun consequentialEnglishActionsRequireConfirmation() {
+        listOf("Subscribe", "Send message", "Post", "Delete", "Remove", "Block", "Report", "Buy", "Purchase", "Unsubscribe")
             .forEach { assertTrue("$it should require confirmation", AccessibilityActionPolicy.requiresConfirmation(it)) }
     }
 
     @Test
-    fun sensitiveUrduActionsRequireConfirmation() {
-        listOf("لائک کرو", "فالو کرو", "پیغام بھیج", "شائع کرو", "حذف کرو", "مٹاؤ", "خرید", "ادائیگی", "بلاک", "رپورٹ").forEach {
+    fun consequentialUrduActionsRequireConfirmation() {
+        listOf("سبسکرائب کرو", "پیغام بھیج", "شائع کرو", "حذف کرو", "مٹاؤ", "خرید", "ادائیگی", "بلاک", "رپورٹ").forEach {
             assertTrue("$it should require confirmation", AccessibilityActionPolicy.requiresConfirmation(it))
+        }
+    }
+
+    @Test
+    fun explicitVoiceRequestsForReversibleSocialReactionsDoNotNeedExtraConfirmation() {
+        listOf("Like", "Follow", "لائک کرو", "فالو کرو", "پسند کرو").forEach {
+            assertFalse("$it should not need a second confirmation", AccessibilityActionPolicy.requiresConfirmation(it))
         }
     }
 
