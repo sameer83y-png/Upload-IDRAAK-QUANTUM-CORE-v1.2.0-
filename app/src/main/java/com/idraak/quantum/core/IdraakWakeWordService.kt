@@ -40,6 +40,7 @@ class IdraakWakeWordService : Service() {
     @Volatile private var active = false
     private val stopping = AtomicBoolean(false)
     @Volatile private var recorder: AudioRecord? = null
+    @Volatile private var wakeWordModelManager: WakeWordModelManager? = null
     @Volatile private var spotter: KeywordSpotter? = null
     @Volatile private var wakeStream: com.k2fsa.sherpa.onnx.OnlineStream? = null
     @Volatile private var voiceController: OnDeviceVoiceController? = null
@@ -179,7 +180,17 @@ class IdraakWakeWordService : Service() {
         // owns the next listener restart. The old worker must not stop the service.
         var commandHandoffStarted = false
         try {
-            val files = WakeWordModelManager(this).prepare()
+            val modelManager = WakeWordModelManager(this)
+            wakeWordModelManager = modelManager
+            if (stopping.get()) {
+                modelManager.cancel()
+                return
+            }
+            val files = try {
+                modelManager.prepare()
+            } finally {
+                if (wakeWordModelManager === modelManager) wakeWordModelManager = null
+            }
             IdraakDiagnostics.recordEvent(applicationContext, "wake_word_model_files_ready")
             if (stopping.get()) return
             val model = OnlineModelConfig(
@@ -711,6 +722,9 @@ class IdraakWakeWordService : Service() {
         IdraakDiagnostics.recordEvent(applicationContext, "voice_service_stopped")
         voiceController?.destroy()
         voiceController = null
+        // Stop any first-run model download/extraction immediately; the worker still
+        // owns and releases its native audio/model handles through its finally block.
+        wakeWordModelManager?.cancel()
         // The wake-word worker owns AudioRecord, OnlineStream, and KeywordSpotter.
         // Stop the blocking read here, but let the worker's finally block release native
         // resources exactly once after it has exited the decode/read loop.
