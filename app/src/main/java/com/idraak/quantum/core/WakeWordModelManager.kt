@@ -32,6 +32,7 @@ class WakeWordModelManager(context: Context) {
         return try {
             checkNotCancelled()
             root.mkdirs()
+            recoverPreviousModel()
 
             // Reuse a cached model only when all required model files are present.
             // Previously, any existing directory triggered custom-keyword installation
@@ -66,6 +67,19 @@ class WakeWordModelManager(context: Context) {
     private fun checkNotCancelled() {
         if (cancelRequested.get() || Thread.currentThread().isInterrupted) {
             throw CancellationException("Wake-word model preparation was cancelled.")
+        }
+    }
+
+    /** Restore the last valid model if the process stopped during a directory swap. */
+    private fun recoverPreviousModel() {
+        val backup = File(root, "wake-word-model.backup")
+        if (!backup.exists()) return
+        if (!modelDir.exists()) {
+            if (!backup.renameTo(modelDir)) {
+                throw IllegalStateException("Could not restore the previous wake-word model.")
+            }
+        } else {
+            backup.deleteRecursively()
         }
     }
 
