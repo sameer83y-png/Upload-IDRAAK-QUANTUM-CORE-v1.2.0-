@@ -573,8 +573,13 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             setOnClickListener { beginFullControllerSetup() }
         }, matchWrap().apply { topMargin = 8 })
 
+        root.addView(Button(this).apply {
+            text = "SET IDRAAK AS DEFAULT HOME SCREEN"
+            setOnClickListener { requestDefaultHomeLauncher() }
+        }, matchWrap().apply { topMargin = 6 })
+
         root.addView(TextView(this).apply {
-            text = "Setup requires microphone permission and your manual approval of Idraak Accessibility in Android Settings. After you enable it and return here, Idraak starts listening automatically. Notification Access is optional and only needed for reading selected app notifications."
+            text = "Setup requires microphone permission and your manual approval of Idraak Accessibility in Android Settings. After you enable it and return here, Idraak starts listening automatically. Choose Idraak as the default Home app separately if you want it to replace your current launcher. Notification Access is optional and only needed for reading selected app notifications."
             textSize = 10f
             setTextColor(Color.LTGRAY)
             setPadding(4, 8, 4, 12)
@@ -661,6 +666,47 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             append("\nAccessibility control: ").append(if (accessibility) "ENABLED" else "NEEDS YOUR APPROVAL")
             append("\nNotification permission: ").append(if (notificationPermission) "READY" else "NEEDS PERMISSION")
             append("\nBackground voice: ").append(if (enabled) "ENABLED" else "OFF")
+            append("\nDefault Home app: ").append(if (isDefaultHomeLauncher()) "IDRAAK" else "NOT SET")
+        }
+    }
+
+    private fun isDefaultHomeLauncher(): Boolean {
+        return try {
+            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+                ?.activityInfo?.packageName == packageName
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(
+                applicationContext, "settings.default_home_status", error
+            )
+            false
+        }
+    }
+
+    private fun requestDefaultHomeLauncher() {
+        if (isDefaultHomeLauncher()) {
+            controllerSetupStatus?.text = "Idraak is already the default Home app."
+            return
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val roleManager = getSystemService(android.app.role.RoleManager::class.java)
+                if (roleManager != null &&
+                    roleManager.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME)
+                ) {
+                    startActivity(
+                        roleManager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_HOME)
+                    )
+                    return
+                }
+            }
+            startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(
+                applicationContext, "settings.default_home_request", error
+            )
+            controllerSetupStatus?.text =
+                "Android Home settings نہیں کھل سکیں۔ فون کی Settings میں Default apps > Home app کھول کر Idraak منتخب کریں۔"
         }
     }
 
