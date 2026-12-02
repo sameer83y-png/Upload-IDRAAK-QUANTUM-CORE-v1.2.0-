@@ -1,6 +1,8 @@
 package com.idraak.quantum.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AudioReadPolicyTest {
@@ -22,14 +24,20 @@ class AudioReadPolicyTest {
     }
 
     @Test
+    fun emptyReadsHaveABoundedRetryWindow() {
+        assertTrue(AudioReadPolicy.shouldRetryEmptyRead(1))
+        assertTrue(AudioReadPolicy.shouldRetryEmptyRead(100))
+        assertFalse(AudioReadPolicy.shouldRetryEmptyRead(101))
+        assertFalse(AudioReadPolicy.shouldRetryEmptyRead(0))
+    }
+
+    @Test
     fun interruptedRetryStopsAndRestoresInterruptFlag() {
         try {
             Thread.currentThread().interrupt()
-
-            assertEquals(false, AudioReadPolicy.pauseBeforeRetry())
-            assertEquals(true, Thread.currentThread().isInterrupted)
+            assertFalse(AudioReadPolicy.pauseBeforeRetry())
+            assertTrue(Thread.currentThread().isInterrupted)
         } finally {
-            // Do not leak the interrupt flag into the test runner.
             Thread.interrupted()
         }
     }

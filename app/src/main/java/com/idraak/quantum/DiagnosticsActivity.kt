@@ -1,6 +1,10 @@
 package com.idraak.quantum
 
-import android.app.Activity
+import android.widget.EditText
+import android.text.InputType
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.fragment.app.FragmentActivity
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
@@ -13,14 +17,151 @@ import android.widget.ScrollView
 import android.widget.TextView
 import java.io.File
 
-class DiagnosticsActivity : Activity() {
+class DiagnosticsActivity : FragmentActivity() {
     private lateinit var reportView: TextView
     private lateinit var pageScroll: ScrollView
     private val accent = Color.rgb(67, 218, 255)
 
+    private var diagnosticsAuthorized = false
+    private var reauthenticationRequired = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        diagnosticsAuthorized = !com.idraak.quantum.core.AppLockManager(this).isEnabled()
+        if (diagnosticsAuthorized) renderDiagnostics() else showDiagnosticsUnlockScreen()
+    }
 
+    override fun onResume() {
+        super.onResume()
+        if (reauthenticationRequired &&
+            com.idraak.quantum.core.AppLockManager(this).isEnabled()
+        ) {
+            reauthenticationRequired = false
+            diagnosticsAuthorized = false
+            showDiagnosticsUnlockScreen()
+        }
+    }
+
+    override fun onStop() {
+        if (diagnosticsAuthorized &&
+            !isFinishing &&
+            com.idraak.quantum.core.AppLockManager(this).isEnabled()
+        ) {
+            reauthenticationRequired = true
+            diagnosticsAuthorized = false
+        }
+        super.onStop()
+    }
+
+    private fun showDiagnosticsUnlockScreen() {
+        diagnosticsAuthorized = false
+        val lockManager = com.idraak.quantum.core.AppLockManager(this)
+        if (!lockManager.isEnabled()) {
+            diagnosticsAuthorized = true
+            renderDiagnostics()
+            return
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(28, 32, 28, 32)
+            setBackgroundColor(Color.rgb(5, 10, 23))
+        }
+        root.addView(TextView(this).apply {
+            text = "PRIVATE DIAGNOSTICS"
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(accent)
+        }, matchWrap())
+        root.addView(TextView(this).apply {
+            text = "نجی رپورٹس دیکھنے کے لیے شناخت کی تصدیق کریں"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(0, 14, 0, 18)
+        }, matchWrap())
+        val password = EditText(this).apply {
+            hint = "App password"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+            setPadding(14, 12, 14, 12)
+            setBackgroundColor(Color.rgb(18, 28, 45))
+        }
+        root.addView(password, matchWrap())
+        val status = TextView(this).apply {
+            setTextColor(Color.rgb(255, 130, 130))
+            gravity = Gravity.CENTER
+            setPadding(0, 10, 0, 4)
+        }
+        root.addView(status, matchWrap())
+        root.addView(Button(this).apply {
+            text = "UNLOCK DIAGNOSTICS"
+            setOnClickListener {
+                val entered = password.text.toString().toCharArray()
+                val valid = try { lockManager.verify(entered) }
+                finally { entered.fill('\u0000') }
+                if (valid) {
+                    diagnosticsAuthorized = true
+                    renderDiagnostics()
+                } else {
+                    password.text.clear()
+                    status.text = "پاس ورڈ درست نہیں۔ دوبارہ کوشش کریں۔"
+                }
+            }
+        }, matchWrap().apply { topMargin = 12 })
+        if (getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                .getBoolean("face_unlock_enabled", false)
+        ) {
+            root.addView(Button(this).apply {
+                text = "UNLOCK WITH DEVICE BIOMETRIC"
+                setOnClickListener {
+                    val available = BiometricManager.from(this@DiagnosticsActivity)
+                        .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+                    if (available != BiometricManager.BIOMETRIC_SUCCESS) {
+                        status.text = "Biometric دستیاب نہیں۔ App password استعمال کریں۔"
+                    } else {
+                        val prompt = BiometricPrompt(
+                            this@DiagnosticsActivity,
+                            mainExecutor,
+                            object : BiometricPrompt.AuthenticationCallback() {
+                                override fun onAuthenticationSucceeded(
+                                    result: BiometricPrompt.AuthenticationResult
+                                ) {
+                                    diagnosticsAuthorized = true
+                                    renderDiagnostics()
+                                }
+                                override fun onAuthenticationError(
+                                    errorCode: Int,
+                                    errString: CharSequence
+                                ) {
+                                    status.text = errString.toString()
+                                }
+                                override fun onAuthenticationFailed() {
+                                    status.text = "Biometric match نہیں ہوا۔ دوبارہ کوشش کریں۔"
+                                }
+                            }
+                        )
+                        prompt.authenticate(
+                            BiometricPrompt.PromptInfo.Builder()
+                                .setTitle("Unlock Idraak Diagnostics")
+                                .setSubtitle("Use the biometric enrolled on this phone")
+                                .setNegativeButtonText("USE PASSWORD")
+                                .build()
+                        )
+                    }
+                }
+            }, matchWrap().apply { topMargin = 8 })
+        }
+        root.addView(Button(this).apply {
+            text = "BACK"
+            setOnClickListener { finish() }
+        }, matchWrap().apply { topMargin = 14 })
+        setContentView(root)
+    }
+
+    private fun renderDiagnostics() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(20, 24, 20, 24)
@@ -183,7 +324,7 @@ class DiagnosticsActivity : Activity() {
                 val content = file.readText(Charsets.UTF_8)
                 val displayLimit = 250_000
                 if (content.length > displayLimit) {
-                    "[SHOWING NEWEST CONTENT; OLDER CONTENT EXCEEDS THE 250,000 CHARACTER DISPLAY LIMIT.]\\n\\n" + content.takeLast(displayLimit)
+                    "[SHOWING NEWEST CONTENT; OLDER CONTENT EXCEEDS THE 250,000 CHARACTER DISPLAY LIMIT.]\n\n" + content.takeLast(displayLimit)
                 } else content
             } catch (error: Exception) {
                 IdraakDiagnostics.recordNonFatal(applicationContext, "diagnostics.report_read", error)

@@ -135,10 +135,25 @@ object IdraakDiagnostics {
             return
         }
         try {
+            Api30ExitHistory.inspect(context)
+        } catch (error: Throwable) {
+            recordNonFatal(context, "diagnostics.system_exit_history", error)
+            recordEvent(context, "system_exit_history_read_failed")
+        }
+    }
+
+    /**
+     * Isolated so Android 9/10 never need to verify method signatures or constants
+     * that reference ApplicationExitInfo, which was introduced in Android 11.
+     */
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
+    private object Api30ExitHistory {
+        fun inspect(context: Context) {
             val preferences = context.getSharedPreferences("diagnostics_state", Context.MODE_PRIVATE)
             val lastSeenTimestamp = preferences.getLong("last_exit_timestamp", 0L)
             val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
-            val exits = activityManager.getHistoricalProcessExitReasons(context.packageName, 0, 20).sortedBy { it.timestamp }
+            val exits = activityManager.getHistoricalProcessExitReasons(context.packageName, 0, 20)
+                .sortedBy { it.timestamp }
             var newestTimestamp = lastSeenTimestamp
             for (exit in exits) {
                 if (exit.timestamp <= lastSeenTimestamp) continue
@@ -146,8 +161,7 @@ object IdraakDiagnostics {
                 if (exit.reason == ApplicationExitInfo.REASON_EXIT_SELF ||
                     exit.reason == ApplicationExitInfo.REASON_USER_REQUESTED
                 ) {
-                    // Normal app shutdown or an explicit user stop is not a bug report.
-                    recordEvent(context, "previous_process_exit_expected_$reason")
+                    IdraakDiagnostics.recordEvent(context, "previous_process_exit_expected_$reason")
                     if (exit.timestamp > newestTimestamp) newestTimestamp = exit.timestamp
                     continue
                 }
@@ -160,6 +174,8 @@ object IdraakDiagnostics {
                     appendLine("Status: ${exit.status}")
                     appendLine("Importance: ${exit.importance}")
                     appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+                    appendLine("Supported ABIs: ${Build.SUPPORTED_ABIS.joinToString()}")
+                    appendLine("Memory: ${IdraakDiagnostics.deviceMemorySummary(context)}")
                     val systemTrace = if (
                         exit.reason == ApplicationExitInfo.REASON_ANR ||
                         exit.reason == ApplicationExitInfo.REASON_CRASH_NATIVE ||
@@ -169,66 +185,61 @@ object IdraakDiagnostics {
                     if (systemTrace.isNullOrBlank()) {
                         appendLine("Android did not provide an additional process trace for this exit.")
                     } else {
-                        appendLine("ANDROID SYSTEM TRACE (bounded to ${MAX_EXIT_TRACE_BYTES} bytes):")
+                        appendLine("ANDROID SYSTEM TRACE (bounded to ${IdraakDiagnostics.MAX_EXIT_TRACE_BYTES} bytes):")
                         appendLine(systemTrace)
                     }
                     appendLine()
                     appendLine("This record was supplied by Android after the process had exited.")
                     appendLine("The system trace is optional and may be unavailable on some devices.")
                 }
-                saveReport(context, "system_exit", report, "latest_system_exit.txt", "system_exit_history.log")
-                recordEvent(context, "previous_process_exit_$reason")
+                IdraakDiagnostics.saveReport(
+                    context, "system_exit", report,
+                    "latest_system_exit.txt", "system_exit_history.log"
+                )
+                IdraakDiagnostics.recordEvent(context, "previous_process_exit_$reason")
                 if (exit.timestamp > newestTimestamp) newestTimestamp = exit.timestamp
             }
             if (newestTimestamp > lastSeenTimestamp) {
                 preferences.edit().putLong("last_exit_timestamp", newestTimestamp).apply()
             }
-        } catch (error: Throwable) {
-            recordNonFatal(context, "diagnostics.system_exit_history", error)
-            recordEvent(context, "system_exit_history_read_failed")
         }
-    }
 
-    /**
-     * Read the optional OS-provided trace without allowing an unexpectedly large
-     * system file to consume unbounded memory. Returns null when unavailable.
-     */
-    private fun readExitTrace(exit: ApplicationExitInfo): String? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
-        return try {
-            val stream = exit.traceInputStream ?: return null
-            stream.use { input ->
-                val output = ByteArrayOutputStream()
-                val buffer = ByteArray(4 * 1024)
-                var total = 0
-                while (total < MAX_EXIT_TRACE_BYTES) {
-                    val count = input.read(
-                        buffer,
-                        0,
-                        minOf(buffer.size, MAX_EXIT_TRACE_BYTES - total)
-                    )
-                    if (count <= 0) break
-                    output.write(buffer, 0, count)
-                    total += count
+        private fun readExitTrace(exit: ApplicationExitInfo): String? {
+            return try {
+                val stream = exit.traceInputStream ?: return null
+                stream.use { input ->
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(4 * 1024)
+                    var total = 0
+                    while (total < IdraakDiagnostics.MAX_EXIT_TRACE_BYTES) {
+                        val count = input.read(
+                            buffer, 0,
+                            minOf(buffer.size, IdraakDiagnostics.MAX_EXIT_TRACE_BYTES - total)
+                        )
+                        if (count <= 0) break
+                        output.write(buffer, 0, count)
+                        total += count
+                    }
+                    output.toString(Charsets.UTF_8.name())
                 }
-                output.toString(Charsets.UTF_8.name())
+            } catch (_: Exception) {
+                null
             }
-        } catch (_: Exception) {
-            null
+        }
+
+        private fun exitReasonName(reason: Int): String = when (reason) {
+            ApplicationExitInfo.REASON_ANR -> "ANR"
+            ApplicationExitInfo.REASON_CRASH -> "JAVA_CRASH"
+            ApplicationExitInfo.REASON_CRASH_NATIVE -> "NATIVE_CRASH"
+            ApplicationExitInfo.REASON_LOW_MEMORY -> "LOW_MEMORY"
+            ApplicationExitInfo.REASON_SIGNALED -> "SIGNAL"
+            ApplicationExitInfo.REASON_EXIT_SELF -> "SELF_EXIT"
+            ApplicationExitInfo.REASON_USER_REQUESTED -> "USER_REQUESTED"
+            ApplicationExitInfo.REASON_OTHER -> "OTHER"
+            else -> "UNKNOWN"
         }
     }
 
-    private fun exitReasonName(reason: Int): String = when (reason) {
-        ApplicationExitInfo.REASON_ANR -> "ANR"
-        ApplicationExitInfo.REASON_CRASH -> "JAVA_CRASH"
-        ApplicationExitInfo.REASON_CRASH_NATIVE -> "NATIVE_CRASH"
-        ApplicationExitInfo.REASON_LOW_MEMORY -> "LOW_MEMORY"
-        ApplicationExitInfo.REASON_SIGNALED -> "SIGNAL"
-        ApplicationExitInfo.REASON_EXIT_SELF -> "SELF_EXIT"
-        ApplicationExitInfo.REASON_USER_REQUESTED -> "USER_REQUESTED"
-        ApplicationExitInfo.REASON_OTHER -> "OTHER"
-        else -> "UNKNOWN"
-    }
     /** Returns the latest app-private fatal crash report, if available. */
     @JvmStatic
     fun latestCrashReport(context: android.content.Context): File? =
@@ -296,6 +307,8 @@ object IdraakDiagnostics {
             appendLine("Thread: ${thread.name} (id=${thread.id})")
             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
             appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            appendLine("Supported ABIs: ${Build.SUPPORTED_ABIS.joinToString()}")
+            appendLine("Memory: ${deviceMemorySummary(context)}")
             appendLine("Exception type: ${error.javaClass.name}")
             appendLine("Note: Exception messages are omitted to protect user data.")
             appendLine()
@@ -303,6 +316,28 @@ object IdraakDiagnostics {
         }
     }
 
+    /** Adds non-sensitive hardware capacity details to reports for offline-model compatibility checks. */
+    private fun deviceMemorySummary(context: Context): String {
+        return try {
+            val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                ?: return "unavailable"
+            val memory = ActivityManager.MemoryInfo()
+            manager.getMemoryInfo(memory)
+            val totalRam = if (memory.totalMem > 0L) {
+                String.format(
+                    Locale.US,
+                    "%.2f GB",
+                    memory.totalMem.toDouble() / (1024.0 * 1024.0 * 1024.0)
+                )
+            } else {
+                "unknown"
+            }
+            "total=$totalRam; appMemoryClass=${manager.memoryClass} MB; " +
+                "largeMemoryClass=${manager.largeMemoryClass} MB"
+        } catch (_: Throwable) {
+            "unavailable"
+        }
+    }
     private fun stackTraceOf(error: Throwable): String = buildString {
         var current: Throwable? = error
         var depth = 0

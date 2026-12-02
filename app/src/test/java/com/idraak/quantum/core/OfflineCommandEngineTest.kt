@@ -8,6 +8,41 @@ class OfflineCommandEngineTest {
     private val engine = OfflineCommandEngine()
 
     @Test
+    fun recognizesHindiAndRomanHindiGreetingsOffline() {
+        listOf("नमस्ते", "नमस्कार", "namaste", "namaskar").forEach { phrase ->
+            val result = engine.process(phrase)
+            assertEquals("Failed greeting: $phrase", CommandAction.None, result.action)
+            assertEquals("وعلیکم السلام۔ ادراک حاضر ہے۔", result.message)
+        }
+    }
+
+    @Test
+    fun hindiGreetingPrefixDoesNotBlockACommand() {
+        val result = engine.process("नमस्ते, यूट्यूब खोलो")
+        assertEquals(CommandAction.OpenApp("youtube"), result.action)
+    }
+
+    @Test
+    fun hindiDandaDoesNotBreakGreetingRecognitionOrCommandPrefix() {
+        val greeting = engine.process("नमस्ते।")
+        assertEquals(CommandAction.None, greeting.action)
+        assertEquals("وعلیکم السلام۔ ادراک حاضر ہے۔", greeting.message)
+
+        val command = engine.process("नमस्ते। यूट्यूब खोलो")
+        assertEquals(CommandAction.OpenApp("youtube"), command.action)
+    }
+
+    @Test
+    fun trailingHindiDandaDoesNotBreakHindiOpenOrSearchCommands() {
+        val open = engine.process("यूट्यूब खोलो।")
+        assertEquals(CommandAction.OpenApp("youtube"), open.action)
+
+        val search = engine.process("यूट्यूब पर क्रिकेट खोजो।")
+        assertTrue(search.action is CommandAction.OpenUrl)
+        assertTrue((search.action as CommandAction.OpenUrl).url.contains("youtube.com/results"))
+    }
+
+    @Test
     fun greetingIsAHandledOfflineReplyRatherThanAnUnknownCommand() {
         val result = engine.process("السلام علیکم")
         assertEquals(CommandAction.None, result.action)
@@ -47,6 +82,24 @@ class OfflineCommandEngineTest {
         val result = engine.process("do something impossible")
         assertEquals(CommandAction.None, result.action)
         assertTrue(ActionRecoveryPolicy.isUnknownCommand(result.message))
+    }
+
+    @Test
+    fun opensAccessibilitySettingsWhenUserRequestsThatPermissionRoute() {
+        val result = engine.process("Idraak accessibility permission")
+        assertEquals(CommandAction.OpenAccessibilitySettings, result.action)
+    }
+
+    @Test
+    fun opensNotificationAccessSettingsWhenUserRequestsThatRoute() {
+        val result = engine.process("notification access settings kholo")
+        assertEquals(CommandAction.OpenNotificationAccessSettings, result.action)
+    }
+
+    @Test
+    fun opensIdraakAppInfoForGeneralPermissionHelp() {
+        val result = engine.process("ادراک کی اجازتیں کھولو")
+        assertEquals(CommandAction.OpenAppPermissionSettings, result.action)
     }
 
     @Test
@@ -91,6 +144,22 @@ class OfflineCommandEngineTest {
         val action = engine.process("open youtube and search for quantum computing").action
         assertTrue(action is CommandAction.OpenUrl)
         assertTrue((action as CommandAction.OpenUrl).url.contains("quantum+computing"))
+    }
+
+    @Test
+    fun parsesExplicitThenYoutubeSearchInEnglishUrduAndHindi() {
+        val phrases = listOf(
+            "open youtube then search for quantum computing" to "quantum+computing",
+            "open youtube and then search for quantum computing" to "quantum+computing",
+            "youtube kholo phir cricket highlights search karo" to "cricket+highlights",
+            "یوٹیوب کھولو پھر ٹیک خبریں تلاش کرو" to "youtube.com/results",
+            "यूट्यूब खोलो फिर क्रिकेट हाइलाइट्स खोजो" to "youtube.com/results"
+        )
+        phrases.forEach { (phrase, expected) ->
+            val action = engine.process(phrase).action
+            assertTrue("Expected URL action for: $phrase", action is CommandAction.OpenUrl)
+            assertTrue("Unexpected URL for: $phrase", (action as CommandAction.OpenUrl).url.contains(expected))
+        }
     }
 
     @Test

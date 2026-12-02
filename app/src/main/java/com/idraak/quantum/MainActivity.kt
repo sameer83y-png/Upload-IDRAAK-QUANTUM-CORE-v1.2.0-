@@ -28,6 +28,7 @@ import android.widget.FrameLayout
 import android.speech.tts.UtteranceProgressListener
 import com.idraak.quantum.core.AndroidActionExecutor
 import com.idraak.quantum.core.LocalMemoryStore
+import com.idraak.quantum.core.NotificationEventStore
 import com.idraak.quantum.core.ConversationHistoryStore
 import com.idraak.quantum.core.OfflineCommandEngine
 import com.idraak.quantum.core.OnDeviceVoiceController
@@ -40,6 +41,8 @@ import com.idraak.quantum.core.CodeLearningEngine
 import com.idraak.quantum.core.ReminderReceiver
 import com.idraak.quantum.core.ReminderPermissionRecovery
 import com.idraak.quantum.core.IdraakCommandProcessor
+import com.idraak.quantum.core.LauncherShortcutPolicy
+import com.idraak.quantum.core.VoiceBackgroundPolicy
 import java.util.concurrent.Executors
 import java.util.Locale
 import java.util.Calendar
@@ -63,12 +66,14 @@ class MainActivity : FragmentActivity() {
     private var launcherSurface: HomeLauncherView? = null
     private var speechOutput: TextToSpeech? = null
     private var speechOutputReady = false
+    private var greetingPending = true
     // Keep the command result visible after Urdu speech finishes.
     @Volatile private var responseHudState = "idle"
     private var startBackgroundAfterPermission = false
     private var pendingContactCommand: String? = null
     private var isLocked = false
     private var lockOnReturn = false
+    @Volatile private var pendingNotificationAnnouncementIds: List<Long> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -92,6 +97,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
+        greetingPending = true
         IdraakDiagnostics.recordEvent(applicationContext, "main_activity_backgrounded")
         // One-shot voice input belongs to the visible activity. Never leave its
         // microphone capture running after the user backgrounds Idraak.
@@ -343,6 +349,9 @@ class MainActivity : FragmentActivity() {
                         runOnUiThread { launcherSurface?.setState("speaking", "") }
                     }
                     override fun onDone(utteranceId: String?) {
+                        if (utteranceId == "idraak-notification-summary") {
+                            markNotificationSummaryAnnounced()
+                        }
                         runOnUiThread { launcherSurface?.setState(responseHudState, "") }
                     }
                     @Deprecated("Deprecated in Java")
@@ -351,6 +360,7 @@ class MainActivity : FragmentActivity() {
                         runOnUiThread { launcherSurface?.setState(responseHudState, "") }
                     }
                 })
+                runOnUiThread { greetIfPending() }
             } else {
                 IdraakDiagnostics.recordEvent(applicationContext, "expected_device_tts_initialization_unavailable")
             }
@@ -358,7 +368,83 @@ class MainActivity : FragmentActivity() {
         buildDashboard()
         IdraakDiagnostics.recordEvent(applicationContext, "main_dashboard_initialized")
         requestNotificationPermissionIfNeeded()
+        if (shouldStartBackgroundVoice()) {
+            startBackgroundVoice()
+        }
         checkForUpdatesAutomatically()
+    }
+
+    private fun greetIfPending() {
+        if (!greetingPending || !speechOutputReady || isLocked || isFinishing || isDestroyed) return
+        greetingPending = false
+        speakUrdu(
+            "السلام علیکم! کیسے ہیں آپ؟ آج کیا کرنا ہے؟ کوئی کام کروانا ہے یا بس بات کرنی ہے؟ بتائیے، میں سن رہا ہوں۔"
+        )
+        announcePendingNotifications()
+    }
+
+
+    /** Reads newly captured, privacy-filtered notifications when the user returns. */
+    private fun announcePendingNotifications() {
+        if (!speechOutputReady || isLocked || isFinishing || isDestroyed) return
+        val store = NotificationEventStore(applicationContext)
+        try {
+            val pending = store.pending(8)
+            if (pending.isEmpty()) return
+            val message = buildString {
+                append("آپ کی غیر موجودگی میں کچھ نئی اطلاعات آئیں۔ ")
+                pending.forEachIndexed { index, event ->
+                    val time = java.text.SimpleDateFormat("HH:mm", Locale.ROOT)
+                        .format(java.util.Date(event.postedAt))
+                    append("اطلاع ")
+                    append(index + 1)
+                    append("، وقت ")
+                    append(time)
+                    append("، ایپ ")
+                    append(event.appLabel)
+                    append("۔ ")
+                    append(event.title)
+                    if (event.body.isNotBlank()) {
+                        append("۔ ")
+                        append(event.body)
+                    }
+                    append("۔ ")
+                }
+                if (pending.size == 8) append("مزید اطلاعات محفوظ ہو سکتی ہیں۔ ")
+            }
+            pendingNotificationAnnouncementIds = pending.map { it.id }
+            val result = speechOutput?.speak(
+                message,
+                TextToSpeech.QUEUE_ADD,
+                null,
+                "idraak-notification-summary"
+            ) ?: TextToSpeech.ERROR
+            if (result != TextToSpeech.SUCCESS) {
+                pendingNotificationAnnouncementIds = emptyList()
+                IdraakDiagnostics.recordEvent(applicationContext, "notification.summary_speech_rejected")
+            }
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "notification.summary", error)
+        } finally {
+            store.close()
+        }
+    }
+
+    /** Marks notification entries only after Android TTS confirms the full summary finished. */
+    private fun markNotificationSummaryAnnounced() {
+        val ids = pendingNotificationAnnouncementIds
+        if (ids.isEmpty()) return
+        try {
+            val store = NotificationEventStore(applicationContext)
+            try {
+                store.markAnnounced(ids)
+                pendingNotificationAnnouncementIds = emptyList()
+            } finally {
+                store.close()
+            }
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "notification.summary_mark_announced", error)
+        }
     }
 
     /**
@@ -416,216 +502,301 @@ class MainActivity : FragmentActivity() {
 
     private fun buildDashboard() {
         val preferences = getSharedPreferences("idraak_settings", MODE_PRIVATE)
-        val accent = preferences.getInt("accent", Color.rgb(67, 218, 255))
-        val background = preferences.getInt("background", Color.rgb(5, 10, 23))
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(28, 34, 28, 28)
-            setBackgroundColor(Color.TRANSPARENT)
-        }
 
-        root.addView(TextView(this).apply {
-            text = "IDRAAK LIVE"
-            textSize = 34f
-            setTextColor(accent)
-            gravity = Gravity.CENTER
-            letterSpacing = 0.22f
-        }, matchWrap())
-
-        root.addView(TextView(this).apply {
-            text = "QUANTUM CORE  •  PERSONAL AI"
-            textSize = 10f
-            setTextColor(Color.LTGRAY)
-            gravity = Gravity.CENTER
-            setPadding(0, 8, 0, 26)
-        }, matchWrap())
-
-        root.addView(Button(this).apply {
-            text = "⚙  SETTINGS"
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(24, 42, 65))
-            setOnClickListener {
-                startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
-            }
-        }, matchWrap().apply { topMargin = 8; bottomMargin = 14 })
-
-        root.addView(TextView(this).apply {
-            text = "LOCAL CORE  •  LIVE HUD  •  MEMORY READY"
-            textSize = 10f
-            setTextColor(Color.rgb(105, 235, 178))
-            gravity = Gravity.CENTER
-            setPadding(0, 4, 0, 14)
-        }, matchWrap())
-
-        commandInput = EditText(this).apply {
-            hint = "اپنا حکم یہاں لکھیں…"
-            setHintTextColor(Color.GRAY)
-            setTextColor(Color.WHITE)
-            textSize = 16f
-            setSingleLine(true)
-            setPadding(18, 15, 18, 15)
-            setBackgroundColor(Color.rgb(22, 34, 54))
-        }
-        root.addView(commandInput, matchWrap())
-
-        root.addView(Button(this).apply {
-            text = "RUN COMMAND  /  حکم چلائیں"
-            setTextColor(Color.BLACK)
-            setBackgroundColor(accent)
-            setOnClickListener { executeCommand(commandInput.text.toString()) }
-        }, matchWrap().apply { topMargin = 12 })
-
-        root.addView(Button(this).apply {
-            text = "🎙  OFFLINE VOICE  •  اردو"
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(25, 54, 82))
-            setOnClickListener { startVoiceInput() }
-        }, matchWrap().apply { topMargin = 10 })
-        root.addView(Button(this).apply {
-            text = "🎧  START BACKGROUND IDRAAK"
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(24, 76, 64))
-            setOnClickListener { startBackgroundVoice() }
-        }, matchWrap().apply { topMargin = 8 })
-        root.addView(Button(this).apply {
-            text = "STOP BACKGROUND LISTENING"
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(82, 42, 48))
-            setOnClickListener { stopBackgroundVoice() }
-        }, matchWrap().apply { topMargin = 6 })
-        root.addView(Button(this).apply {
-            text = "CHAT HISTORY  /  پچھلی گفتگو"
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(35, 48, 70))
-            setOnClickListener { showConversationHistory() }
-        }, matchWrap().apply { topMargin = 8 })
-
+        // These backing objects are retained for command execution and spoken status.
+        // They are deliberately not attached to the home surface: the launcher has no text.
+        commandInput = EditText(this)
         responseView = TextView(this).apply {
-            text = "السلام علیکم۔ اپنا حکم لکھیں یا دستیاب آف لائن وائس انجن سے بولیں۔"
-            textSize = 15f
-            setTextColor(Color.WHITE)
-            setPadding(6, 24, 6, 0)
-            gravity = Gravity.CENTER
-        }
-        root.addView(TextView(this).apply {
-            text = "SMART SUGGESTIONS"
-            textSize = 11f
-            setTextColor(accent)
-            gravity = Gravity.CENTER
-            setPadding(0, 24, 0, 8)
-        }, matchWrap())
-
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        val connectedLabels = try {
-            val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-            packageManager.queryIntentActivities(launcherIntent, 0)
-                .filter { it.activityInfo.packageName in com.idraak.quantum.core.AppPluginRegistry.connectedPackages(this) }
-                .map { it.loadLabel(packageManager).toString() }
-        } catch (error: Exception) {
-            IdraakDiagnostics.recordNonFatal(applicationContext, "dashboard.connected_apps", error)
-            emptyList()
-        }
-        val batteryIntent = try {
-            registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        } catch (error: Exception) {
-            IdraakDiagnostics.recordNonFatal(applicationContext, "dashboard.battery_status", error)
-            null
-        }
-        val batteryLevel = batteryIntent?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
-        val batteryScale = batteryIntent?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1) ?: -1
-        val batteryPercent = if (batteryLevel >= 0 && batteryScale > 0) {
-            (batteryLevel * 100) / batteryScale
-        } else {
-            null
-        }
-        val networkConnected = try {
-            val connectivity = getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
-            val activeNetwork = connectivity.activeNetwork
-            val capabilities = activeNetwork?.let(connectivity::getNetworkCapabilities)
-            capabilities?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
-                capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-        } catch (error: Exception) {
-            IdraakDiagnostics.recordNonFatal(applicationContext, "dashboard.network_status", error)
-            false
-        }
-        val suggestionCategories = com.idraak.quantum.core.CommandSuggestionEngine.dashboardSuggestions(
-            hour,
-            IdraakAccessibilityService.isConnected(),
-            connectedLabels,
-            batteryPercent,
-            networkConnected
-        )
-        suggestionCategories.forEach { category ->
-            root.addView(TextView(this).apply {
-                text = category.title
-                textSize = 12f
-                setTextColor(accent)
-                setPadding(0, 14, 0, 4)
-            }, matchWrap())
-            category.suggestions.forEach { suggestion ->
-                root.addView(Button(this).apply {
-                    text = suggestion.title
-                    setTextColor(Color.WHITE)
-                    setBackgroundColor(Color.rgb(20, 38, 60))
-                    setOnClickListener {
-                        commandInput.setText(suggestion.command)
-                        executeCommand(suggestion.command)
-                    }
-                }, matchWrap().apply { topMargin = 5 })
-            }
+            text = ""
+            visibility = View.GONE
         }
 
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            root.addView(Button(this).apply {
-                text = "ENABLE VOICE INPUT"
-                setOnClickListener { startVoiceInput() }
-            }, matchWrap().apply { topMargin = 6 })
+        val frame = FrameLayout(this).apply {
+            setBackgroundColor(Color.rgb(5, 10, 23))
+            isFocusable = true
+            isFocusableInTouchMode = true
         }
-
-        root.addView(responseView, matchWrap())
-
-        root.addView(TextView(this).apply {
-            text = "PRIVATE • ON-DEVICE MEMORY • PERMISSION-AWARE CONTROL"
-            textSize = 9f
-            setTextColor(Color.rgb(115, 135, 160))
-            gravity = Gravity.CENTER
-            setPadding(0, 34, 0, 0)
-        }, matchWrap())
-
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            setBackgroundColor(Color.TRANSPARENT)
-            addView(root)
-        }
-        val contentFrame = FrameLayout(this)
+        launcherSurface = HomeLauncherView(this)
         var swipeStartY = 0f
-        scroll.setOnTouchListener { _, event ->
+        launcherSurface?.setOnTouchListener { _, event ->
             when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> swipeStartY = event.y
+                MotionEvent.ACTION_DOWN -> {
+                    swipeStartY = event.y
+                    true
+                }
                 MotionEvent.ACTION_UP -> {
                     val distance = swipeStartY - event.y
                     if (distance > 90f * resources.displayMetrics.density) {
-                        showAppDrawer(frame = contentFrame)
-                        return@setOnTouchListener true
+                        showAppDrawer(frame)
                     }
+                    true
                 }
+                MotionEvent.ACTION_CANCEL -> true
+                else -> true
             }
-            false
         }
-        val frame = contentFrame
-        launcherSurface = HomeLauncherView(this)
-        frame.addView(launcherSurface, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        ))
-        frame.addView(scroll, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        ))
+        frame.addView(
+            launcherSurface,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        addMovableLauncherIcon(
+            frame = frame,
+            iconResource = android.R.drawable.ic_menu_preferences,
+            description = "Idraak settings",
+            preferenceKey = "launcher_settings",
+            alignBottom = false
+        ) {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
+        addMovableLauncherIcon(
+            frame = frame,
+            iconResource = android.R.drawable.ic_menu_sort_by_size,
+            description = "Open app drawer",
+            preferenceKey = "launcher_apps",
+            alignBottom = true
+        ) {
+            showAppDrawer(frame)
+        }
+
+        preferences.getStringSet("launcher_pinned_packages", emptySet())
+            .orEmpty()
+            .toList()
+            .sorted()
+            .forEachIndexed { index, packageName ->
+                addPinnedAppShortcut(frame, packageName, index)
+            }
+
         setContentView(frame)
     }
 
+    /**
+     * Small round launcher shortcuts can be dragged anywhere on the home screen.
+     * Their positions are stored locally in dp so the user can arrange the launcher
+     * without relying on text labels or a touchscreen for normal assistant use.
+     */
+    private fun addMovableLauncherIcon(
+        frame: FrameLayout,
+        iconResource: Int,
+        description: String,
+        preferenceKey: String,
+        alignBottom: Boolean,
+        onActivate: () -> Unit
+    ) {
+        val density = resources.displayMetrics.density
+        val size = (56f * density).toInt()
+        val margin = 20f * density
+        val preferences = getSharedPreferences("idraak_settings", MODE_PRIVATE)
+        val savedX = preferences.getFloat("$preferenceKey.x", Float.NaN)
+        val savedY = preferences.getFloat("$preferenceKey.y", Float.NaN)
+
+        val button = android.widget.ImageButton(this).apply {
+            contentDescription = description
+            setImageResource(iconResource)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding((14 * density).toInt(), (14 * density).toInt(),
+                (14 * density).toInt(), (14 * density).toInt())
+            setColorFilter(preferences.getInt("accent", Color.rgb(67, 218, 255)))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(0xCC0A1930.toInt())
+                setStroke((1.5f * density).toInt().coerceAtLeast(1),
+                    preferences.getInt("accent", Color.rgb(67, 218, 255)))
+            }
+            setOnClickListener { onActivate() }
+        }
+        frame.addView(button, FrameLayout.LayoutParams(size, size))
+
+        button.post {
+            val maxX = (frame.width - size).coerceAtLeast(0).toFloat()
+            val maxY = (frame.height - size).coerceAtLeast(0).toFloat()
+            button.x = if (!savedX.isNaN()) (savedX * density).coerceIn(0f, maxX)
+                else (maxX - margin).coerceAtLeast(0f)
+            button.y = if (!savedY.isNaN()) (savedY * density).coerceIn(0f, maxY)
+                else if (alignBottom) (maxY - margin).coerceAtLeast(0f) else margin
+        }
+
+        var downRawX = 0f
+        var downRawY = 0f
+        var originX = 0f
+        var originY = 0f
+        var moved = false
+        button.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    originX = view.x
+                    originY = view.y
+                    moved = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downRawX
+                    val dy = event.rawY - downRawY
+                    if (kotlin.math.abs(dx) > 5f * density ||
+                        kotlin.math.abs(dy) > 5f * density
+                    ) moved = true
+                    if (moved) {
+                        view.x = (originX + dx).coerceIn(
+                            0f, (frame.width - view.width).coerceAtLeast(0).toFloat()
+                        )
+                        view.y = (originY + dy).coerceIn(
+                            0f, (frame.height - view.height).coerceAtLeast(0).toFloat()
+                        )
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (moved) {
+                        preferences.edit()
+                            .putFloat("$preferenceKey.x", view.x / density)
+                            .putFloat("$preferenceKey.y", view.y / density)
+                            .apply()
+                    } else {
+                        view.performClick()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> true
+                else -> false
+            }
+        }
+    }
+
+    /**
+     * Adds a user-pinned installed app as a round, draggable home shortcut.
+     * The package name and position are stored locally; the app is re-resolved
+     * through PackageManager each time so stale shortcuts never crash the launcher.
+     */
+    private fun addPinnedAppShortcut(frame: FrameLayout, packageName: String, slot: Int) {
+        val viewTag = "idraak_pinned_app:$packageName"
+        if (frame.findViewWithTag<View>(viewTag) != null) return
+
+        val appInfo = try {
+            packageManager.getApplicationInfo(packageName, 0)
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordEvent(applicationContext, "launcher.pinned_app_unavailable")
+            return
+        }
+        val label = try {
+            packageManager.getApplicationLabel(appInfo).toString()
+        } catch (_: Exception) {
+            packageName
+        }
+        val icon = try {
+            packageManager.getApplicationIcon(appInfo)
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "launcher.pinned_app_icon", error)
+            return
+        }
+
+        val density = resources.displayMetrics.density
+        val size = (56f * density).toInt()
+        val margin = 20f * density
+        val preferences = getSharedPreferences("idraak_settings", MODE_PRIVATE)
+        val positionKey = LauncherShortcutPolicy.preferenceKey(packageName)
+        val savedX = preferences.getFloat("$positionKey.x", Float.NaN)
+        val savedY = preferences.getFloat("$positionKey.y", Float.NaN)
+        val button = android.widget.ImageButton(this).apply {
+            this.tag = viewTag
+            contentDescription = "$label app shortcut"
+            setImageDrawable(icon)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding((12 * density).toInt(), (12 * density).toInt(),
+                (12 * density).toInt(), (12 * density).toInt())
+            setColorFilter(Color.WHITE)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(0xCC0A1930.toInt())
+                setStroke((1.5f * density).toInt().coerceAtLeast(1),
+                    preferences.getInt("accent", Color.rgb(67, 218, 255)))
+            }
+            setOnClickListener {
+                val launch = packageManager.getLaunchIntentForPackage(packageName)
+                if (launch == null) {
+                    android.widget.Toast.makeText(
+                        this@MainActivity, "App shortcut is no longer available.",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    try {
+                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(launch)
+                    } catch (error: Exception) {
+                        IdraakDiagnostics.recordNonFatal(applicationContext, "launcher.pinned_app_launch", error)
+                        android.widget.Toast.makeText(
+                            this@MainActivity, "Could not open $label.",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+        }
+        frame.addView(button, FrameLayout.LayoutParams(size, size))
+        button.post {
+            val maxX = (frame.width - size).coerceAtLeast(0).toFloat()
+            val maxY = (frame.height - size).coerceAtLeast(0).toFloat()
+            val rows = ((maxY - margin).coerceAtLeast(0f) / (size + margin))
+                .toInt().coerceAtLeast(1) + 1
+            val column = slot / rows
+            val row = slot % rows
+            button.x = if (!savedX.isNaN()) (savedX * density).coerceIn(0f, maxX)
+                else (margin + column * (size + margin)).coerceIn(0f, maxX)
+            button.y = if (!savedY.isNaN()) (savedY * density).coerceIn(0f, maxY)
+                else (margin + row * (size + margin)).coerceIn(0f, maxY)
+        }
+
+        var downRawX = 0f
+        var downRawY = 0f
+        var originX = 0f
+        var originY = 0f
+        var moved = false
+        button.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    originX = view.x
+                    originY = view.y
+                    moved = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downRawX
+                    val dy = event.rawY - downRawY
+                    if (kotlin.math.abs(dx) > 5f * density ||
+                        kotlin.math.abs(dy) > 5f * density
+                    ) moved = true
+                    if (moved) {
+                        view.x = (originX + dx).coerceIn(
+                            0f, (frame.width - view.width).coerceAtLeast(0).toFloat()
+                        )
+                        view.y = (originY + dy).coerceIn(
+                            0f, (frame.height - view.height).coerceAtLeast(0).toFloat()
+                        )
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (moved) {
+                        preferences.edit()
+                            .putFloat("$positionKey.x", view.x / density)
+                            .putFloat("$positionKey.y", view.y / density)
+                            .apply()
+                    } else {
+                        view.performClick()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> true
+                else -> false
+            }
+        }
+    }
 
     /**
      * Opens the installed-app drawer from an upward swipe on the launcher surface.
@@ -656,7 +827,7 @@ class MainActivity : FragmentActivity() {
         overlay.addView(header)
 
         val hint = TextView(this).apply {
-            text = "Installed apps on this phone"
+            text = "Installed apps • tap to open • long-press to add to home"
             textSize = 12f
             setTextColor(Color.LTGRAY)
             setPadding(2, 8, 2, 14)
@@ -680,6 +851,37 @@ class MainActivity : FragmentActivity() {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(10, 9, 10, 9)
                 setBackgroundColor(Color.rgb(17, 30, 47))
+                setOnLongClickListener {
+                    val settings = getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                    val existing = settings.getStringSet("launcher_pinned_packages", emptySet())
+                        .orEmpty().toSet()
+                    if (packageName in existing) {
+                        android.widget.Toast.makeText(
+                            this@MainActivity, "Already on the Idraak home screen.",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    } else {
+                        val updated = LauncherShortcutPolicy.add(
+                            existing, packageName, this@MainActivity.packageName
+                        )
+                        if (updated == null) {
+                            android.widget.Toast.makeText(
+                                this@MainActivity, "Home screen shortcut limit reached.",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            settings.edit().putStringSet(
+                                "launcher_pinned_packages", HashSet(updated)
+                            ).apply()
+                            addPinnedAppShortcut(frame, packageName, updated.indexOf(packageName))
+                            android.widget.Toast.makeText(
+                                this@MainActivity, "Added app to the home screen.",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                    true
+                }
                 setOnClickListener {
                     val launch = packageManager.getLaunchIntentForPackage(packageName)
                     if (launch != null) {
@@ -750,7 +952,33 @@ class MainActivity : FragmentActivity() {
         voiceController?.start()
     }
 
+    /** Background microphone listening is opt-in; a permission grant alone never enables it. */
+    private fun isBackgroundVoiceEnabled(): Boolean =
+        getSharedPreferences("idraak_settings", MODE_PRIVATE)
+            .getBoolean("voice_background_enabled", false)
+
+    private fun shouldStartBackgroundVoice(): Boolean =
+        VoiceBackgroundPolicy.shouldAutoStart(
+            enabled = isBackgroundVoiceEnabled(),
+            unlocked = !isLocked,
+            microphoneGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED,
+            microphonePrompted = getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                .getBoolean("voice_microphone_prompted", false),
+            notificationPermissionRequired = Build.VERSION.SDK_INT >= 33,
+            notificationGranted = Build.VERSION.SDK_INT < 33 ||
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+
     private fun startBackgroundVoice() {
+        // This method is called only by an explicit start request or an enabled auto-start path.
+        // Persist intent before requesting permission so the grant callback can verify it.
+        getSharedPreferences("idraak_settings", MODE_PRIVATE)
+            .edit()
+            .putBoolean("voice_background_enabled", true)
+            .putBoolean("voice_microphone_prompted", true)
+            .apply()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             startBackgroundAfterPermission = true
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MICROPHONE)
@@ -770,6 +998,8 @@ class MainActivity : FragmentActivity() {
 
     private fun stopBackgroundVoice() {
         try {
+            getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                .edit().putBoolean("voice_background_enabled", false).apply()
             stopService(Intent(this, com.idraak.quantum.core.IdraakWakeWordService::class.java))
             responseView.text = "پس منظر میں سننا بند کرنے کی درخواست بھیج دی گئی۔"
         } catch (error: Exception) {
@@ -788,6 +1018,7 @@ class MainActivity : FragmentActivity() {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 ReminderPermissionRecovery.restorePendingIfAllowed(this)
             }
+            if (shouldStartBackgroundVoice()) startBackgroundVoice()
             return
         }
         if (requestCode == REQUEST_CONTACTS) {
@@ -804,7 +1035,7 @@ class MainActivity : FragmentActivity() {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 if (startBackgroundAfterPermission) {
                     startBackgroundAfterPermission = false
-                    startBackgroundVoice()
+                    if (shouldStartBackgroundVoice()) startBackgroundVoice()
                 } else {
                     voiceController?.start()
                 }
@@ -1161,7 +1392,13 @@ class MainActivity : FragmentActivity() {
         super.onResume()
         // SettingsActivity may have changed the selected voice, speed, or pitch.
         // Re-apply them when the dashboard becomes active again.
-        if (speechOutputReady) applySavedSpeechSettings()
+        if (speechOutputReady) {
+            applySavedSpeechSettings()
+            greetIfPending()
+        }
+        if (shouldStartBackgroundVoice()) {
+            startBackgroundVoice()
+        }
         // Re-arm reminders that fired while notification permission was disabled.
         ReminderPermissionRecovery.restorePendingIfAllowed(this)
         if (!isLocked && ::responseView.isInitialized) {

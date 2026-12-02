@@ -27,7 +27,9 @@ import com.k2fsa.sherpa.onnx.KeywordSpotterConfig
 import com.k2fsa.sherpa.onnx.OnlineModelConfig
 import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -38,9 +40,12 @@ class IdraakWakeWordService : Service() {
     @Volatile private var active = false
     private val stopping = AtomicBoolean(false)
     @Volatile private var recorder: AudioRecord? = null
+    @Volatile private var wakeWordModelManager: WakeWordModelManager? = null
     @Volatile private var spotter: KeywordSpotter? = null
     @Volatile private var wakeStream: com.k2fsa.sherpa.onnx.OnlineStream? = null
     @Volatile private var voiceController: OnDeviceVoiceController? = null
+    @Volatile private var conversationalCapture = false
+    @Volatile private var commandDetectedInCapture = false
     private var tts: TextToSpeech? = null
     @Volatile private var ttsReady = false
     @Volatile private var ttsInitialized = false
@@ -51,6 +56,7 @@ class IdraakWakeWordService : Service() {
     @Volatile private var neuralTts: OfflineUrduNeuralTts? = null
     @Volatile private var neuralTrack: AudioTrack? = null
     @Volatile private var neuralFailedForSession = false
+    @Volatile private var progressSpeechLatch: CountDownLatch? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -71,16 +77,30 @@ class IdraakWakeWordService : Service() {
                         override fun onStart(utteranceId: String?) = Unit
 
                         override fun onDone(utteranceId: String?) {
+                            if (!VoiceUtterancePolicy.shouldResumeListening(utteranceId)) {
+                                // Progress speech runs inside command execution. It must not
+                                // release the final-reply speech latch or restart microphone capture.
+                                progressSpeechLatch?.countDown()
+                                return
+                            }
                             finishSpeechAndResumeListening()
                         }
 
                         @Deprecated("Deprecated in Java")
                         override fun onError(utteranceId: String?) {
+                            if (!VoiceUtterancePolicy.shouldResumeListening(utteranceId)) {
+                                progressSpeechLatch?.countDown()
+                                return
+                            }
                             IdraakDiagnostics.recordEvent(applicationContext, "expected_wake_service_tts_utterance_failed")
                             finishSpeechAndResumeListening()
                         }
 
                         override fun onError(utteranceId: String?, errorCode: Int) {
+                            if (!VoiceUtterancePolicy.shouldResumeListening(utteranceId)) {
+                                progressSpeechLatch?.countDown()
+                                return
+                            }
                             IdraakDiagnostics.recordEvent(applicationContext, "expected_wake_service_tts_utterance_failed")
                             finishSpeechAndResumeListening()
                         }
@@ -116,12 +136,28 @@ class IdraakWakeWordService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                .edit().putBoolean("voice_background_enabled", false).apply()
             stopAssistant()
+            return START_NOT_STICKY
+        }
+        if (!VoiceBackgroundPolicy.shouldAcceptServiceStart(
+                getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                    .getBoolean("voice_background_enabled", false)
+            )
+        ) {
+            IdraakDiagnostics.recordEvent(
+                applicationContext,
+                "voice_service_start_blocked_by_user_preference"
+            )
+            stopSelf()
             return START_NOT_STICKY
         }
         if (active) return START_STICKY
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            IdraakDiagnostics.recordEvent(applicationContext, "expected_voice_start_microphone_permission_missing")
+            getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                .edit().putBoolean("voice_background_enabled", false).apply()
+            IdraakDiagnostics.recordEvent(applicationContext, "voice_service_start_rejected_microphone_permission_missing")
             stopSelf()
             return START_NOT_STICKY
         }
@@ -133,7 +169,10 @@ class IdraakWakeWordService : Service() {
                 startForeground(NOTIFICATION_ID, notification)
             }
         } catch (error: Exception) {
+            getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                .edit().putBoolean("voice_background_enabled", false).apply()
             IdraakDiagnostics.recordNonFatal(applicationContext, "voice.foreground_start", error)
+            IdraakDiagnostics.recordEvent(applicationContext, "voice_service_start_failed_foreground")
             stopSelf()
             return START_NOT_STICKY
         }
@@ -157,7 +196,18 @@ class IdraakWakeWordService : Service() {
         // owns the next listener restart. The old worker must not stop the service.
         var commandHandoffStarted = false
         try {
-            val files = WakeWordModelManager(this).prepare()
+            val modelManager = WakeWordModelManager(this)
+            wakeWordModelManager = modelManager
+            if (stopping.get()) {
+                modelManager.cancel()
+                return
+            }
+            val files = try {
+                modelManager.prepare()
+            } finally {
+                if (wakeWordModelManager === modelManager) wakeWordModelManager = null
+            }
+            IdraakDiagnostics.recordEvent(applicationContext, "wake_word_model_files_ready")
             if (stopping.get()) return
             val model = OnlineModelConfig(
                 transducer = OnlineTransducerModelConfig(
@@ -179,9 +229,32 @@ class IdraakWakeWordService : Service() {
             ))
             kws = createdSpotter
             spotter = createdSpotter
+            IdraakDiagnostics.recordEvent(applicationContext, "wake_word_spotter_initialized")
             val activeSpotter = createdSpotter
-            val createdStream = activeSpotter.createStream()
-                ?: throw IllegalStateException("Wake phrase stream could not be created.")
+            IdraakDiagnostics.recordEvent(applicationContext, "wake_word_stream_creation_started")
+            val keywordLine = WakePhraseTokenPolicy.normalizeKeywordLine(
+                files.keywords.readText()
+            ) ?: throw IllegalStateException(
+                "Installed wake phrase file is empty or malformed."
+            )
+            // Use the exact keyword line validated against this model's vocabulary.
+            // Avoid the no-argument Sherpa overload: it previously failed during native
+            // OnlineStream construction on the target Android 9 device. The explicit
+            // overload is the only supported path for Idraak's generated wake phrase.
+            val createdStream = try {
+                createValidatedWakeStream(activeSpotter, keywordLine)
+            } catch (streamError: Exception) {
+                IdraakDiagnostics.recordNonFatal(
+                    applicationContext,
+                    "voice.wake_word_explicit_stream",
+                    streamError
+                )
+                throw IllegalStateException(
+                    "Sherpa could not create a usable wake-word stream from the validated Idraak keyword line.",
+                    streamError
+                )
+            }
+            IdraakDiagnostics.recordEvent(applicationContext, "wake_word_stream_created")
             stream = createdStream
             wakeStream = createdStream
             val activeStream = createdStream
@@ -199,16 +272,21 @@ class IdraakWakeWordService : Service() {
             audio.startRecording()
             updateNotification("Idraak is listening for its wake phrase")
             val buffer = ShortArray(SAMPLE_RATE / 10)
+            var consecutiveEmptyReads = 0
             while (!stopping.get()) {
                 val count = audio.read(buffer, 0, buffer.size)
                 when (AudioReadPolicy.classify(count)) {
                     AudioReadPolicy.Outcome.FAILURE ->
                         throw IllegalStateException("Microphone read failed (code $count).")
                     AudioReadPolicy.Outcome.RETRY -> {
+                        consecutiveEmptyReads++
+                        if (!AudioReadPolicy.shouldRetryEmptyRead(consecutiveEmptyReads)) {
+                            throw IllegalStateException("Microphone repeatedly returned empty audio.")
+                        }
                         if (!AudioReadPolicy.pauseBeforeRetry()) break
                         else continue
                     }
-                    AudioReadPolicy.Outcome.PROCESS -> Unit
+                    AudioReadPolicy.Outcome.PROCESS -> consecutiveEmptyReads = 0
                 }
                 val samples = FloatArray(count) { buffer[it] / 32768.0f }
                 activeStream.acceptWaveform(samples, SAMPLE_RATE)
@@ -229,6 +307,7 @@ class IdraakWakeWordService : Service() {
                         activeSpotter.release()
                         kws = null
                         commandHandoffStarted = true
+                        conversationalCapture = true
                         try {
                             captureCommand()
                         } catch (error: Exception) {
@@ -266,6 +345,23 @@ class IdraakWakeWordService : Service() {
         }
     }
 
+    private fun createValidatedWakeStream(
+        activeSpotter: KeywordSpotter,
+        explicitKeywords: String?
+    ): com.k2fsa.sherpa.onnx.OnlineStream {
+        val created = if (explicitKeywords == null) {
+            activeSpotter.createStream()
+        } else {
+            activeSpotter.createStream(explicitKeywords)
+        }
+        if (!WakeWordNativeHandlePolicy.isUsable(created.ptr)) {
+            // Do not leak a Kotlin wrapper whose native stream was not initialized.
+            try { created.release() } catch (_: Exception) { }
+            throw IllegalStateException("Sherpa returned an unusable wake-word stream (native pointer is zero).")
+        }
+        return created
+    }
+
     private fun stopWakeRecorder(
         audio: AudioRecord,
         stream: com.k2fsa.sherpa.onnx.OnlineStream,
@@ -278,9 +374,11 @@ class IdraakWakeWordService : Service() {
 
     private fun captureCommand() {
         if (stopping.get()) return
+        commandDetectedInCapture = false
         val controller = OnDeviceVoiceController(
             this,
             onText = { text ->
+                commandDetectedInCapture = true
                 processRecognizedCommand(text)
             },
             onStatus = { status ->
@@ -290,8 +388,14 @@ class IdraakWakeWordService : Service() {
                 voiceController?.destroy()
                 voiceController = null
                 if (!stopping.get()) {
+                    // After one wake phrase, keep taking turns without requiring the
+                    // user to repeat "Idraak". Silence returns the service to wake-word mode.
+                    if (!commandDetectedInCapture) conversationalCapture = false
                     restartRequested.set(true)
-                    if (!speechPending.get()) restartWakeWordListening()
+                    if (!speechPending.get()) {
+                        if (conversationalCapture) finishSpeechAndResumeListening()
+                        else restartWakeWordListening()
+                    }
                 }
             }
         )
@@ -323,7 +427,9 @@ class IdraakWakeWordService : Service() {
         if (text.isBlank() || stopping.get()) return
 
         val processor = try {
-            IdraakCommandProcessor(applicationContext)
+            IdraakCommandProcessor(applicationContext) { state, _ ->
+                if (state == "executing") announceExecutionProgress()
+            }
         } catch (error: Exception) {
             IdraakDiagnostics.recordNonFatal(applicationContext, "voice.processor_initialization", error)
             if (!stopping.get()) {
@@ -362,6 +468,41 @@ class IdraakWakeWordService : Service() {
         if (!stopping.get()) {
             speak(reply)
             updateNotification("Command processed. Listening for 'Idraak' again.")
+        }
+    }
+
+    /**
+     * Announce the action before executing it. The command worker waits briefly for
+     * speech completion so the final result does not cut the progress message off.
+     */
+    private fun announceExecutionProgress() {
+        if (stopping.get()) return
+        updateNotification("آپ کا حکم سمجھ گیا ہوں؛ اب اس پر عمل کر رہا ہوں۔")
+        val engine = tts ?: return
+        if (!ttsInitialized || !ttsReady) return
+        val latch = CountDownLatch(1)
+        progressSpeechLatch = latch
+        val result = try {
+            engine.speak(
+                "آپ کا حکم سمجھ گیا ہوں۔ اب اس پر عمل کر رہا ہوں۔",
+                TextToSpeech.QUEUE_FLUSH,
+                null,
+                "idraak-execution-progress"
+            )
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "voice.progress_speech", error)
+            TextToSpeech.ERROR
+        }
+        if (result == TextToSpeech.ERROR) {
+            if (progressSpeechLatch === latch) progressSpeechLatch = null
+            return
+        }
+        try {
+            latch.await(8, TimeUnit.SECONDS)
+        } catch (error: InterruptedException) {
+            Thread.currentThread().interrupt()
+        } finally {
+            if (progressSpeechLatch === latch) progressSpeechLatch = null
         }
     }
 
@@ -572,7 +713,11 @@ class IdraakWakeWordService : Service() {
     private fun finishSpeechAndResumeListening() {
         speechPending.set(false)
         if (restartRequested.get() && !stopping.get()) {
-            restartWakeWordListening()
+            if (conversationalCapture) {
+                if (restartRequested.compareAndSet(true, false)) captureCommand()
+            } else {
+                restartWakeWordListening()
+            }
         }
     }
 
@@ -590,9 +735,16 @@ class IdraakWakeWordService : Service() {
     private fun stopAssistant() {
         if (!stopping.compareAndSet(false, true)) return
         active = false
+        // The service is no longer available after this path (user stop, startup failure,
+        // worker failure, or destruction). Keep Settings status aligned with reality.
+        getSharedPreferences("idraak_settings", MODE_PRIVATE)
+            .edit().putBoolean("voice_background_enabled", false).apply()
         IdraakDiagnostics.recordEvent(applicationContext, "voice_service_stopped")
         voiceController?.destroy()
         voiceController = null
+        // Stop any first-run model download/extraction immediately; the worker still
+        // owns and releases its native audio/model handles through its finally block.
+        wakeWordModelManager?.cancel()
         // The wake-word worker owns AudioRecord, OnlineStream, and KeywordSpotter.
         // Stop the blocking read here, but let the worker's finally block release native
         // resources exactly once after it has exited the decode/read loop.

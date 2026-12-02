@@ -9,6 +9,8 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.CancellationException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Downloads and safely extracts the official sherpa-onnx English KWS model once. */
 class WakeWordModelManager(context: Context) {
@@ -17,6 +19,8 @@ class WakeWordModelManager(context: Context) {
     private val modelDir = File(root, MODEL_DIR)
     private val archive = File(root, "kws-model.tar.bz2")
     private val partial = File(root, "kws-model.tar.bz2.part")
+    private val cancelRequested = AtomicBoolean(false)
+    @Volatile private var activeConnection: HttpURLConnection? = null
 
     data class ModelFiles(
         val encoder: File, val decoder: File, val joiner: File,
@@ -26,20 +30,61 @@ class WakeWordModelManager(context: Context) {
     @Synchronized
     fun prepare(): ModelFiles {
         return try {
+            checkNotCancelled()
             root.mkdirs()
-            if (modelDir.isDirectory) installIdraakWakePhrase()
-            findFiles()?.let { return it }
+            recoverPreviousModel()
+
+            // Reuse a cached model only when all required model files are present.
+            // Previously, any existing directory triggered custom-keyword installation
+            // before checking for tokens.txt. A partial/corrupt cache without that file
+            // threw immediately and permanently blocked the normal redownload recovery.
+            if (findFiles() != null) {
+                installIdraakWakePhrase()
+                return findFiles()
+                    ?: throw IllegalStateException("Wake-word model files became incomplete.")
+            }
+
+            // A partial cache is recoverable: download and atomically replace it rather
+            // than trying to configure a wake phrase against a missing vocabulary.
             download()
             extract()
             installIdraakWakePhrase()
             findFiles() ?: throw IllegalStateException("Wake-word model files are incomplete.")
         } catch (error: Exception) {
-            IdraakDiagnostics.recordNonFatal(appContext, "voice.wake_word_model_prepare", error)
+            if (error !is CancellationException) {
+                IdraakDiagnostics.recordNonFatal(appContext, "voice.wake_word_model_prepare", error)
+            }
             throw error
         }
     }
 
+    /** Cancels a pending download/extraction without waiting for prepare() monitor. */
+    fun cancel() {
+        cancelRequested.set(true)
+        try { activeConnection?.disconnect() } catch (_: Exception) { }
+    }
+
+    private fun checkNotCancelled() {
+        if (cancelRequested.get() || Thread.currentThread().isInterrupted) {
+            throw CancellationException("Wake-word model preparation was cancelled.")
+        }
+    }
+
+    /** Restore the last valid model if the process stopped during a directory swap. */
+    private fun recoverPreviousModel() {
+        val backup = File(root, "wake-word-model.backup")
+        if (!backup.exists()) return
+        if (!modelDir.exists()) {
+            if (!backup.renameTo(modelDir)) {
+                throw IllegalStateException("Could not restore the previous wake-word model.")
+            }
+        } else {
+            backup.deleteRecursively()
+        }
+    }
+
     private fun download() {
+        checkNotCancelled()
         partial.delete()
         val connection = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
             connectTimeout = 20000
@@ -47,8 +92,11 @@ class WakeWordModelManager(context: Context) {
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "Idraak-Quantum")
         }
+        activeConnection = connection
         try {
+            checkNotCancelled()
             connection.connect()
+            checkNotCancelled()
             if (connection.responseCode !in 200..299) {
                 throw IllegalStateException("Wake-word model download failed. Check internet.")
             }
@@ -61,6 +109,7 @@ class WakeWordModelManager(context: Context) {
                 FileOutputStream(partial).use { output ->
                     val buffer = ByteArray(65536)
                     while (true) {
+                        checkNotCancelled()
                         val count = input.read(buffer)
                         if (count < 0) break
                         received += count
@@ -70,8 +119,15 @@ class WakeWordModelManager(context: Context) {
                 }
             }
             if (received < MIN_ARCHIVE) throw IllegalStateException("Wake-word download is incomplete.")
+            checkNotCancelled()
             if (!partial.renameTo(archive)) throw IllegalStateException("Could not save wake-word model.")
+        } catch (error: Exception) {
+            if (cancelRequested.get()) {
+                throw CancellationException("Wake-word model download was cancelled.").also { it.initCause(error) }
+            }
+            throw error
         } finally {
+            if (activeConnection === connection) activeConnection = null
             connection.disconnect()
             partial.delete()
         }
@@ -87,6 +143,7 @@ class WakeWordModelManager(context: Context) {
                 BZip2CompressorInputStream(input, true).use { bz2 ->
                     TarArchiveInputStream(bz2).use { tar ->
                         while (true) {
+                            checkNotCancelled()
                             val entry = tar.nextTarEntry ?: break
                             if (!entry.isFile) continue
                             val relative = entry.name
@@ -105,6 +162,7 @@ class WakeWordModelManager(context: Context) {
                                 val buffer = ByteArray(65536)
                                 var remaining = entry.size
                                 while (remaining > 0) {
+                                    checkNotCancelled()
                                     val count = tar.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
                                     if (count < 0) throw IllegalStateException("Truncated wake-word archive.")
                                     output.write(buffer, 0, count)
@@ -115,30 +173,69 @@ class WakeWordModelManager(context: Context) {
                     }
                 }
             }
+            checkNotCancelled()
             val stagedModel = File(staging, MODEL_DIR)
             if (findFiles(stagedModel) == null) throw IllegalStateException("Required wake-word model files are missing.")
-            modelDir.deleteRecursively()
-            if (!stagedModel.renameTo(modelDir)) throw IllegalStateException("Could not install wake-word model.")
-            archive.delete()
+            // Keep the previous valid model recoverable until the staged model is installed.
+            val backup = File(root, "wake-word-model.backup")
+            backup.deleteRecursively()
+            val hadPreviousModel = modelDir.exists()
+            if (hadPreviousModel && !modelDir.renameTo(backup)) {
+                throw IllegalStateException("Could not preserve the previous wake-word model.")
+            }
+            try {
+                checkNotCancelled()
+                if (!stagedModel.renameTo(modelDir)) {
+                    throw IllegalStateException("Could not install wake-word model.")
+                }
+                checkNotCancelled()
+                backup.deleteRecursively()
+                archive.delete()
+            } catch (installError: Exception) {
+                modelDir.deleteRecursively()
+                if (hadPreviousModel && backup.exists() && !backup.renameTo(modelDir)) {
+                    throw IllegalStateException(
+                        "Wake-word model installation failed and the previous model could not be restored.",
+                        installError
+                    )
+                }
+                throw installError
+            }
         } catch (error: Exception) {
             staging.deleteRecursively()
-            // A corrupt or incomplete archive must not block the next retry.
             archive.delete()
             partial.delete()
+            if (cancelRequested.get()) {
+                throw CancellationException("Wake-word model extraction was cancelled.").also { it.initCause(error) }
+            }
             throw error
         }
     }
 
     /**
-     * Replace the model's sample keyword list with the BPE tokens generated by CI
-     * from this exact model's bpe.model. The app listens only for IDRAAK.
+     * Install the generated IDRAAK BPE sequence only after checking every token
+     * against the exact vocabulary shipped with this KWS model. This prevents
+     * sherpa-onnx from returning a null native stream for an unknown token.
      */
     private fun installIdraakWakePhrase() {
-        val generated = appContext.assets.open(WAKE_KEYWORDS_ASSET).bufferedReader().use { it.readText() }
-            .trim()
-        require(generated.isNotBlank() && generated.lines().size == 1) {
-            "Idraak wake phrase tokens are missing or invalid in the APK."
+        val generatedAsset = appContext.assets.open(WAKE_KEYWORDS_ASSET)
+            .bufferedReader()
+            .use { it.readText() }
+        val generated = WakePhraseTokenPolicy.normalizeKeywordLine(generatedAsset)
+            ?: throw IllegalStateException(
+                "Idraak wake phrase must contain exactly one non-empty line of BPE tokens."
+            )
+
+        val tokensFile = File(modelDir, "tokens.txt")
+        require(tokensFile.isFile) { "Wake-word model vocabulary is missing." }
+        val vocabulary = tokensFile.readLines()
+            .mapNotNull { line -> line.trim().split(Regex("\\s+")).firstOrNull()?.takeIf { it.isNotBlank() } }
+            .toSet()
+        val missing = WakePhraseTokenPolicy.missingTokens(generated, vocabulary)
+        require(missing.isEmpty()) {
+            "Idraak wake phrase contains tokens not present in this model: ${missing.joinToString(", ")}"
         }
+
         val destination = File(modelDir, "keywords.txt")
         if (destination.isFile && destination.readText() == "$generated\n") return
         val temporary = File(modelDir, "keywords.txt.part")
@@ -155,12 +252,14 @@ class WakeWordModelManager(context: Context) {
 
     private fun findFiles(base: File = modelDir): ModelFiles? {
         if (!base.isDirectory) return null
-        fun file(name: String) = File(base, name).takeIf { it.isFile && it.length() > 100 }
+        // Generated wake keywords may be only a few dozen bytes; do not apply the model-file threshold.
+        fun file(name: String, minimumBytes: Long = 101L) =
+            File(base, name).takeIf { it.isFile && it.length() >= minimumBytes }
         val encoder = file("encoder-epoch-12-avg-2-chunk-16-left-64.onnx") ?: return null
         val decoder = file("decoder-epoch-12-avg-2-chunk-16-left-64.onnx") ?: return null
         val joiner = file("joiner-epoch-12-avg-2-chunk-16-left-64.onnx") ?: return null
         val tokens = file("tokens.txt") ?: return null
-        val keywords = file("keywords.txt") ?: return null
+        val keywords = file("keywords.txt", minimumBytes = 1L) ?: return null
         return ModelFiles(encoder, decoder, joiner, tokens, keywords)
     }
 
@@ -174,4 +273,33 @@ class WakeWordModelManager(context: Context) {
         private const val MAX_FILE = 30L * 1024L * 1024L
         private const val MAX_EXPANDED = 60L * 1024L * 1024L
     }
+}
+
+internal object WakePhraseTokenPolicy {
+    /**
+     * Sherpa expects one non-empty line of space-separated BPE tokens.
+     * Reject empty or multi-line input before it reaches native stream creation.
+     */
+    fun normalizeKeywordLine(content: String): String? {
+        val lines = content.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toList()
+        if (lines.size != 1) return null
+        val tokens = lines.single().split(Regex("\\s+"))
+        if (tokens.isEmpty() || tokens.any { it.isBlank() || it.contains('/') }) return null
+        return tokens.joinToString(" ")
+    }
+
+    fun missingTokens(keywordLine: String, vocabulary: Set<String>): List<String> =
+        keywordLine.trim()
+            .split(Regex("\\s+"))
+            .filter { it.isNotBlank() && it !in vocabulary }
+            .distinct()
+}
+
+
+/** Native Sherpa handles must be non-zero before their Kotlin wrappers are used. */
+internal object WakeWordNativeHandlePolicy {
+    fun isUsable(nativePointer: Long): Boolean = nativePointer != 0L
 }

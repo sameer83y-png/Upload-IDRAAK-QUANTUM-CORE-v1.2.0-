@@ -30,26 +30,166 @@ import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 import android.widget.TextView
 import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import com.idraak.quantum.core.IdraakAccessibilityService
 import com.idraak.quantum.core.ReminderPermissionRecovery
+import com.idraak.quantum.core.NotificationEventStore
+import com.idraak.quantum.core.NotificationAppAllowlist
 
-class SettingsActivity : Activity() {
+class SettingsActivity : androidx.fragment.app.FragmentActivity() {
     private val preferences by lazy { getSharedPreferences("idraak_settings", MODE_PRIVATE) }
     private lateinit var permissionStatus: TextView
     private lateinit var geminiKeyInput: EditText
     private lateinit var geminiModelInput: EditText
     private var voiceDiscoveryEngine: TextToSpeech? = null
+    private var backgroundVoiceStatus: TextView? = null
+    private var controllerSetupStatus: TextView? = null
+
+    private var settingsAuthorized = false
+    private var reauthenticationRequired = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        render()
+        settingsAuthorized = !com.idraak.quantum.core.AppLockManager(this).isEnabled()
+        if (settingsAuthorized) render() else showSettingsUnlockScreen()
     }
 
     override fun onResume() {
         super.onResume()
-        // Returning from Android App Settings may grant notifications without a permission callback.
-        ReminderPermissionRecovery.restorePendingIfAllowed(this)
-        if (::permissionStatus.isInitialized) updatePermissionStatus()
+        if (reauthenticationRequired &&
+            com.idraak.quantum.core.AppLockManager(this).isEnabled()
+        ) {
+            reauthenticationRequired = false
+            settingsAuthorized = false
+            showSettingsUnlockScreen()
+        }
+        if (settingsAuthorized) {
+            // Returning from Android App Settings may grant notifications without a permission callback.
+            ReminderPermissionRecovery.restorePendingIfAllowed(this)
+            if (::permissionStatus.isInitialized) updatePermissionStatus()
+            refreshControllerSetupStatus()
+            resumePendingControllerSetup()
+        }
+    }
+
+    override fun onStop() {
+        if (settingsAuthorized &&
+            !isFinishing &&
+            com.idraak.quantum.core.AppLockManager(this).isEnabled()
+        ) {
+            reauthenticationRequired = true
+            settingsAuthorized = false
+        }
+        super.onStop()
+    }
+
+    private fun showSettingsUnlockScreen() {
+        settingsAuthorized = false
+        val lockManager = com.idraak.quantum.core.AppLockManager(this)
+        if (!lockManager.isEnabled()) {
+            settingsAuthorized = true
+            render()
+            return
+        }
+        val background = preferences.getInt("background", Color.rgb(5, 10, 23))
+        val accent = preferences.getInt("accent", Color.rgb(67, 218, 255))
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(28, 32, 28, 32)
+            setBackgroundColor(background)
+        }
+        root.addView(TextView(this).apply {
+            text = "IDRAAK PRIVATE SETTINGS"
+            textSize = 23f
+            gravity = Gravity.CENTER
+            setTextColor(accent)
+        }, matchWrap())
+        root.addView(TextView(this).apply {
+            text = "نجی سیٹنگز کھولنے کے لیے اپنی شناخت کی تصدیق کریں"
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(0, 16, 0, 18)
+        }, matchWrap())
+        val passwordInput = EditText(this).apply {
+            hint = "App password"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+            setPadding(16, 14, 16, 14)
+            setBackgroundColor(Color.rgb(22, 34, 54))
+        }
+        root.addView(passwordInput, matchWrap())
+        val status = TextView(this).apply {
+            text = ""
+            setTextColor(Color.rgb(255, 130, 130))
+            gravity = Gravity.CENTER
+            setPadding(0, 10, 0, 4)
+        }
+        root.addView(status, matchWrap())
+        root.addView(Button(this).apply {
+            text = "UNLOCK SETTINGS"
+            setOnClickListener {
+                val entered = passwordInput.text.toString().toCharArray()
+                val valid = try { lockManager.verify(entered) }
+                finally { entered.fill('\u0000') }
+                if (valid) {
+                    settingsAuthorized = true
+                    render()
+                } else {
+                    passwordInput.text.clear()
+                    status.text = "پاس ورڈ درست نہیں۔ دوبارہ کوشش کریں۔"
+                }
+            }
+        }, matchWrap().apply { topMargin = 12 })
+
+        if (preferences.getBoolean("face_unlock_enabled", false)) {
+            root.addView(Button(this).apply {
+                text = "UNLOCK WITH DEVICE BIOMETRIC"
+                setOnClickListener {
+                    val availability = BiometricManager.from(this@SettingsActivity)
+                        .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+                    if (availability != BiometricManager.BIOMETRIC_SUCCESS) {
+                        status.text = "اس فون میں biometric دستیاب نہیں۔ App password استعمال کریں۔"
+                    } else {
+                        val prompt = BiometricPrompt(
+                            this@SettingsActivity,
+                            mainExecutor,
+                            object : BiometricPrompt.AuthenticationCallback() {
+                                override fun onAuthenticationSucceeded(
+                                    result: BiometricPrompt.AuthenticationResult
+                                ) {
+                                    settingsAuthorized = true
+                                    render()
+                                }
+                                override fun onAuthenticationError(
+                                    errorCode: Int,
+                                    errString: CharSequence
+                                ) {
+                                    status.text = errString.toString()
+                                }
+                                override fun onAuthenticationFailed() {
+                                    status.text = "Biometric match نہیں ہوا۔ دوبارہ کوشش کریں۔"
+                                }
+                            }
+                        )
+                        val promptInfo = BiometricPrompt.PromptInfo.Builder()
+                            .setTitle("Unlock Idraak Settings")
+                            .setSubtitle("Use the biometric enrolled on this phone")
+                            .setNegativeButtonText("USE PASSWORD")
+                            .build()
+                        prompt.authenticate(promptInfo)
+                    }
+                }
+            }, matchWrap().apply { topMargin = 8 })
+        }
+        root.addView(Button(this).apply {
+            text = "BACK TO IDRAAK"
+            setOnClickListener { finish() }
+        }, matchWrap().apply { topMargin = 16 })
+        setContentView(root)
     }
 
     private fun render() {
@@ -74,6 +214,8 @@ class SettingsActivity : Activity() {
             setPadding(0, 0, 0, 26)
         }, matchWrap())
 
+        addFullControllerSetupSection(root)
+
         root.addView(TextView(this).apply {
             text = "CHOOSE YOUR CORE THEME"
             textSize = 13f
@@ -88,7 +230,9 @@ class SettingsActivity : Activity() {
         addThemeButton(root, "ARCTIC BLUE", Color.rgb(145, 205, 255), Color.rgb(5, 15, 29))
         addThemeButton(root, "ROSE QUARTZ", Color.rgb(255, 164, 205), Color.rgb(27, 10, 20))
         addThemeButton(root, "OBSIDIAN LIME", Color.rgb(190, 240, 92), Color.rgb(10, 15, 5))
+        addBackgroundVoiceControlSection(root)
         addVoiceControlSection(root)
+        addNotificationControlSection(root)
 
         root.addView(Button(this).apply {
             text = "SET UP OFFLINE URDU NEURAL VOICE"
@@ -196,7 +340,7 @@ class SettingsActivity : Activity() {
             }
         }, matchWrap())
 
-        addAppLockSection(root)
+        addAppLockNotice(root)
         addReleaseSigningSection(root)
 
         root.addView(TextView(this).apply {
@@ -357,154 +501,20 @@ class SettingsActivity : Activity() {
         setContentView(scroll)
     }
 
-    private fun addAppLockSection(root: LinearLayout) {
+    private fun addAppLockNotice(root: LinearLayout) {
         root.addView(TextView(this).apply {
-            text = "APP LOCK & PRIVACY"
+            text = "APP ACCESS"
             textSize = 15f
             setTextColor(preferences.getInt("accent", Color.rgb(67, 218, 255)))
             setPadding(0, 28, 0, 8)
         }, matchWrap())
-        val manager = com.idraak.quantum.core.AppLockManager(this)
         root.addView(TextView(this).apply {
-            text = if (manager.isEnabled()) "App Lock: ENABLED" else "App Lock: NOT SET"
+            text = "Idraak's separate in-app password has been removed so you do not need to type it repeatedly. Android device security and Android permission approvals remain controlled by you."
             textSize = 12f
-            setTextColor(Color.WHITE)
-            setPadding(12, 10, 12, 10)
+            setTextColor(Color.LTGRAY)
+            setPadding(12, 10, 12, 12)
             setBackgroundColor(Color.rgb(22, 34, 54))
         }, matchWrap())
-        root.addView(Button(this).apply {
-            text = if (manager.isEnabled()) "CHANGE APP PASSWORD" else "SET APP PASSWORD"
-            setOnClickListener { showSetAppPasswordDialog() }
-        }, matchWrap().apply { topMargin = 8 })
-        val biometricAvailable = BiometricManager.from(this)
-            .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) ==
-            BiometricManager.BIOMETRIC_SUCCESS
-        val biometricEnabled = preferences.getBoolean("face_unlock_enabled", false)
-        root.addView(Button(this).apply {
-            text = if (biometricEnabled) "DISABLE FACE / BIOMETRIC UNLOCK"
-                else "ENABLE FACE / BIOMETRIC UNLOCK"
-            isEnabled = biometricAvailable || biometricEnabled
-            setOnClickListener {
-                if (!biometricAvailable && !biometricEnabled) {
-                    android.widget.Toast.makeText(
-                        this@SettingsActivity,
-                        "इस फोन में compatible biometric enrollment उपलब्ध नहीं है। पहले Android Settings में Face/Fingerprint सेट करें।",
-                        android.widget.Toast.LENGTH_LONG
-                    ).show()
-                } else {
-                    if (saveSetting("settings.biometric_preference_save") {
-                        preferences.edit().putBoolean("face_unlock_enabled", !biometricEnabled).apply()
-                    }) render()
-                }
-            }
-        }, matchWrap().apply { topMargin = 8 })
-        root.addView(TextView(this).apply {
-            text = "Biometric verification is handled by Android. If this phone supports face unlock, Android may show it; otherwise it may use its enrolled fingerprint or another supported biometric. Idraak never receives or stores your face image. If you forget your password, biometric verification lets you RESET it; the old password cannot be read back because only its salted hash is stored."
-            textSize = 10f
-            setTextColor(Color.LTGRAY)
-            setPadding(4, 8, 4, 12)
-        }, matchWrap())
-        if (manager.isEnabled()) {
-            root.addView(Button(this).apply {
-                text = "TURN OFF APP LOCK"
-                setOnClickListener { showDisableAppLockDialog() }
-            }, matchWrap().apply { topMargin = 6 })
-        }
-        root.addView(TextView(this).apply {
-            text = "Set a password of 6–64 characters. Idraak stores only a salted PBKDF2 verification hash, not the password itself. If biometric recovery is enabled, verify with Android biometrics to reset a forgotten password."
-            textSize = 10f
-            setTextColor(Color.LTGRAY)
-            setPadding(4, 8, 4, 12)
-        }, matchWrap())
-    }
-
-    private fun showSetAppPasswordDialog() {
-        val manager = com.idraak.quantum.core.AppLockManager(this)
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(24, 12, 24, 4)
-        }
-        val current = if (manager.isEnabled()) EditText(this).apply {
-            hint = "Current password"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        } else null
-        if (current != null) layout.addView(current, matchWrap())
-        val first = EditText(this).apply {
-            hint = "New password (6–64 characters)"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        val second = EditText(this).apply {
-            hint = "Confirm new password"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        layout.addView(first, matchWrap())
-        layout.addView(second, matchWrap().apply { topMargin = 8 })
-        val dialog = android.app.AlertDialog.Builder(this)
-            .setTitle("SET IDRAAK APP PASSWORD")
-            .setMessage("The password is never displayed again after saving.")
-            .setView(layout)
-            .setNegativeButton("CANCEL", null)
-            .setPositiveButton("SAVE", null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val oldChars = current?.text?.toString()?.toCharArray()
-                val newText = first.text.toString()
-                val confirmText = second.text.toString()
-                val oldValid = oldChars == null || manager.verify(oldChars)
-                oldChars?.fill('\u0000')
-                when {
-                    !oldValid -> android.widget.Toast.makeText(this, "Current password is incorrect.", android.widget.Toast.LENGTH_LONG).show()
-                    newText.length !in 6..64 -> android.widget.Toast.makeText(this, "Use 6–64 characters.", android.widget.Toast.LENGTH_LONG).show()
-                    newText != confirmText -> android.widget.Toast.makeText(this, "Passwords do not match.", android.widget.Toast.LENGTH_LONG).show()
-                    else -> {
-                        val chars = newText.toCharArray()
-                        val saved = manager.setPassword(chars)
-                        chars.fill('\u0000')
-                        if (saved) {
-                            android.widget.Toast.makeText(this, "App password saved on this device.", android.widget.Toast.LENGTH_LONG).show()
-                            dialog.dismiss()
-                            render()
-                        } else {
-                            android.widget.Toast.makeText(this, "Could not save app password.", android.widget.Toast.LENGTH_LONG).show()
-                        }
-                    }
-                }
-            }
-        }
-        dialog.show()
-    }
-
-    private fun showDisableAppLockDialog() {
-        val manager = com.idraak.quantum.core.AppLockManager(this)
-        val input = EditText(this).apply {
-            hint = "Current app password"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        val dialog = android.app.AlertDialog.Builder(this)
-            .setTitle("TURN OFF APP LOCK")
-            .setMessage("Enter your current password to disable the lock.")
-            .setView(input)
-            .setNegativeButton("CANCEL", null)
-            .setPositiveButton("TURN OFF", null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val chars = input.text.toString().toCharArray()
-                val valid = manager.verify(chars)
-                chars.fill('\u0000')
-                if (valid) {
-                    manager.disable()
-                    dialog.dismiss()
-                    android.widget.Toast.makeText(this, "App Lock disabled.", android.widget.Toast.LENGTH_SHORT).show()
-                    render()
-                } else {
-                    input.text.clear()
-                    android.widget.Toast.makeText(this, "Password incorrect.", android.widget.Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-        dialog.show()
     }
 
     private fun addReleaseSigningSection(root: LinearLayout) {
@@ -528,6 +538,262 @@ class SettingsActivity : Activity() {
                 )))
             }
         }, matchWrap())
+    }
+
+
+    /**
+     * Continuous wake-word listening is deliberately opt-in. The user must press Start,
+     * grant microphone access, and (where Android requires it) allow notifications before
+     * the foreground microphone service is started.
+     */
+    /**
+     * One-time setup for hands-free control. Android still requires the user to
+     * approve runtime permissions and manually enable Accessibility in system settings.
+     * Once the user returns with Accessibility enabled, the foreground voice service
+     * starts automatically; no extra in-app Start tap is needed.
+     */
+    private fun addFullControllerSetupSection(root: LinearLayout) {
+        root.addView(TextView(this).apply {
+            text = "FULL VOICE CONTROLLER SETUP"
+            textSize = 15f
+            setTextColor(preferences.getInt("accent", Color.rgb(67, 218, 255)))
+            setPadding(0, 18, 0, 8)
+        }, matchWrap())
+
+        controllerSetupStatus = TextView(this).apply {
+            textSize = 11f
+            setTextColor(Color.LTGRAY)
+            setPadding(10, 10, 10, 10)
+            setBackgroundColor(Color.rgb(18, 28, 45))
+        }
+        root.addView(controllerSetupStatus, matchWrap())
+
+        root.addView(Button(this).apply {
+            text = "SET UP HANDS-FREE VOICE CONTROL"
+            setOnClickListener { beginFullControllerSetup() }
+        }, matchWrap().apply { topMargin = 8 })
+
+        root.addView(Button(this).apply {
+            text = "SET IDRAAK AS DEFAULT HOME SCREEN"
+            setOnClickListener { requestDefaultHomeLauncher() }
+        }, matchWrap().apply { topMargin = 6 })
+
+        root.addView(TextView(this).apply {
+            text = "Setup requires microphone permission and your manual approval of Idraak Accessibility in Android Settings. After you enable it and return here, Idraak starts listening automatically. Choose Idraak as the default Home app separately if you want it to replace your current launcher. Notification Access is optional and only needed for reading selected app notifications."
+            textSize = 10f
+            setTextColor(Color.LTGRAY)
+            setPadding(4, 8, 4, 12)
+        }, matchWrap())
+
+        refreshControllerSetupStatus()
+    }
+
+    private fun beginFullControllerSetup() {
+        val requested = mutableListOf<String>()
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requested.add(Manifest.permission.RECORD_AUDIO)
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requested.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+
+        preferences.edit().putBoolean("controller_setup_pending", true).apply()
+        if (requested.isNotEmpty()) {
+            requestPermissions(requested.toTypedArray(), REQUEST_FULL_CONTROLLER_SETUP)
+        } else {
+            openAccessibilityForControllerSetup()
+        }
+    }
+
+    private fun openAccessibilityForControllerSetup() {
+        if (isAccessibilityEnabled()) {
+            resumePendingControllerSetup()
+            return
+        }
+        try {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            controllerSetupStatus?.text =
+                "Android Accessibility settings کھل گئی ہیں۔ وہاں Idraak Accessibility فعال کریں، پھر واپس آئیں؛ voice service خود شروع ہو جائے گی۔"
+        } catch (error: Exception) {
+            preferences.edit().putBoolean("controller_setup_pending", false).apply()
+            IdraakDiagnostics.recordNonFatal(
+                applicationContext, "settings.full_controller_accessibility", error
+            )
+            controllerSetupStatus?.text =
+                "Accessibility settings نہیں کھل سکیں۔ Android Settings میں Accessibility کھول کر Idraak فعال کریں۔"
+        }
+    }
+
+    private fun resumePendingControllerSetup() {
+        if (!preferences.getBoolean("controller_setup_pending", false)) return
+        val microphoneGranted =
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val notificationsGranted = Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+        if (!microphoneGranted || !notificationsGranted) {
+            controllerSetupStatus?.text =
+                "Setup رکا ہوا ہے: microphone اور notification کی مطلوبہ اجازتیں دیں، پھر دوبارہ setup چلائیں۔"
+            return
+        }
+        if (!isAccessibilityEnabled()) {
+            controllerSetupStatus?.text =
+                "ایک Android قدم باقی ہے: Idraak Accessibility فعال کریں۔ واپس آتے ہی voice service خود شروع ہو جائے گی۔"
+            return
+        }
+
+        preferences.edit()
+            .putBoolean("controller_setup_pending", false)
+            .putBoolean("voice_background_enabled", true)
+            .putBoolean("voice_microphone_prompted", true)
+            .apply()
+        startBackgroundVoiceFromSettings()
+        refreshControllerSetupStatus()
+    }
+
+    private fun refreshControllerSetupStatus() {
+        val view = controllerSetupStatus ?: return
+        val microphone = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        val accessibility = isAccessibilityEnabled()
+        val enabled = preferences.getBoolean("voice_background_enabled", false)
+        val notificationPermission = Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        view.text = buildString {
+            append("Microphone: ").append(if (microphone) "READY" else "NEEDS PERMISSION")
+            append("\nAccessibility control: ").append(if (accessibility) "ENABLED" else "NEEDS YOUR APPROVAL")
+            append("\nNotification permission: ").append(if (notificationPermission) "READY" else "NEEDS PERMISSION")
+            append("\nBackground voice: ").append(if (enabled) "ENABLED" else "OFF")
+            append("\nDefault Home app: ").append(if (isDefaultHomeLauncher()) "IDRAAK" else "NOT SET")
+        }
+    }
+
+    private fun isDefaultHomeLauncher(): Boolean {
+        return try {
+            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+                ?.activityInfo?.packageName == packageName
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(
+                applicationContext, "settings.default_home_status", error
+            )
+            false
+        }
+    }
+
+    private fun requestDefaultHomeLauncher() {
+        if (isDefaultHomeLauncher()) {
+            controllerSetupStatus?.text = "Idraak is already the default Home app."
+            return
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val roleManager = getSystemService(android.app.role.RoleManager::class.java)
+                if (roleManager != null &&
+                    roleManager.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME)
+                ) {
+                    startActivity(
+                        roleManager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_HOME)
+                    )
+                    return
+                }
+            }
+            startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(
+                applicationContext, "settings.default_home_request", error
+            )
+            controllerSetupStatus?.text =
+                "Android Home settings نہیں کھل سکیں۔ فون کی Settings میں Default apps > Home app کھول کر Idraak منتخب کریں۔"
+        }
+    }
+
+    private fun addBackgroundVoiceControlSection(root: LinearLayout) {
+        root.addView(TextView(this).apply {
+            text = "BACKGROUND WAKE-WORD LISTENING"
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            setPadding(4, 14, 4, 4)
+        }, matchWrap())
+        backgroundVoiceStatus = TextView(this).apply {
+            textSize = 11f
+            setTextColor(Color.LTGRAY)
+            setPadding(4, 4, 4, 8)
+        }
+        root.addView(backgroundVoiceStatus, matchWrap())
+        fun refreshStatus() {
+            val enabled = preferences.getBoolean("voice_background_enabled", false)
+            val micGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+            backgroundVoiceStatus?.text = when {
+                enabled && micGranted -> "Background listening is enabled. Use the ongoing Android notification to stop it."
+                enabled -> "Background listening is enabled, but microphone permission is missing. Press Start to grant it again."
+                else -> "Background listening is OFF. The microphone is not kept active in the background."
+            }
+        }
+        root.addView(Button(this).apply {
+            text = "START BACKGROUND WAKE-WORD LISTENING"
+            setOnClickListener {
+                val requested = mutableListOf<String>()
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    requested.add(Manifest.permission.RECORD_AUDIO)
+                }
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    requested.add(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                if (requested.isNotEmpty()) {
+                    requestPermissions(requested.toTypedArray(), REQUEST_BACKGROUND_VOICE)
+                } else {
+                    startBackgroundVoiceFromSettings()
+                }
+            }
+        }, matchWrap())
+        root.addView(Button(this).apply {
+            text = "STOP BACKGROUND LISTENING"
+            setOnClickListener {
+                preferences.edit().putBoolean("voice_background_enabled", false).apply()
+                val stopIntent = Intent(this@SettingsActivity,
+                    com.idraak.quantum.core.IdraakWakeWordService::class.java)
+                    .setAction(com.idraak.quantum.core.IdraakWakeWordService.ACTION_STOP)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(stopIntent)
+                else startService(stopIntent)
+                refreshStatus()
+            }
+        }, matchWrap().apply { topMargin = 8 })
+        refreshStatus()
+    }
+
+    private fun startBackgroundVoiceFromSettings() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            backgroundVoiceStatus?.text = "Microphone permission is required. Background listening was not started."
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            backgroundVoiceStatus?.text = "Notification permission is required for visible background listening."
+            return
+        }
+        try {
+            preferences.edit()
+                .putBoolean("voice_background_enabled", true)
+                .putBoolean("voice_microphone_prompted", true)
+                .apply()
+            val intent = Intent(this, com.idraak.quantum.core.IdraakWakeWordService::class.java)
+                .setAction(com.idraak.quantum.core.IdraakWakeWordService.ACTION_START)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
+            else startService(intent)
+            backgroundVoiceStatus?.text = "Background listening start requested. Check the ongoing Android notification for microphone status and Stop."
+        } catch (error: Exception) {
+            preferences.edit().putBoolean("voice_background_enabled", false).apply()
+            IdraakDiagnostics.recordNonFatal(applicationContext, "settings.background_voice_start", error)
+            backgroundVoiceStatus?.text = "Background listening could not start: " +
+                (error.message ?: "Android restriction")
+        }
     }
 
     private fun requestRuntimePermissions() {
@@ -563,6 +829,41 @@ class SettingsActivity : Activity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_FULL_CONTROLLER_SETUP) {
+            val microphoneGranted =
+                checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            val notificationsGranted = Build.VERSION.SDK_INT < 33 ||
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            if (microphoneGranted && notificationsGranted) {
+                openAccessibilityForControllerSetup()
+            } else {
+                preferences.edit().putBoolean("controller_setup_pending", false).apply()
+                controllerSetupStatus?.text =
+                    "Hands-free setup منسوخ: microphone یا notification permission نہیں ملی۔"
+            }
+            updatePermissionStatus()
+            refreshControllerSetupStatus()
+            return
+        }
+        if (requestCode == REQUEST_BACKGROUND_VOICE) {
+            val microphoneGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+            val notificationsGranted = Build.VERSION.SDK_INT < 33 ||
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+            if (microphoneGranted && notificationsGranted) {
+                startBackgroundVoiceFromSettings()
+            } else {
+                preferences.edit()
+                    .putBoolean("voice_background_enabled", false)
+                    .putBoolean("voice_microphone_prompted", true)
+                    .apply()
+                backgroundVoiceStatus?.text =
+                    "Background listening was not started because the required microphone or notification permission was denied."
+            }
+            updatePermissionStatus()
+            return
+        }
         if (requestCode == REQUEST_REQUIRED_PERMISSIONS || requestCode == REQUEST_CONTACTS_PERMISSION) {
             ReminderPermissionRecovery.restorePendingIfAllowed(this)
             updatePermissionStatus()
@@ -577,13 +878,16 @@ class SettingsActivity : Activity() {
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED -> "GRANTED"
             else -> "NOT GRANTED"
         }
+        // Notification listener access is a separate special Android setting,
+        // not the POST_NOTIFICATIONS runtime permission shown above.
+        val notificationAccess = if (isNotificationAccessEnabled()) "ENABLED" else "NOT ENABLED"
         val accessibility = if (isAccessibilityEnabled()) "ENABLED" else "NOT ENABLED"
         val installUnknownApps = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             if (packageManager.canRequestPackageInstalls()) "ALLOWED" else "NOT ALLOWED"
         } else {
             "NOT REQUIRED ON THIS ANDROID VERSION"
         }
-        return "Microphone: $microphone\nContacts: $contacts\nNotifications: $notifications\nAccessibility control: $accessibility\nInstall unknown apps: $installUnknownApps\n\nAutomatically granted app capabilities:\n• Internet access\n• Network connection status\n• Foreground service declaration\n• Start after device boot declaration"
+        return "Microphone: $microphone\nContacts: $contacts\nNotifications (runtime prompt): $notifications\nNotification Access (special setting): $notificationAccess\nAccessibility control (special setting): $accessibility\nInstall unknown apps: $installUnknownApps\n\nAutomatically granted app capabilities:\n• Internet access\n• Network connection status\n• Foreground service declaration\n• Start after device boot declaration"
     }
 
     private fun updatePermissionStatus() {
@@ -631,6 +935,122 @@ class SettingsActivity : Activity() {
         val splitter = TextUtils.SimpleStringSplitter(':')
         splitter.setString(enabled)
         return splitter.any { it.equals(expected, ignoreCase = true) }
+    }
+
+
+    private fun isNotificationAccessEnabled(): Boolean {
+        val expected = ComponentName(this, com.idraak.quantum.core.IdraakNotificationListenerService::class.java)
+            .flattenToString()
+        val enabled = Settings.Secure.getString(
+            contentResolver,
+            "enabled_notification_listeners"
+        ) ?: return false
+        val splitter = TextUtils.SimpleStringSplitter(':')
+        splitter.setString(enabled)
+        return splitter.any { it.equals(expected, ignoreCase = true) }
+    }
+
+    private fun addNotificationControlSection(root: LinearLayout) {
+        root.addView(TextView(this).apply {
+            text = "NOTIFICATION MEMORY AGENT"
+            textSize = 15f
+            setTextColor(preferences.getInt("accent", Color.rgb(67, 218, 255)))
+            setPadding(0, 28, 0, 8)
+        }, matchWrap())
+        val status = TextView(this).apply {
+            textSize = 11f
+            setTextColor(Color.LTGRAY)
+            setPadding(4, 4, 4, 8)
+            text = if (isNotificationAccessEnabled()) {
+                "Notification access: ENABLED"
+            } else {
+                "Notification access: NOT ENABLED"
+            }
+        }
+        root.addView(status, matchWrap())
+        root.addView(TextView(this).apply {
+            text = "Only apps you select below will be added to local notification history. Idraak applies best-effort filters for credentials and financial details, but no text filter can guarantee that every sensitive message is detected. Stored entries remain on this phone and can be cleared here."
+            textSize = 10f
+            setTextColor(Color.LTGRAY)
+            setPadding(4, 4, 4, 10)
+        }, matchWrap())
+        root.addView(Button(this).apply {
+            text = "CHOOSE APPS FOR NOTIFICATION MEMORY"
+            setOnClickListener { showNotificationAppPicker(status) }
+        }, matchWrap())
+        root.addView(Button(this).apply {
+            text = "OPEN ANDROID NOTIFICATION ACCESS"
+            setOnClickListener {
+                try {
+                    startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                } catch (error: Exception) {
+                    IdraakDiagnostics.recordNonFatal(
+                        applicationContext,
+                        "notification.settings_open",
+                        error
+                    )
+                    status.text = "Android Notification Access settings could not be opened."
+                }
+            }
+        }, matchWrap())
+        root.addView(Button(this).apply {
+            text = "CLEAR SAVED NOTIFICATION HISTORY"
+            setOnClickListener {
+                android.app.AlertDialog.Builder(this@SettingsActivity)
+                    .setTitle("CLEAR NOTIFICATION HISTORY?")
+                    .setMessage("This permanently clears the notification history stored by Idraak on this phone.")
+                    .setNegativeButton("CANCEL", null)
+                    .setPositiveButton("CLEAR") { _, _ ->
+                        val deleted = NotificationEventStore(this@SettingsActivity).clearAll()
+                        status.text = "Notification access: " +
+                            if (isNotificationAccessEnabled()) "ENABLED" else "NOT ENABLED"
+                        android.widget.Toast.makeText(
+                            this@SettingsActivity,
+                            "Cleared " + deleted + " saved notifications.",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
+                    .show()
+            }
+        }, matchWrap().apply { topMargin = 8 })
+    }
+
+    private fun showNotificationAppPicker(status: TextView) {
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val apps = try {
+            packageManager.queryIntentActivities(launcherIntent, 0)
+                .filter { it.activityInfo.packageName != packageName }
+                .distinctBy { it.activityInfo.packageName }
+                .sortedBy { it.loadLabel(packageManager).toString().lowercase(Locale.ROOT) }
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "notification.app_picker", error)
+            emptyList()
+        }
+        if (apps.isEmpty()) {
+            status.text = "No selectable apps were found."
+            return
+        }
+        val saved = NotificationAppAllowlist.selectedPackages(this)
+        val labels = apps.map { it.loadLabel(packageManager).toString() }.toTypedArray()
+        val checked = BooleanArray(apps.size) { index ->
+            apps[index].activityInfo.packageName in saved
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("SELECT NOTIFICATION APPS")
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+                checked[which] = isChecked
+            }
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("SAVE") { _, _ ->
+                val selected = apps.mapIndexedNotNull { index, info ->
+                    if (checked[index]) info.activityInfo.packageName else null
+                }.toSet()
+                NotificationAppAllowlist.setSelectedPackages(this, selected)
+                status.text = "Notification access: " +
+                    (if (isNotificationAccessEnabled()) "ENABLED" else "NOT ENABLED") +
+                    " • Selected apps: " + selected.size
+            }
+            .show()
     }
 
     private fun addVoiceControlSection(root: LinearLayout) {
@@ -916,5 +1336,7 @@ class SettingsActivity : Activity() {
     companion object {
         private const val REQUEST_REQUIRED_PERMISSIONS = 4301
         private const val REQUEST_CONTACTS_PERMISSION = 4302
+        private const val REQUEST_BACKGROUND_VOICE = 4303
+        private const val REQUEST_FULL_CONTROLLER_SETUP = 4304
     }
 }

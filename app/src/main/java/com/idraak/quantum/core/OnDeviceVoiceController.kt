@@ -13,8 +13,9 @@ import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Fully local Urdu-only speech recognition for Android 8+.
- * The multilingual model is downloaded once; subsequent recognition needs no network.
+ * Fully local multilingual speech recognition for Android 8+.
+ * Whisper auto-detects the spoken language; Idraak's spoken replies remain Urdu.
+ * The model is downloaded once; subsequent recognition needs no network.
  */
 class OnDeviceVoiceController(
     context: Context,
@@ -44,7 +45,7 @@ class OnDeviceVoiceController(
         val worker = Thread({
             try {
                 val files = modelManager.prepare { percent ->
-                    onStatus("پہلی بار آف لائن اردو وائس ماڈل ڈاؤن لوڈ ہو رہا ہے: $percent%")
+                    onStatus("پہلی بار آف لائن وائس ماڈل ڈاؤن لوڈ ہو رہا ہے: $percent%")
                 }
                 if (!running.get()) return@Thread
 
@@ -56,7 +57,7 @@ class OnDeviceVoiceController(
                 }
                 if (!running.get()) return@Thread
 
-                onStatus("آف لائن اردو وائس تیار ہے۔ اب اردو میں بولیں۔")
+                onStatus("آف لائن وائس تیار ہے۔ اپنی پسند کی زبان میں بولیں۔")
                 val samples = recordUntilSilence()
                 if (!running.get()) return@Thread
                 if (samples.size < MIN_SAMPLES) {
@@ -64,14 +65,16 @@ class OnDeviceVoiceController(
                     return@Thread
                 }
 
-                onStatus("آف لائن اردو آواز سمجھ رہا ہوں…")
+                onStatus("آپ کی آواز سمجھ رہا ہوں…")
                 val stream = activeRecognizer.createStream()
                 try {
-                    stream.acceptWaveform(samples.toFloatArray(), SAMPLE_RATE)
+                    // recordUntilSilence() already returns a compact primitive buffer;
+                    // avoid allocating a second boxed-List-to-array copy on low-memory devices.
+                    stream.acceptWaveform(samples, SAMPLE_RATE)
                     activeRecognizer.decode(stream)
                     val result = activeRecognizer.getResult(stream)
                     if (result.text.isNotBlank()) onText(result.text.trim())
-                    else onStatus("بات سمجھ نہیں آئی۔ دوبارہ اردو میں بولیں۔")
+                    else onStatus("بات سمجھ نہیں آئی۔ دوبارہ صاف اور واضح بولیں۔")
                 } finally {
                     stream.release()
                 }
@@ -130,7 +133,7 @@ class OnDeviceVoiceController(
         return OfflineRecognizer(config = config)
     }
 
-    private fun recordUntilSilence(): ArrayList<Float> {
+    private fun recordUntilSilence(): FloatArray {
         val minBuffer = AudioRecord.getMinBufferSize(
             SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
@@ -151,31 +154,44 @@ class OnDeviceVoiceController(
             throw IllegalStateException("مائیکروفون شروع نہیں ہو سکا۔")
         }
 
-        val collected = ArrayList<Float>(SAMPLE_RATE * 8)
         val buffer = ShortArray(SAMPLE_RATE / 10)
+        // Primitive storage avoids hundreds of thousands of boxed Float objects on
+        // Android 9 devices. One extra read-buffer allows the final read to cross the
+        // nominal duration boundary without writing beyond this array.
+        val collected = FloatArray(SAMPLE_RATE * MAX_RECORD_SECONDS + buffer.size)
         var speechDetected = false
         var quietSamples = 0
         var totalSamples = 0
+        var consecutiveEmptyReads = 0
         val silenceLimit = SAMPLE_RATE * SILENCE_SECONDS
 
-        recorder.startRecording()
         try {
+            // Include startRecording() in the guarded section: some Android 9 audio
+            // drivers throw here, and the finally block must still release the recorder.
+            recorder.startRecording()
             while (running.get() && totalSamples < SAMPLE_RATE * MAX_RECORD_SECONDS) {
+                // After a wake phrase, give the user a short window to begin speaking.
+                // If no speech starts, release the microphone and return to wake-word mode.
+                if (!speechDetected && totalSamples >= SAMPLE_RATE * NO_SPEECH_TIMEOUT_SECONDS) break
                 val count = recorder.read(buffer, 0, buffer.size)
                 when (AudioReadPolicy.classify(count)) {
                     AudioReadPolicy.Outcome.FAILURE ->
                         throw IllegalStateException("مائیکروفون سے آواز پڑھنے میں خرابی ہوئی۔")
                     AudioReadPolicy.Outcome.RETRY -> {
+                        consecutiveEmptyReads++
+                        if (!AudioReadPolicy.shouldRetryEmptyRead(consecutiveEmptyReads)) {
+                            throw IllegalStateException("مائیکروفون مسلسل خالی آڈیو دے رہا ہے۔")
+                        }
                         if (!AudioReadPolicy.pauseBeforeRetry()) break
                         else continue
                     }
-                    AudioReadPolicy.Outcome.PROCESS -> Unit
+                    AudioReadPolicy.Outcome.PROCESS -> consecutiveEmptyReads = 0
                 }
 
                 var energy = 0.0
                 for (index in 0 until count) {
                     val value = buffer[index].toFloat() / 32768.0f
-                    collected.add(value)
+                    collected[totalSamples + index] = value
                     energy += value * value
                 }
                 totalSamples += count
@@ -191,11 +207,14 @@ class OnDeviceVoiceController(
             }
         } finally {
             try { recorder.stop() } catch (_: Exception) { }
-            recorder.release()
-            if (audioRecord === recorder) audioRecord = null
+            try { recorder.release() } catch (error: Exception) {
+                IdraakDiagnostics.recordNonFatal(appContext, "voice.audio_recorder_cleanup", error)
+            } finally {
+                if (audioRecord === recorder) audioRecord = null
+            }
         }
 
-        return if (speechDetected) collected else arrayListOf()
+        return if (speechDetected) collected.copyOf(totalSamples) else FloatArray(0)
     }
 
     private fun releaseRecorder() {
@@ -208,6 +227,8 @@ class OnDeviceVoiceController(
     }
 
     fun destroy() {
+        // Interrupt a model download immediately; cancel() never waits for prepare()'s monitor.
+        modelManager.cancel()
         synchronized(recognizerLock) {
             destroyRequested.set(true)
             running.set(false)
@@ -235,6 +256,7 @@ class OnDeviceVoiceController(
         private const val MIN_SAMPLES = 4_800
         private const val SILENCE_SECONDS = 1.2
         private const val MAX_RECORD_SECONDS = 15
+        private const val NO_SPEECH_TIMEOUT_SECONDS = 10
         private const val SPEECH_RMS_THRESHOLD = 0.012
     }
 }

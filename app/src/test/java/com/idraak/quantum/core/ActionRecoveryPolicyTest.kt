@@ -6,6 +6,38 @@ import org.junit.Test
 
 class ActionRecoveryPolicyTest {
     @Test
+    fun asksForTargetWhenHindiOrRomanHindiOpenCommandIsIncomplete() {
+        listOf("खोलो", "चलाओ", "kholo", "chalao").forEach { phrase ->
+            val reply = ActionRecoveryPolicy.responseForUnknownCommand(
+                phrase,
+                "یہ حکم ابھی میرے آف لائن کمانڈز میں شامل نہیں۔ براہ کرم اسے دوسرے الفاظ میں بتائیں۔"
+            )
+            assertTrue(reply.contains("کون سی ایپ"))
+        }
+    }
+
+    @Test
+    fun recognizesHindiSearchAndScreenTapRequestsInRecoveryPrompts() {
+        val search = ActionRecoveryPolicy.responseForUnknownCommand(
+            "खोज", "یہ حکم ابھی میرے آف لائن کمانڈز میں شامل نہیں۔ براہ کرم اسے دوسرے الفاظ میں بتائیں۔"
+        )
+        assertTrue(search.contains("کیا تلاش کرنا ہے"))
+
+        listOf("खोजो", "ढूँढो", "ڈھونڈو").forEach { phrase ->
+            val reply = ActionRecoveryPolicy.responseForUnknownCommand(
+                phrase,
+                "یہ حکم ابھی میرے آف لائن کمانڈز میں شامل نہیں۔ براہ کرم اسے دوسرے الفاظ میں بتائیں۔"
+            )
+            assertTrue("Search recovery missing for: $phrase", reply.contains("کیا تلاش کرنا ہے"))
+        }
+
+        val tap = ActionRecoveryPolicy.responseForUnknownCommand(
+            "स्क्रीन पर टैप", "یہ حکم ابھی میرے آف لائن کمانڈز میں شامل نہیں۔ براہ کرم اسے دوسرے الفاظ میں بتائیں۔"
+        )
+        assertTrue(tap.contains("ٹیپ"))
+    }
+
+    @Test
     fun disconnectedTargetAppIsNotReportedAsSuccessful() {
         assertTrue(ActionRecoveryPolicy.isExecutionFailure(
             "یہ ایپ ابھی Idraak Plugin Manager میں connected نہیں۔ پہلے اسے connect کریں۔"

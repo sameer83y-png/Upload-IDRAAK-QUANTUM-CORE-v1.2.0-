@@ -1,0 +1,42 @@
+package com.idraak.quantum.core
+
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import android.app.Notification
+import com.idraak.quantum.IdraakDiagnostics
+
+/** Opt-in notification capture; Android binds only after the user grants access. */
+class IdraakNotificationListenerService : NotificationListenerService() {
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        if (sbn == null || sbn.packageName == packageName) return
+        if (!NotificationAppAllowlist.isAllowed(applicationContext, sbn.packageName)) return
+        try {
+            val notification = sbn.notification ?: return
+            val flags = notification.flags
+            if ((flags and Notification.FLAG_ONGOING_EVENT) != 0) return
+            if ((flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
+            val extras = notification.extras ?: return
+            val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+            val body = sequenceOf(
+                extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
+                extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+            ).filterNotNull().firstOrNull { it.isNotBlank() }.orEmpty()
+            if (title.isBlank() && body.isBlank()) return
+            val appLabel = try {
+                val info = packageManager.getApplicationInfo(sbn.packageName, 0)
+                packageManager.getApplicationLabel(info).toString()
+            } catch (_: Exception) {
+                sbn.packageName
+            }
+            NotificationEventStore(applicationContext).record(
+                packageName = sbn.packageName,
+                appLabel = appLabel,
+                title = title,
+                body = body,
+                postedAt = sbn.postTime
+            )
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "notification.capture", error)
+        }
+    }
+}

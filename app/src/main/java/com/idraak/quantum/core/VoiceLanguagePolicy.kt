@@ -2,9 +2,13 @@ package com.idraak.quantum.core
 
 import java.util.Locale
 
-/** Idraak voice recognition and speech output are Urdu-only. */
+/**
+ * Whisper input is multilingual and auto-detects the spoken language.
+ * Idraak's speech output remains Urdu (Pakistan) as selected by the user.
+ */
 internal object VoiceLanguagePolicy {
-    const val recognitionLanguage = "ur"
+    /** Empty language hint enables Whisper's multilingual language auto-detection. */
+    const val recognitionLanguage = ""
 
     val supportedLocales: List<Locale>
         get() = listOf(Locale("ur", "PK"))

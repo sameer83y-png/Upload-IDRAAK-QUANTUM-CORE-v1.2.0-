@@ -14,31 +14,68 @@ class OfflineCommandEngine {
         if (rawOriginal.isBlank()) return CommandResult("براہ کرم اپنا حکم بتائیں۔")
 
         val normalizedGreeting = rawOriginal.lowercase(Locale.ROOT)
-            .replace(Regex("[.!?؟،,۔]+"), "")
+            .replace(Regex("[.!?؟،,۔।]+"), "")
             .replace(Regex("\\s+"), " ")
             .trim()
         val greetingReply = "وعلیکم السلام۔ ادراک حاضر ہے۔"
         val greetingOnly = normalizedGreeting in setOf(
             "hello", "hi", "hey", "salam", "assalam", "assalamualaikum",
-            "assalamu alaikum", "سلام", "السلام", "السلام علیکم", "وعلیکم السلام"
+            "assalamu alaikum", "namaste", "namaskar", "adaab",
+            "سلام", "السلام", "السلام علیکم", "وعلیکم السلام",
+            "नमस्ते", "नमस्कार", "आदाब"
         )
         if (greetingOnly) return CommandResult(greetingReply)
 
         // Strip a leading greeting so a combined greeting + command still reaches
         // the offline command rules instead of being mistaken for a greeting-only turn.
         val greetingPrefix = Regex(
-            "^(?:السلام علیکم|وعلیکم السلام|assalamu\\s+alaikum|assalamualaikum|assalam|salam|hello|hi|hey)[\\s،,!.؟?۔]+",
+            "^(?:السلام علیکم|وعلیکم السلام|assalamu\\s+alaikum|assalamualaikum|assalam|salam|namaste|namaskar|adaab|नमस्ते|नमस्कार|आदाब|hello|hi|hey)[\\s،,!.؟?۔।]+",
             RegexOption.IGNORE_CASE
         )
         val original = greetingPrefix.replaceFirst(rawOriginal, "")
-            .replace(Regex("[.!?؟،,۔]+$"), "")
+            .replace(Regex("[.!?؟،,۔।]+$"), "")
             .trim()
         if (original.isBlank()) return CommandResult(greetingReply)
         val numericText = normalizeDigits(original)
         val text = original.lowercase(Locale.ROOT)
-            .replace(Regex("[.!?؟،,۔]+$"), "")
+            .replace(Regex("[.!?؟،,۔।]+$"), "")
             .replace(Regex("\\s+"), " ")
             .trim()
+
+        OfflineConversationPolicy.reply(text)?.let { return CommandResult(it) }
+
+        if (containsAny(
+                text,
+                "accessibility settings", "open accessibility", "accessibility permission",
+                "enable accessibility", "ایکسیسبلٹی سیٹنگ", "ایکسیسبلٹی کی اجازت",
+                "رسائی کی سہولت کی سیٹنگ", "ادراک کو ایکسیسبلٹی کی اجازت دو"
+            )) {
+            return CommandResult(
+                "Accessibility settings کھول رہا ہوں۔ Idraak کو فہرست میں تلاش کریں اور صرف اپنی رضامندی سے سروس فعال کریں۔",
+                CommandAction.OpenAccessibilitySettings
+            )
+        }
+        if (containsAny(
+                text,
+                "notification access", "notification access settings", "open notification access",
+                "نوٹیفکیشن ایکسیس", "اطلاعات تک رسائی", "نوٹیفکیشن کی اجازت کھولو"
+            )) {
+            return CommandResult(
+                "Notification Access settings کھول رہا ہوں۔ Idraak کو اجازت صرف تب دیں جب آپ اس کے استعمال سے متفق ہوں۔",
+                CommandAction.OpenNotificationAccessSettings
+            )
+        }
+        if (containsAny(
+                text,
+                "app permissions", "idraak permissions", "manage app permissions",
+                "open app info", "ادراک کی اجازتیں کھولو", "ایپ کی اجازتیں کھولو",
+                "اجازتوں کی سیٹنگ کھولو", "ادراک کی ایپ معلومات کھولو"
+            )) {
+            return CommandResult(
+                "Idraak کی App info کھول رہا ہوں۔ آپ یہاں دستیاب اجازتیں دیکھ سکتے ہیں؛ Android کی منظوری خود دینی ہوگی۔",
+                CommandAction.OpenAppPermissionSettings
+            )
+        }
         if (
             text == "open settings" || text == "phone settings" || text == "settings kholo" ||
             text == "سیٹنگ کھولو" || text == "سیٹنگز کھولو" || text == "فون کی سیٹنگ" ||
@@ -184,7 +221,10 @@ class OfflineCommandEngine {
 
         // Composite commands: open YouTube and search in one natural-language request.
         val compositeYoutubePatterns = listOf(
-            Regex("^(?:open|launch)\\s+youtube\\s+and\\s+search(?:\\s+youtube)?\\s+for\\s+(.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(?:open|launch)\\s+youtube\\s+(?:(?:and\\s+)?then|and)\\s+search(?:\\s+youtube)?\\s+for\\s+(.+)$", RegexOption.IGNORE_CASE),
+            Regex("^youtube\\s+(?:kholo|open)\\s+phir\\s+(.+?)\\s+(?:search|talaash)\\s+(?:karo|kar do)$", RegexOption.IGNORE_CASE),
+            Regex("^یوٹیوب\\s+(?:کھولو|کھولیں)\\s+پھر\\s+(.+?)\\s+(?:تلاش\\s+کرو|سرچ\\s+کرو)$"),
+            Regex("^यूट्यूब\\s+खोलो\\s+फिर\\s+(.+?)\\s+(?:खोजो|सर्च\\s+करो)$", RegexOption.IGNORE_CASE),
             Regex("^youtube\\s+(?:kholo|open)\\s+aur\\s+(.+?)\\s+(?:search|talaash)\\s+(?:karo|kar do)$", RegexOption.IGNORE_CASE),
             Regex("^youtube\\s+(?:kholo|open)\\s+aur\\s+(?:search|talaash)\\s+(?:karo|kar do)\\s+(.+)$", RegexOption.IGNORE_CASE),
             Regex("^یوٹیوب\\s+(?:کھولو|کھولیں)\\s+اور\\s+(.+?)\\s+(?:تلاش\\s+کرو|تلاش\\s+کریں|سرچ\\s+کرو|سرچ\\s+کریں|ڈھونڈو|ڈھونڈیں)$"),

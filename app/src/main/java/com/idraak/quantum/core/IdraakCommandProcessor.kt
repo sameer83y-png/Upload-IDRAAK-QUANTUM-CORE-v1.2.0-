@@ -29,9 +29,66 @@ class IdraakCommandProcessor(
 
     fun process(rawCommand: String): IdraakProcessingResult {
         val command = rawCommand.trim()
+        val sequence = CommandSequenceParser.parse(command)
+        if (sequence != null && sequence.all { step ->
+                commandEngine.process(step).action != CommandAction.None
+            }
+        ) {
+            return processSequence(sequence)
+        }
+        return processSingle(command)
+    }
+
+    /**
+     * Executes a bounded sequence only after every step has been recognized offline.
+     * Stops immediately on an unhandled result or an execution failure; later steps
+     * are never attempted after a failed prerequisite.
+     */
+    private fun processSequence(steps: List<String>): IdraakProcessingResult {
+        val completedSteps = mutableListOf<String>()
+        for ((index, step) in steps.withIndex()) {
+            val result = processSingle(step)
+            completedSteps.add(result.response)
+            if (!result.handled || ActionRecoveryPolicy.isExecutionFailure(result.response)) {
+                val summary = buildString {
+                    append("مرحلہ ").append(index + 1)
+                    append(" پر کام رک گیا؛ باقی مراحل نہیں چلائے گئے۔")
+                    append("\n").append(completedSteps.joinToString("\n"))
+                }
+                return IdraakProcessingResult(true, summary)
+            }
+        }
+        return IdraakProcessingResult(
+            true,
+            "تمام " + steps.size + " مراحل مکمل ہو گئے۔\n" + completedSteps.joinToString("\n")
+        )
+    }
+
+    private fun processSingle(rawCommand: String): IdraakProcessingResult {
+        val command = rawCommand.trim()
         if (command.isBlank()) return IdraakProcessingResult(true, "براہ کرم اپنا حکم واضح بتائیں۔")
 
-        val direct = handleAccessibility(command)
+        val direct = try {
+            handleAccessibility(command)
+        } catch (error: Exception) {
+            recordDiagnostic("processor.accessibility", error)
+            try {
+                onExecutionState?.invoke("error", command)
+            } catch (callbackError: Exception) {
+                recordDiagnostic("processor.accessibility_state_callback", callbackError)
+            }
+            val failure = "یہ کام مکمل نہیں ہو سکا: " +
+                (error.localizedMessage ?: error.javaClass.simpleName)
+            try {
+                errorStore.record(command, failure)
+            } catch (storageError: Exception) {
+                recordDiagnostic("processor.accessibility_error_log", storageError)
+            }
+            return IdraakProcessingResult(
+                true,
+                ActionRecoveryPolicy.responseForExecutionFailure(command, failure)
+            )
+        }
         if (direct != null) {
             if (ActionRecoveryPolicy.isExecutionFailure(direct)) {
                 onExecutionState?.invoke("error", command)
@@ -69,6 +126,14 @@ class IdraakCommandProcessor(
             "تشخیصی رپورٹ ابھی دستیاب نہیں۔"
         }
         if (diagnostics != null) return completed(command, diagnostics)
+
+        val recall = try {
+            handleConversationRecall(command)
+        } catch (error: Exception) {
+            recordDiagnostic("processor.conversation_recall", error)
+            "پچھلی گفتگو اس وقت دستیاب نہیں۔"
+        }
+        if (recall != null) return completed(command, recall)
 
         val coding = try {
             codingEngine.handle(command)
@@ -181,6 +246,20 @@ class IdraakCommandProcessor(
     private fun completed(command: String, response: String): IdraakProcessingResult {
         recordExchange(command, response)
         return IdraakProcessingResult(true, response)
+    }
+
+    private fun handleConversationRecall(raw: String): String? {
+        return when (ConversationRecallPolicy.intent(raw)) {
+            ConversationRecallPolicy.Intent.REPEAT_ASSISTANT -> {
+                val previous = historyStore.recent(20).firstOrNull { it.role == "assistant" }
+                previous?.message ?: "ابھی دہرانے کے لیے کوئی پچھلا جواب موجود نہیں۔"
+            }
+            ConversationRecallPolicy.Intent.REPEAT_USER -> {
+                val previous = historyStore.recent(20).firstOrNull { it.role == "user" }
+                previous?.message ?: "ابھی پچھلی بات محفوظ نہیں ہے۔"
+            }
+            null -> null
+        }
     }
 
     private fun handleDiagnostics(raw: String): String? {
@@ -892,6 +971,22 @@ class IdraakCommandProcessor(
                 "“$doubleTapTarget” پر ڈبل ٹیپ کر دیا۔"
             } else {
                 "“$doubleTapTarget” کا واضح اور منفرد کنٹرول نہیں ملا؛ کوئی دوسرا کنٹرول نہیں دبایا گیا۔"
+            }
+        }
+
+        val socialActionTarget = SocialActionCommandParser.parse(command)
+        if (socialActionTarget != null) {
+            if (!IdraakAccessibilityService.isConnected()) {
+                return "اس عمل کے لیے Idraak Accessibility فعال کریں۔"
+            }
+            if (AccessibilityActionPolicy.requiresConfirmation(socialActionTarget)) {
+                PendingSensitiveClickConfirmation.set(socialActionTarget)
+                return "یہ عمل آپ کے اکاؤنٹ یا مواد کو بدل سکتا ہے۔ کیا میں “$socialActionTarget” دباؤں؟ تصدیق کے لیے “ہاں” کہیں، یا روکنے کے لیے “نہیں”۔"
+            }
+            return if (IdraakAccessibilityService.clickText(socialActionTarget)) {
+                "ٹھیک ہے، “$socialActionTarget” پر عمل کر دیا۔"
+            } else {
+                "اس اسکرین پر “$socialActionTarget” کا واضح اور منفرد بٹن نہیں ملا؛ کوئی دوسرا کنٹرول نہیں دبایا گیا۔"
             }
         }
 
