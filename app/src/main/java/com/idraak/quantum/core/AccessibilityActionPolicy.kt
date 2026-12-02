@@ -12,11 +12,17 @@ internal object AccessibilityActionPolicy {
         "سبسکرائب", "بھیج", "شائع", "حذف", "مٹاؤ",
         "خرید", "ادائیگی", "بلاک", "رپورٹ"
     )
+    private val sensitiveHindiTerms = listOf(
+        "सब्सक्राइब", "अनसब्सक्राइब", "भेज", "पोस्ट", "प्रकाशित",
+        "हटाओ", "हटाएँ", "मिटाओ", "डिलीट", "खरीद", "भुगतान",
+        "पेमेंट", "ब्लॉक", "रिपोर्ट"
+    )
 
     fun requiresConfirmation(target: String): Boolean {
         val cleanTarget = target.trim()
         if (cleanTarget.isEmpty()) return false
         return sensitiveEnglishTerms.containsMatchIn(cleanTarget) ||
-            sensitiveUrduTerms.any { cleanTarget.contains(it, ignoreCase = true) }
+            sensitiveUrduTerms.any { cleanTarget.contains(it, ignoreCase = true) } ||
+            sensitiveHindiTerms.any { cleanTarget.contains(it, ignoreCase = true) }
     }
 }
