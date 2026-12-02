@@ -917,6 +917,22 @@ class IdraakCommandProcessor(
             }
         }
 
+        val socialActionTarget = SocialActionCommandParser.parse(command)
+        if (socialActionTarget != null) {
+            if (!IdraakAccessibilityService.isConnected()) {
+                return "اس عمل کے لیے Idraak Accessibility فعال کریں۔"
+            }
+            if (AccessibilityActionPolicy.requiresConfirmation(socialActionTarget)) {
+                PendingSensitiveClickConfirmation.set(socialActionTarget)
+                return "یہ عمل آپ کے اکاؤنٹ یا مواد کو بدل سکتا ہے۔ کیا میں “$socialActionTarget” دباؤں؟ تصدیق کے لیے “ہاں” کہیں، یا روکنے کے لیے “نہیں”۔"
+            }
+            return if (IdraakAccessibilityService.clickText(socialActionTarget)) {
+                "ٹھیک ہے، “$socialActionTarget” پر عمل کر دیا۔"
+            } else {
+                "اس اسکرین پر “$socialActionTarget” کا واضح اور منفرد بٹن نہیں ملا؛ کوئی دوسرا کنٹرول نہیں دبایا گیا۔"
+            }
+        }
+
         val clickTarget = when {
             lower.matches(Regex("^(tap|click)( on)? .+")) ->
                 command.replaceFirst(Regex("^(tap|click)( on)?\\s+"), "").trim()
