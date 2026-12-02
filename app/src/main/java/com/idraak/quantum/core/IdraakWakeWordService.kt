@@ -237,16 +237,15 @@ class IdraakWakeWordService : Service() {
             ) ?: throw IllegalStateException(
                 "Installed wake phrase file is empty or malformed."
             )
-            // Use the exact keyword line validated against this model's vocabulary.
-            // Avoid the no-argument Sherpa overload: it previously failed during native
-            // OnlineStream construction on the target Android 9 device. The explicit
-            // overload is the only supported path for Idraak's generated wake phrase.
+            // The configured keyword-file overload is the primary Sherpa path.
+            // If native stream creation fails, createValidatedWakeStream retries with
+            // this exact keyword line after it has been validated against the model vocabulary.
             val createdStream = try {
                 createValidatedWakeStream(activeSpotter, keywordLine)
             } catch (streamError: Exception) {
                 IdraakDiagnostics.recordNonFatal(
                     applicationContext,
-                    "voice.wake_word_explicit_stream",
+                    "voice.wake_word_stream_creation",
                     streamError
                 )
                 throw IllegalStateException(
