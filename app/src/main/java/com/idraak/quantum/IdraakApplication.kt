@@ -2,6 +2,7 @@ package com.idraak.quantum
 
 import android.app.Application
 import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
 import java.io.File
