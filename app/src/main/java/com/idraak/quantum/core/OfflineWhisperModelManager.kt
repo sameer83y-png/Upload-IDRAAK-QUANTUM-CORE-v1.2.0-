@@ -172,17 +172,34 @@ class OfflineWhisperModelManager(context: Context) {
             if (findModelFiles(extractTemp) == null) {
                 throw IllegalStateException("ڈاؤن لوڈ شدہ وائس ماڈل میں ضروری فائلیں نہیں ملیں۔")
             }
-            // Re-check immediately before replacing a previously valid model directory.
-            // A cancellation arriving during model-file validation must preserve the old model.
-            checkNotCancelled()
-            modelDir.deleteRecursively()
-            if (!extractTemp.renameTo(modelDir)) {
-                throw IllegalStateException("وائس ماڈل انسٹال نہیں ہو سکا۔")
+            // Keep the previous valid model recoverable until the staged model is installed.
+            val backup = File(root, "whisper-tiny.backup")
+            backup.deleteRecursively()
+            val hadPreviousModel = modelDir.exists()
+            if (hadPreviousModel && !modelDir.renameTo(backup)) {
+                throw IllegalStateException("پرانا وائس ماڈل محفوظ نہیں ہو سکا۔")
             }
-            if (findModelFiles() == null) {
-                throw IllegalStateException("وائس ماڈل انسٹالیشن مکمل نہیں ہوئی۔")
+            try {
+                checkNotCancelled()
+                if (!extractTemp.renameTo(modelDir)) {
+                    throw IllegalStateException("وائس ماڈل انسٹال نہیں ہو سکا۔")
+                }
+                if (findModelFiles() == null) {
+                    throw IllegalStateException("وائس ماڈل انسٹالیشن مکمل نہیں ہوئی۔")
+                }
+                checkNotCancelled()
+                backup.deleteRecursively()
+                archiveFile.delete()
+            } catch (installError: Exception) {
+                modelDir.deleteRecursively()
+                if (hadPreviousModel && backup.exists() && !backup.renameTo(modelDir)) {
+                    throw IllegalStateException(
+                        "وائس ماڈل انسٹالیشن ناکام ہوئی اور پچھلا ماڈل بحال نہیں ہو سکا۔",
+                        installError
+                    )
+                }
+                throw installError
             }
-            archiveFile.delete()
         } catch (error: Exception) {
             extractTemp.deleteRecursively()
             archiveFile.delete()
