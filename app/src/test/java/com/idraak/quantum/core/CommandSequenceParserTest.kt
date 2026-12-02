@@ -37,6 +37,16 @@ class CommandSequenceParserTest {
     }
 
     @Test
+    fun plannedStepsMustAllBeRecognizedByTheOfflineCommandEngine() {
+        val engine = OfflineCommandEngine()
+        val supported = CommandSequenceParser.parse("open YouTube then open WhatsApp")
+        assertEquals(true, supported?.all { engine.process(it).action != CommandAction.None })
+
+        val unsupported = CommandSequenceParser.parse("open YouTube then do something unknown")
+        assertEquals(false, unsupported?.all { engine.process(it).action != CommandAction.None })
+    }
+
+    @Test
     fun doesNotSplitOrdinaryAndPhrases() {
         assertNull(CommandSequenceParser.parse("open YouTube and search for music"))
     }
