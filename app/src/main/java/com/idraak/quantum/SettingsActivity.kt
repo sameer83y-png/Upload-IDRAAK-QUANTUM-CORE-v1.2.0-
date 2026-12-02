@@ -658,9 +658,9 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         view.text = buildString {
             append("Microphone: ").append(if (microphone) "READY" else "NEEDS PERMISSION")
-            append("\\nAccessibility control: ").append(if (accessibility) "ENABLED" else "NEEDS YOUR APPROVAL")
-            append("\\nNotification permission: ").append(if (notificationPermission) "READY" else "NEEDS PERMISSION")
-            append("\\nBackground voice: ").append(if (enabled) "ENABLED" else "OFF")
+            append("\nAccessibility control: ").append(if (accessibility) "ENABLED" else "NEEDS YOUR APPROVAL")
+            append("\nNotification permission: ").append(if (notificationPermission) "READY" else "NEEDS PERMISSION")
+            append("\nBackground voice: ").append(if (enabled) "ENABLED" else "OFF")
         }
     }
 
