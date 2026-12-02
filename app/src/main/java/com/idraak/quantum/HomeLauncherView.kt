@@ -26,6 +26,11 @@ class HomeLauncherView(context: Context) : View(context) {
         isFilterBitmap = true
         isDither = true
     }
+    private val voiceIndicatorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
     private val themePreferences =
         context.getSharedPreferences("idraak_settings", Context.MODE_PRIVATE)
     private val themeBackground =
@@ -102,7 +107,8 @@ class HomeLauncherView(context: Context) : View(context) {
             canvas.scale(scale, scale)
             movie.draw(canvas, 0f, 0f, paint)
             canvas.restore()
-            postInvalidateDelayed(33L)
+            drawVoiceIndicator(canvas, w, h)
+            if (currentMode != "idle") postInvalidateDelayed(33L)
             return
         }
 
@@ -140,6 +146,58 @@ class HomeLauncherView(context: Context) : View(context) {
             paint.shader = null
             drawFallbackCity(canvas, w, h)
         }
+        drawVoiceIndicator(canvas, w, h)
+        if (currentMode != "idle") postInvalidateDelayed(33L)
+    }
+
+    /**
+     * A small animated voice-state HUD keeps the text-free launcher responsive to
+     * listening, processing, speaking and error callbacks. The original artwork
+     * remains fully visible and is never cropped or replaced.
+     */
+    private fun drawVoiceIndicator(canvas: Canvas, w: Float, h: Float) {
+        val state = currentMode
+        if (state == "idle") return
+
+        val density = resources.displayMetrics.density
+        val centerX = w / 2f
+        val centerY = h * 0.88f
+        val phase = (SystemClock.uptimeMillis() % 900L) / 900f
+        val pulse = 0.5f + 0.5f * kotlin.math.sin(phase * Math.PI * 2.0).toFloat()
+        val color = when (state) {
+            "speaking" -> Color.rgb(55, 220, 255)
+            "listening" -> Color.rgb(65, 255, 165)
+            "processing" -> Color.rgb(70, 150, 255)
+            "error" -> Color.rgb(255, 90, 105)
+            else -> Color.rgb(55, 220, 255)
+        }
+
+        voiceIndicatorPaint.color = color
+        voiceIndicatorPaint.alpha = 105 + (pulse * 110f).toInt()
+        voiceIndicatorPaint.strokeWidth = 1.6f * density
+        canvas.drawCircle(centerX, centerY, (15f + pulse * 5f) * density, voiceIndicatorPaint)
+        voiceIndicatorPaint.alpha = 150
+        canvas.drawCircle(centerX, centerY, 9f * density, voiceIndicatorPaint)
+
+        voiceIndicatorPaint.style = Paint.Style.FILL
+        val barWidth = 3f * density
+        val gap = 5f * density
+        for (index in -4..4) {
+            val strength = 0.25f + 0.75f *
+                kotlin.math.abs(kotlin.math.sin((phase * 2.0 * Math.PI) + index * 0.62)).toFloat()
+            val barHeight = (5f + strength * 13f) * density
+            val left = centerX + index * (barWidth + gap) - barWidth / 2f
+            canvas.drawRoundRect(
+                left,
+                centerY + 29f * density - barHeight / 2f,
+                left + barWidth,
+                centerY + 29f * density + barHeight / 2f,
+                barWidth,
+                barWidth,
+                voiceIndicatorPaint
+            )
+        }
+        voiceIndicatorPaint.style = Paint.Style.STROKE
     }
 
     private fun drawFallbackCity(canvas: Canvas, w: Float, h: Float) {
