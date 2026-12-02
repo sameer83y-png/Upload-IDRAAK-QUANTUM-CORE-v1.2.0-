@@ -48,6 +48,7 @@ class OnDeviceVoiceController(
                     onStatus("پہلی بار آف لائن وائس ماڈل ڈاؤن لوڈ ہو رہا ہے: $percent%")
                 }
                 if (!running.get()) return@Thread
+                IdraakDiagnostics.recordEvent(appContext, "offline_voice_model_ready")
 
                 val activeRecognizer = synchronized(recognizerLock) {
                     if (!running.get() || destroyRequested.get()) return@Thread
@@ -60,6 +61,11 @@ class OnDeviceVoiceController(
                 onStatus("آف لائن وائس تیار ہے۔ اپنی پسند کی زبان میں بولیں۔")
                 val samples = recordUntilSilence()
                 if (!running.get()) return@Thread
+                IdraakDiagnostics.recordEvent(
+                    appContext,
+                    if (samples.size >= MIN_SAMPLES) "offline_voice_audio_captured"
+                    else "offline_voice_no_speech_detected"
+                )
                 if (samples.size < MIN_SAMPLES) {
                     onStatus("آواز واضح نہیں ملی۔ دوبارہ کوشش کریں۔")
                     return@Thread
@@ -73,8 +79,13 @@ class OnDeviceVoiceController(
                     stream.acceptWaveform(samples, SAMPLE_RATE)
                     activeRecognizer.decode(stream)
                     val result = activeRecognizer.getResult(stream)
-                    if (result.text.isNotBlank()) onText(result.text.trim())
-                    else onStatus("بات سمجھ نہیں آئی۔ دوبارہ صاف اور واضح بولیں۔")
+                    if (result.text.isNotBlank()) {
+                        IdraakDiagnostics.recordEvent(appContext, "offline_voice_recognition_completed")
+                        onText(result.text.trim())
+                    } else {
+                        IdraakDiagnostics.recordEvent(appContext, "offline_voice_recognition_empty")
+                        onStatus("بات سمجھ نہیں آئی۔ دوبارہ صاف اور واضح بولیں۔")
+                    }
                 } finally {
                     stream.release()
                 }
@@ -169,6 +180,7 @@ class OnDeviceVoiceController(
             // Include startRecording() in the guarded section: some Android 9 audio
             // drivers throw here, and the finally block must still release the recorder.
             recorder.startRecording()
+            IdraakDiagnostics.recordEvent(appContext, "offline_voice_microphone_started")
             while (running.get() && totalSamples < SAMPLE_RATE * MAX_RECORD_SECONDS) {
                 // After a wake phrase, give the user a short window to begin speaking.
                 // If no speech starts, release the microphone and return to wake-word mode.
@@ -198,6 +210,9 @@ class OnDeviceVoiceController(
 
                 val rms = kotlin.math.sqrt(energy / count)
                 if (rms >= SPEECH_RMS_THRESHOLD) {
+                    if (!speechDetected) {
+                        IdraakDiagnostics.recordEvent(appContext, "offline_voice_speech_detected")
+                    }
                     speechDetected = true
                     quietSamples = 0
                 } else if (speechDetected) {
@@ -229,6 +244,7 @@ class OnDeviceVoiceController(
     fun destroy() {
         // Interrupt a model download immediately; cancel() never waits for prepare()'s monitor.
         modelManager.cancel()
+        IdraakDiagnostics.recordEvent(appContext, "offline_voice_controller_destroy_requested")
         synchronized(recognizerLock) {
             destroyRequested.set(true)
             running.set(false)
