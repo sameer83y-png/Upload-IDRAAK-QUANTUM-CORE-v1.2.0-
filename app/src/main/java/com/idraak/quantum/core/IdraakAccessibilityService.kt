@@ -24,16 +24,20 @@ class IdraakAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         activeService = this
+        IdraakDiagnostics.recordEvent(applicationContext, "accessibility_service_connected")
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         // rootInActiveWindow is queried on demand so commands use the current screen.
     }
 
-    override fun onInterrupt() = Unit
+    override fun onInterrupt() {
+        IdraakDiagnostics.recordEvent(applicationContext, "accessibility_service_interrupted")
+    }
 
     override fun onDestroy() {
         if (activeService === this) activeService = null
+        IdraakDiagnostics.recordEvent(applicationContext, "accessibility_service_disconnected")
         super.onDestroy()
     }
 
