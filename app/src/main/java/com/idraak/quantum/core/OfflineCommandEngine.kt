@@ -221,7 +221,10 @@ class OfflineCommandEngine {
 
         // Composite commands: open YouTube and search in one natural-language request.
         val compositeYoutubePatterns = listOf(
-            Regex("^(?:open|launch)\\s+youtube\\s+and\\s+search(?:\\s+youtube)?\\s+for\\s+(.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(?:open|launch)\\s+youtube\\s+(?:(?:and\\s+)?then|and)\\s+search(?:\\s+youtube)?\\s+for\\s+(.+)$", RegexOption.IGNORE_CASE),
+            Regex("^youtube\\s+(?:kholo|open)\\s+phir\\s+(.+?)\\s+(?:search|talaash)\\s+(?:karo|kar do)$", RegexOption.IGNORE_CASE),
+            Regex("^یوٹیوب\\s+(?:کھولو|کھولیں)\\s+پھر\\s+(.+?)\\s+(?:تلاش\\s+کرو|سرچ\\s+کرو)$"),
+            Regex("^यूट्यूब\\s+खोलो\\s+फिर\\s+(.+?)\\s+(?:खोजो|सर्च\\s+करो)$", RegexOption.IGNORE_CASE),
             Regex("^youtube\\s+(?:kholo|open)\\s+aur\\s+(.+?)\\s+(?:search|talaash)\\s+(?:karo|kar do)$", RegexOption.IGNORE_CASE),
             Regex("^youtube\\s+(?:kholo|open)\\s+aur\\s+(?:search|talaash)\\s+(?:karo|kar do)\\s+(.+)$", RegexOption.IGNORE_CASE),
             Regex("^یوٹیوب\\s+(?:کھولو|کھولیں)\\s+اور\\s+(.+?)\\s+(?:تلاش\\s+کرو|تلاش\\s+کریں|سرچ\\s+کرو|سرچ\\s+کریں|ڈھونڈو|ڈھونڈیں)$"),
