@@ -467,7 +467,9 @@ class IdraakWakeWordService : Service() {
 
         if (!stopping.get()) {
             speak(reply)
-            updateNotification("Command processed. Listening for 'Idraak' again.")
+            updateNotification(
+                "Command processed. Speak your next request; silence returns to wake-phrase mode."
+            )
         }
     }
 
