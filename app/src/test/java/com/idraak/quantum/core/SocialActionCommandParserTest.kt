@@ -24,6 +24,13 @@ class SocialActionCommandParserTest {
     }
 
     @Test
+    fun recognizesHindiScriptSocialCommands() {
+        assertEquals("Like", SocialActionCommandParser.parse("इस वीडियो को लाइक करो"))
+        assertEquals("Follow", SocialActionCommandParser.parse("इसे फॉलो करो"))
+        assertEquals("Subscribe", SocialActionCommandParser.parse("इस चैनल को सब्सक्राइब करो"))
+    }
+
+    @Test
     fun recognizesSubscribeCommands() {
         listOf("subscribe", "subscribe to this channel", "سبسکرائب کرو")
             .forEach { assertEquals("Subscribe", SocialActionCommandParser.parse(it)) }
