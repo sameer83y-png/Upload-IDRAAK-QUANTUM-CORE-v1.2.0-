@@ -83,6 +83,9 @@ class IdraakAccessibilityService : AccessibilityService() {
             val node = queue.removeFirst()
             result.add(node)
             for (index in 0 until node.childCount) {
+                // Bound queued as well as processed nodes; otherwise a wide
+                // accessibility tree could allocate far beyond the 600-node cap.
+                if (result.size + queue.size >= limit) break
                 val child = node.getChild(index)
                 if (child != null) {
                     trackNode(child)
