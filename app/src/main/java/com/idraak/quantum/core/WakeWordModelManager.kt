@@ -29,9 +29,6 @@ class WakeWordModelManager(context: Context) {
 
     @Synchronized
     fun prepare(): ModelFiles {
-        // A cancelled manager may be reused by a later retry. Clear only the
-        // previous operation's cancellation state before starting this one.
-        cancelRequested.set(false)
         return try {
             checkNotCancelled()
             root.mkdirs()
