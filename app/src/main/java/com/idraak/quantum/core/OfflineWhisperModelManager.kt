@@ -31,8 +31,6 @@ class OfflineWhisperModelManager(context: Context) {
 
     @Synchronized
     fun prepare(onProgress: (Int) -> Unit = {}): ModelFiles {
-        // Reset the previous operation's cancellation flag before a fresh retry.
-        cancelRequested.set(false)
         return try {
             checkNotCancelled()
             root.mkdirs()
