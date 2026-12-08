@@ -84,13 +84,6 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        // SettingsActivity may have changed the saved launcher theme while this
-        // activity was paused. Force a redraw so HomeLauncherView picks it up.
-        launcherSurface?.invalidate()
-    }
-
     override fun onStart() {
         super.onStart()
         IdraakDiagnostics.recordEvent(applicationContext, "main_activity_visible")
@@ -100,9 +93,6 @@ class MainActivity : FragmentActivity() {
         if (!isLocked && ::commandInput.isInitialized && voiceController == null) {
             voiceController = createVoiceController()
         }
-        // onStop() marks the greeting pending. Speak it when the launcher becomes
-        // visible again if TTS was already initialized (for example after Settings).
-        greetIfPending()
     }
 
     override fun onStop() {
@@ -1411,6 +1401,9 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // SettingsActivity may have changed the saved launcher theme while this
+        // activity was paused. Force a redraw so HomeLauncherView picks it up.
+        launcherSurface?.invalidate()
         // SettingsActivity may have changed the selected voice, speed, or pitch.
         // Re-apply them when the dashboard becomes active again.
         if (speechOutputReady) {
