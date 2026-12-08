@@ -28,13 +28,20 @@ class IdraakNotificationListenerService : NotificationListenerService() {
             } catch (_: Exception) {
                 sbn.packageName
             }
-            NotificationEventStore(applicationContext).record(
-                packageName = sbn.packageName,
-                appLabel = appLabel,
-                title = title,
-                body = body,
-                postedAt = sbn.postTime
-            )
+            val store = NotificationEventStore(applicationContext)
+            try {
+                store.record(
+                    packageName = sbn.packageName,
+                    appLabel = appLabel,
+                    title = title,
+                    body = body,
+                    postedAt = sbn.postTime
+                )
+            } finally {
+                // NotificationListenerService can receive frequent updates; do not
+                // retain a separate SQLiteOpenHelper/database handle per notification.
+                store.close()
+            }
         } catch (error: Exception) {
             IdraakDiagnostics.recordNonFatal(applicationContext, "notification.capture", error)
         }
