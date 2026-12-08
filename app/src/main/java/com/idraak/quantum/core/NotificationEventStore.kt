@@ -81,6 +81,10 @@ class NotificationEventStore(context: Context) :
     fun clearAll(): Int = writableDatabase.delete("notification_events", null, null)
 
     private fun readEvents(selection: String, args: Array<String>, limit: Int): List<NotificationEvent> {
+        // Retention must also run on reads: otherwise an old pending notification
+        // could remain stored and be announced long after the 30-day limit when
+        // no newer notification arrives to trigger record()'s pruning pass.
+        prune(writableDatabase)
         val events = mutableListOf<NotificationEvent>()
         readableDatabase.query(
             "notification_events",
