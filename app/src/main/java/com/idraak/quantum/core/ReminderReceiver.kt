@@ -156,6 +156,18 @@ class ReminderReceiver : BroadcastReceiver() {
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "Idraak reminders", NotificationManager.IMPORTANCE_HIGH)
         )
+        // Android may silently drop notifications when app notifications or this
+        // channel are disabled. Keep the reminder persisted so it can be re-armed
+        // after the user enables notifications instead of losing it as "delivered".
+        if (!manager.areNotificationsEnabled() ||
+            manager.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE
+        ) {
+            IdraakDiagnostics.recordEvent(
+                context.applicationContext,
+                "expected_reminder_notifications_disabled"
+            )
+            return
+        }
         val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
         val contentIntent = launchIntent?.let {
             PendingIntent.getActivity(
