@@ -200,6 +200,7 @@ class AndroidActionExecutor(private val context: Context) {
                 }
             }
         } catch (_: SecurityException) {
+            IdraakDiagnostics.recordEvent(context.applicationContext, "expected_contact_lookup_permission_denied")
             return "Android نے Contacts permission روک دی۔ Settings میں اجازت فعال کرکے دوبارہ کہیں۔"
         } catch (error: Exception) {
             IdraakDiagnostics.recordNonFatal(context, "action.contact_lookup", error)
