@@ -71,34 +71,63 @@ class ReminderReceiver : BroadcastReceiver() {
         }
 
         fun restorePending(context: Context) {
-            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val appContext = context.applicationContext
+            val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val records = prefs.getStringSet(RECORDS, emptySet()).orEmpty().toList()
+            val invalidRecords = mutableSetOf<String>()
+
             for (record in records) {
                 val parts = record.split("|", limit = 3)
                 if (parts.size != 3) {
-                    IdraakDiagnostics.recordNonFatal(context.applicationContext, "reminders.restore_record", IllegalArgumentException("Invalid reminder record format."))
+                    invalidRecords += record
+                    IdraakDiagnostics.recordNonFatal(appContext, "reminders.restore_record", IllegalArgumentException("Invalid reminder record format."))
                     continue
                 }
-                val id = parts[0].toIntOrNull()
+                val id = parts[0].toIntOrNull()?.takeIf { it > 0 }
                 if (id == null) {
-                    IdraakDiagnostics.recordNonFatal(context.applicationContext, "reminders.restore_record", IllegalArgumentException("Invalid reminder ID."))
+                    invalidRecords += record
+                    IdraakDiagnostics.recordNonFatal(appContext, "reminders.restore_record", IllegalArgumentException("Invalid reminder ID."))
                     continue
                 }
-                val trigger = parts[1].toLongOrNull()
+                val trigger = parts[1].toLongOrNull()?.takeIf { it > 0L }
                 if (trigger == null) {
-                    IdraakDiagnostics.recordNonFatal(context.applicationContext, "reminders.restore_record", IllegalArgumentException("Invalid reminder time."))
+                    invalidRecords += record
+                    IdraakDiagnostics.recordNonFatal(appContext, "reminders.restore_record", IllegalArgumentException("Invalid reminder time."))
                     continue
                 }
                 val message = try {
                     String(Base64.getUrlDecoder().decode(parts[2]), Charsets.UTF_8)
                 } catch (error: Exception) {
-                    IdraakDiagnostics.recordNonFatal(context.applicationContext, "reminders.restore_decode", error)
+                    invalidRecords += record
+                    IdraakDiagnostics.recordNonFatal(appContext, "reminders.restore_decode", error)
+                    continue
+                }
+                if (message.isBlank() ||
+                    message.length > MAX_REMINDER_LENGTH ||
+                    LocalMemoryStore.containsCredentialMaterial(message)
+                ) {
+                    invalidRecords += record
+                    IdraakDiagnostics.recordEvent(appContext, "reminders.restore_rejected_unsafe_record")
                     continue
                 }
                 try {
-                    scheduleStored(context, id, trigger, message)
+                    scheduleStored(appContext, id, trigger, message)
                 } catch (error: Exception) {
-                    IdraakDiagnostics.recordNonFatal(context.applicationContext, "reminders.restore_schedule", error)
+                    // Keep a valid record when Android temporarily refuses to schedule it.
+                    IdraakDiagnostics.recordNonFatal(appContext, "reminders.restore_schedule", error)
+                }
+            }
+
+            if (invalidRecords.isNotEmpty()) {
+                try {
+                    // Re-read before writing so reminders added while recovery was
+                    // running are preserved; remove only records proven malformed.
+                    val latest = prefs.getStringSet(RECORDS, emptySet()).orEmpty()
+                    val remaining = latest.filterNot { it in invalidRecords }.toSet()
+                    prefs.edit().putStringSet(RECORDS, remaining).apply()
+                    IdraakDiagnostics.recordEvent(appContext, "reminders.invalid_records_pruned")
+                } catch (error: Exception) {
+                    IdraakDiagnostics.recordNonFatal(appContext, "reminders.prune_invalid_records", error)
                 }
             }
         }
