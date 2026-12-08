@@ -50,8 +50,9 @@ class OfflineUrduNeuralTts(context: Context) {
     fun prepare(onProgress: (Int) -> Unit = {}) {
         try {
             checkNotCancelled()
-            if (isModelReady()) return
             downloadRoot.mkdirs()
+            recoverPreviousModel()
+            if (isModelReady()) return
             downloadModel(onProgress)
             checkNotCancelled()
             extractModel()
@@ -129,6 +130,45 @@ class OfflineUrduNeuralTts(context: Context) {
         val tokens = File(modelRoot, TOKENS_FILE)
         return model.isFile && model.length() > MIN_MODEL_BYTES &&
             tokens.isFile && tokens.length() > MIN_TOKENS_BYTES
+    }
+
+    /**
+     * Recover the last known-good model if Android stopped the process during
+     * the staged-directory swap. A process can die after modelRoot is renamed
+     * to the backup but before the staged model is installed.
+     */
+    private fun recoverPreviousModel() {
+        val backup = File(downloadRoot, "urdu-fasih-int8.backup")
+        if (!backup.exists()) return
+
+        fun isValidModel(directory: File): Boolean {
+            val model = File(directory, MODEL_FILE)
+            val tokens = File(directory, TOKENS_FILE)
+            return directory.isDirectory &&
+                model.isFile && model.length() > MIN_MODEL_BYTES &&
+                tokens.isFile && tokens.length() > MIN_TOKENS_BYTES
+        }
+
+        when {
+            isValidModel(modelRoot) -> {
+                // The new model was installed successfully; only backup cleanup was interrupted.
+                backup.deleteRecursively()
+            }
+            isValidModel(backup) -> {
+                // The swap was interrupted before a valid replacement became active.
+                modelRoot.deleteRecursively()
+                if (!backup.renameTo(modelRoot)) {
+                    throw IllegalStateException(
+                        "پرانا درست اردو وائس ماڈل بحال نہیں ہو سکا۔"
+                    )
+                }
+            }
+            else -> {
+                // Neither directory contains a complete model; allow a clean download.
+                modelRoot.deleteRecursively()
+                backup.deleteRecursively()
+            }
+        }
     }
 
     private fun downloadModel(onProgress: (Int) -> Unit) {
