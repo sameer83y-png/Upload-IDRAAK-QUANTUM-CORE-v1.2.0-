@@ -193,6 +193,9 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
     }
 
     private fun render() {
+        // Theme changes and unlock flows rebuild this screen. Release the prior
+        // voice-discovery engine first so repeated renders do not leak TTS services.
+        releaseVoiceDiscoveryEngine()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -1349,12 +1352,22 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         }, matchWrap())
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
-        // Release the temporary engine used to inspect installed voices.
-        voiceDiscoveryEngine?.stop()
-        voiceDiscoveryEngine?.shutdown()
+    private fun releaseVoiceDiscoveryEngine() {
+        val engine = voiceDiscoveryEngine
         voiceDiscoveryEngine = null
+        try { engine?.stop() } catch (_: Exception) { }
+        try { engine?.shutdown() } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(
+                applicationContext,
+                "settings.voice_discovery_cleanup",
+                error
+            )
+        }
+    }
+
+    override fun onDestroy() {
+        releaseVoiceDiscoveryEngine()
+        super.onDestroy()
     }
 
     private fun addThemeButton(root: LinearLayout, label: String, accent: Int, background: Int) {
