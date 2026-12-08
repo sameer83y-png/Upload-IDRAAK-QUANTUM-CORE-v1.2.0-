@@ -202,7 +202,9 @@ class IdraakAutoUpdater(private val activity: Activity) {
         IdraakVersionComparator.isNewer(candidate, installed)
 
     companion object {
-        private const val MAX_APK_BYTES = 150L * 1024L * 1024L
+        // The current debug artifact is already larger than 150 MiB; keep a bounded
+        // allowance that also accommodates the matching native-library release APK.
+        private const val MAX_APK_BYTES = 250L * 1024L * 1024L
         private const val RELEASE_API =
             "https://api.github.com/repos/sameer83y-png/Upload-IDRAAK-QUANTUM-CORE-v1.2.0-/releases/latest"
     }
