@@ -164,6 +164,11 @@ class OnDeviceVoiceController(
             releaseRecorder()
             throw IllegalStateException("مائیکروفون شروع نہیں ہو سکا۔")
         }
+        val audioEffects = VoiceAudioEffects.attach(
+            appContext,
+            recorder.audioSessionId,
+            "voice.offline_capture"
+        )
 
         val buffer = ShortArray(SAMPLE_RATE / 10)
         // Primitive storage avoids hundreds of thousands of boxed Float objects on
@@ -221,6 +226,7 @@ class OnDeviceVoiceController(
                 }
             }
         } finally {
+            audioEffects.release()
             try { recorder.stop() } catch (_: Exception) { }
             try { recorder.release() } catch (error: Exception) {
                 IdraakDiagnostics.recordNonFatal(appContext, "voice.audio_recorder_cleanup", error)
