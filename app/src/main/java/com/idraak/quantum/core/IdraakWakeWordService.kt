@@ -367,30 +367,53 @@ class IdraakWakeWordService : Service() {
         // The official Sherpa path uses the keyword file supplied in KeywordSpotterConfig.
         // Prefer it first; the explicit-keyword overload is a compatibility fallback for
         // AAR/runtime combinations that fail to load the configured keyword file.
+        var configuredError: Exception? = null
         val configuredStream = try {
             activeSpotter.createStream()
-        } catch (configuredError: Exception) {
-            IdraakDiagnostics.recordEvent(
-                applicationContext,
-                "wake_word_configured_stream_failed_retrying_explicit"
-            )
-            try {
-                activeSpotter.createStream(explicitKeywords)
-            } catch (explicitError: Exception) {
-                explicitError.addSuppressed(configuredError)
-                throw IllegalStateException(
-                    "Sherpa could not create a wake-word stream using either configured or explicit validated keywords.",
-                    explicitError
-                )
-            }
+        } catch (error: Exception) {
+            configuredError = error
+            null
         }
 
-        if (!WakeWordNativeHandlePolicy.isUsable(configuredStream.ptr)) {
-            // Do not leak a Kotlin wrapper whose native stream was not initialized.
-            try { configuredStream.release() } catch (_: Exception) { }
-            throw IllegalStateException("Sherpa returned an unusable wake-word stream (native pointer is zero).")
+        if (configuredStream != null &&
+            WakeWordNativeHandlePolicy.isUsable(configuredStream.ptr)
+        ) {
+            return configuredStream
         }
-        return configuredStream
+
+        // Some native/AAR combinations return a wrapper with a zero pointer
+        // instead of throwing. Treat that as a failed configured attempt too,
+        // release the wrapper, and try the validated explicit keyword line.
+        if (configuredStream != null) {
+            try { configuredStream.release() } catch (_: Exception) { }
+            configuredError = IllegalStateException(
+                "Sherpa returned an unusable configured wake-word stream (native pointer is zero)."
+            )
+        }
+        IdraakDiagnostics.recordEvent(
+            applicationContext,
+            "wake_word_configured_stream_failed_retrying_explicit"
+        )
+
+        val explicitStream = try {
+            activeSpotter.createStream(explicitKeywords)
+        } catch (explicitError: Exception) {
+            configuredError?.let(explicitError::addSuppressed)
+            throw IllegalStateException(
+                "Sherpa could not create a wake-word stream using either configured or explicit validated keywords.",
+                explicitError
+            )
+        }
+
+        if (!WakeWordNativeHandlePolicy.isUsable(explicitStream.ptr)) {
+            try { explicitStream.release() } catch (_: Exception) { }
+            val failure = IllegalStateException(
+                "Sherpa returned an unusable explicit wake-word stream (native pointer is zero)."
+            )
+            configuredError?.let(failure::addSuppressed)
+            throw failure
+        }
+        return explicitStream
     }
 
     private fun stopWakeRecorder(
