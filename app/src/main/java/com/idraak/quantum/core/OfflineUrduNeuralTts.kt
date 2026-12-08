@@ -238,11 +238,35 @@ class OfflineUrduNeuralTts(context: Context) {
                 tokens.isFile && tokens.length() > MIN_TOKENS_BYTES) {
                 "ڈاؤن لوڈ شدہ اردو ماڈل میں ضروری فائلیں نہیں ملیں۔"
             }
-            modelRoot.deleteRecursively()
-            check(modelRoot.mkdirs() || modelRoot.isDirectory) { "اردو ماڈل فولڈر نہیں بن سکا۔" }
-            model.copyTo(File(modelRoot, MODEL_FILE), overwrite = true)
-            tokens.copyTo(File(modelRoot, TOKENS_FILE), overwrite = true)
-            archive.delete()
+            checkNotCancelled()
+            // Install by renaming the complete staged directory on the same
+            // filesystem. Keep the previous valid model until the new pair has
+            // been verified, so an interrupted copy cannot destroy a working voice.
+            val backup = File(downloadRoot, "urdu-fasih-int8.backup")
+            backup.deleteRecursively()
+            val hadPreviousModel = modelRoot.exists()
+            if (hadPreviousModel && !modelRoot.renameTo(backup)) {
+                throw IllegalStateException("پرانا اردو ماڈل محفوظ نہیں ہو سکا۔")
+            }
+            try {
+                checkNotCancelled()
+                if (!extractRoot.renameTo(modelRoot)) {
+                    throw IllegalStateException("نیا اردو ماڈل انسٹال نہیں ہو سکا۔")
+                }
+                check(isModelReady()) { "نیا اردو ماڈل انسٹالیشن کے بعد درست نہیں ملا۔" }
+                checkNotCancelled()
+                backup.deleteRecursively()
+                archive.delete()
+            } catch (installError: Exception) {
+                modelRoot.deleteRecursively()
+                if (hadPreviousModel && backup.exists() && !backup.renameTo(modelRoot)) {
+                    throw IllegalStateException(
+                        "اردو ماڈل انسٹالیشن ناکام ہوئی اور پچھلا ماڈل بحال نہیں ہو سکا۔",
+                        installError
+                    )
+                }
+                throw installError
+            }
         } catch (error: Exception) {
             extractRoot.deleteRecursively()
             if (cancelRequested.get() || Thread.currentThread().isInterrupted) {
