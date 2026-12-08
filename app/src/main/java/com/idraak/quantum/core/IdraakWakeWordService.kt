@@ -585,11 +585,20 @@ class IdraakWakeWordService : Service() {
         } else {
             TextToSpeech.ERROR
         }
-        val languageResult = if (selectedResult == TextToSpeech.SUCCESS) {
+        val urduResult = if (selectedResult == TextToSpeech.SUCCESS) {
             TextToSpeech.SUCCESS
         } else {
             try {
                 engine.setLanguage(Locale("ur", "PK"))
+            } catch (_: Exception) {
+                TextToSpeech.LANG_NOT_SUPPORTED
+            }
+        }
+        val languageResult = if (urduResult >= TextToSpeech.SUCCESS) {
+            urduResult
+        } else {
+            try {
+                engine.setLanguage(Locale.US)
             } catch (_: Exception) {
                 TextToSpeech.LANG_NOT_SUPPORTED
             }
@@ -600,10 +609,16 @@ class IdraakWakeWordService : Service() {
                 "expected_wake_service_saved_urdu_voice_fallback"
             )
         }
+        if (languageResult >= TextToSpeech.SUCCESS && urduResult < TextToSpeech.SUCCESS) {
+            IdraakDiagnostics.recordEvent(
+                applicationContext,
+                "expected_wake_service_english_tts_fallback"
+            )
+        }
         if (languageResult < TextToSpeech.SUCCESS) {
             IdraakDiagnostics.recordEvent(
                 applicationContext,
-                "expected_wake_service_urdu_locale_unavailable"
+                "expected_wake_service_urdu_and_english_locale_unavailable"
             )
         }
         try {
