@@ -46,14 +46,18 @@ internal class VoiceAudioEffects private constructor(
                 available: () -> Boolean,
                 create: () -> AudioEffect?
             ) {
+                var candidate: AudioEffect? = null
                 try {
                     if (!available()) return
-                    val effect = create() ?: return
-                    val status = effect.setEnabled(true)
+                    val created = create() ?: return
+                    candidate = created
+                    val status = created.setEnabled(true)
                     if (status == AudioEffect.SUCCESS) {
-                        attached.add(effect)
+                        attached.add(created)
+                        candidate = null // Ownership transferred to the returned wrapper.
                     } else {
-                        effect.release()
+                        created.release()
+                        candidate = null
                         IdraakDiagnostics.recordNonFatal(
                             appContext,
                             "$component.$name",
@@ -61,6 +65,9 @@ internal class VoiceAudioEffects private constructor(
                         )
                     }
                 } catch (error: Exception) {
+                    // setEnabled() can throw after the native effect was created. Release
+                    // that partially initialized handle instead of leaking an audio session.
+                    try { candidate?.release() } catch (_: Exception) { }
                     IdraakDiagnostics.recordNonFatal(appContext, "$component.$name", error)
                 }
             }
