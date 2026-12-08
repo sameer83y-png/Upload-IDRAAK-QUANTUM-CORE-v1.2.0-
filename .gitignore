@@ -6,7 +6,9 @@ local.properties
 .idea/
 .DS_Store
 
-# Build outputs and signing material
+# Build outputs, local Firebase configuration, and signing material
+app/google-services.json
+google-services.json
 *.apk
 *.aab
 *.jks
