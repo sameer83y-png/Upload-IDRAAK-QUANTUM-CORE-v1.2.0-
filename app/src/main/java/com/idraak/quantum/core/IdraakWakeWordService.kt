@@ -192,6 +192,7 @@ class IdraakWakeWordService : Service() {
     private fun listenForWakeWord() {
         var stream: com.k2fsa.sherpa.onnx.OnlineStream? = null
         var kws: KeywordSpotter? = null
+        var audioEffects: VoiceAudioEffects? = null
         // Once the wake phrase is handed to command capture, its completion callback
         // owns the next listener restart. The old worker must not stop the service.
         var commandHandoffStarted = false
@@ -268,6 +269,11 @@ class IdraakWakeWordService : Service() {
             )
             recorder = audio
             if (audio.state != AudioRecord.STATE_INITIALIZED) throw IllegalStateException("Microphone could not start.")
+            audioEffects = VoiceAudioEffects.attach(
+                applicationContext,
+                audio.audioSessionId,
+                "voice.wake_word_capture"
+            )
             audio.startRecording()
             IdraakDiagnostics.recordEvent(applicationContext, "wake_word_microphone_started")
             updateNotification("Idraak is listening for its wake phrase")
@@ -297,7 +303,8 @@ class IdraakWakeWordService : Service() {
                         IdraakDiagnostics.recordEvent(applicationContext, "wake_phrase_detected")
                         activeSpotter.reset(activeStream)
                         updateNotification("Idraak woke up. Speak your command.")
-                        stopWakeRecorder(audio, activeStream, activeSpotter)
+                        stopWakeRecorder(audio, activeStream, activeSpotter, audioEffects)
+                        audioEffects = null
                         recorder = null
                         wakeStream = null
                         // These local references are also released in the worker's finally block.
@@ -329,6 +336,8 @@ class IdraakWakeWordService : Service() {
             }
         } finally {
             stream?.let { try { it.release() } catch (_: Exception) { } }
+            audioEffects?.release()
+            audioEffects = null
             val audio = recorder
             if (audio != null) {
                 try { audio.stop() } catch (_: Exception) { }
@@ -383,8 +392,10 @@ class IdraakWakeWordService : Service() {
     private fun stopWakeRecorder(
         audio: AudioRecord,
         stream: com.k2fsa.sherpa.onnx.OnlineStream,
-        kws: KeywordSpotter
+        kws: KeywordSpotter,
+        audioEffects: VoiceAudioEffects?
     ) {
+        audioEffects?.release()
         try { audio.stop() } catch (_: Exception) { }
         try { audio.release() } catch (_: Exception) { }
         try { stream.release() } catch (_: Exception) { }
