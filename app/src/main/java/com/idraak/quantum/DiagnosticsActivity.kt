@@ -437,8 +437,12 @@ class DiagnosticsActivity : FragmentActivity() {
                 }
             }
         }
+        val commandErrorStore = com.idraak.quantum.core.CommandErrorStore(applicationContext)
+        val commandErrorCount = commandErrorStore.recent(100).size
+        found += commandErrorCount
         try {
-            com.idraak.quantum.core.CommandErrorStore(applicationContext).clear()
+            commandErrorStore.clear()
+            deleted += commandErrorCount
         } catch (error: Exception) {
             failed++
             IdraakDiagnostics.recordNonFatal(applicationContext, "diagnostics.clear_command_errors", error)
@@ -456,7 +460,7 @@ class DiagnosticsActivity : FragmentActivity() {
         }
         reportView.text = when {
             failed > 0 ->
-                "Partially cleared: $deleted file(s) deleted; $failed item(s) could not be deleted. Check the new diagnostic event history."
+                "Partially cleared: $deleted item(s) cleared; $failed item(s) could not be cleared. Check the new diagnostic event history."
             deleted > 0 ->
                 "Diagnostic reports cleared. New events may be recorded as the app continues running."
             found == 0 ->
