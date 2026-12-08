@@ -374,6 +374,7 @@ object IdraakDiagnostics {
         }
     }
 
+    @Synchronized
     private fun saveReport(
         context: android.content.Context,
         type: String,
