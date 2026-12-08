@@ -1018,7 +1018,36 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                     .setMessage("This permanently clears the notification history stored by Idraak on this phone.")
                     .setNegativeButton("CANCEL", null)
                     .setPositiveButton("CLEAR") { _, _ ->
-                        val deleted = NotificationEventStore(this@SettingsActivity).clearAll()
+                        val store = NotificationEventStore(this@SettingsActivity)
+                        val deleted = try {
+                            store.clearAll()
+                        } catch (error: Exception) {
+                            IdraakDiagnostics.recordNonFatal(
+                                applicationContext,
+                                "notification.history_clear",
+                                error
+                            )
+                            -1
+                        } finally {
+                            try {
+                                store.close()
+                            } catch (error: Exception) {
+                                IdraakDiagnostics.recordNonFatal(
+                                    applicationContext,
+                                    "notification.history_clear_cleanup",
+                                    error
+                                )
+                            }
+                        }
+                        if (deleted < 0) {
+                            status.text = "Notification history could not be cleared. See Diagnostics."
+                            android.widget.Toast.makeText(
+                                this@SettingsActivity,
+                                "Could not clear saved notifications.",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                            return@setPositiveButton
+                        }
                         status.text = "Notification access: " +
                             if (isNotificationAccessEnabled()) "ENABLED" else "NOT ENABLED"
                         android.widget.Toast.makeText(
