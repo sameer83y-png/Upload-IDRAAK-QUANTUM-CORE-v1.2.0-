@@ -65,12 +65,24 @@ class OfflineWhisperModelManager(context: Context) {
     private fun recoverPreviousModel() {
         val backup = File(root, "whisper-tiny.backup")
         if (!backup.exists()) return
-        if (!modelDir.exists()) {
-            if (!backup.renameTo(modelDir)) {
-                throw IllegalStateException("پرانا وائس ماڈل بحال نہیں ہو سکا۔")
+
+        // A process can be killed after the staged directory is renamed into place
+        // but before its files are validated. Do not delete the last known-good
+        // backup merely because the new directory happens to exist.
+        val currentModelValid = findModelFiles(modelDir) != null
+        val backupModelValid = findModelFiles(backup) != null
+        when {
+            currentModelValid -> backup.deleteRecursively()
+            backupModelValid -> {
+                modelDir.deleteRecursively()
+                if (!backup.renameTo(modelDir)) {
+                    throw IllegalStateException("پرانا وائس ماڈل بحال نہیں ہو سکا۔")
+                }
             }
-        } else {
-            backup.deleteRecursively()
+            else -> {
+                modelDir.deleteRecursively()
+                backup.deleteRecursively()
+            }
         }
     }
 
