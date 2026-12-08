@@ -215,17 +215,19 @@ class OfflineUrduNeuralVoiceActivity : FragmentActivity() {
                     }
                 }
             } catch (error: Exception) {
-                IdraakDiagnostics.recordNonFatal(
-                    applicationContext,
-                    "voice.neural_setup_or_preview",
-                    error
-                )
-                runOnUiThread {
-                    if (!isFinishing && !isDestroyed) {
-                        status.text = "Voice setup failed: " + (error.localizedMessage ?: "unknown error")
-                        startButton.isEnabled = true
-                        // Keep model selection available if download succeeded but preview playback failed.
-                        useVoiceButton.isEnabled = engine.isModelReady()
+                if (error !is java.util.concurrent.CancellationException && !cancelled.get()) {
+                    IdraakDiagnostics.recordNonFatal(
+                        applicationContext,
+                        "voice.neural_setup_or_preview",
+                        error
+                    )
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            status.text = "Voice setup failed: " + (error.localizedMessage ?: "unknown error")
+                            startButton.isEnabled = true
+                            // Keep model selection available if download succeeded but preview playback failed.
+                            useVoiceButton.isEnabled = engine.isModelReady()
+                        }
                     }
                 }
             } finally {
