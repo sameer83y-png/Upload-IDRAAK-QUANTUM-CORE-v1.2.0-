@@ -100,6 +100,9 @@ class MainActivity : FragmentActivity() {
         if (!isLocked && ::commandInput.isInitialized && voiceController == null) {
             voiceController = createVoiceController()
         }
+        // onStop() marks the greeting pending. Speak it when the launcher becomes
+        // visible again if TTS was already initialized (for example after Settings).
+        greetIfPending()
     }
 
     override fun onStop() {
