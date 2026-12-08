@@ -424,29 +424,45 @@ class DiagnosticsActivity : FragmentActivity() {
             "events.log"
         )
         var deleted = 0
+        var failed = 0
+        var found = 0
         names.forEach { name ->
             val file = File(directory, name)
             if (file.exists()) {
+                found++
                 if (file.delete()) deleted++
-                else IdraakDiagnostics.recordEvent(this, "diagnostics_report_delete_failed")
+                else {
+                    failed++
+                    IdraakDiagnostics.recordEvent(this, "diagnostics_report_delete_failed")
+                }
             }
         }
         try {
             com.idraak.quantum.core.CommandErrorStore(applicationContext).clear()
         } catch (error: Exception) {
+            failed++
             IdraakDiagnostics.recordNonFatal(applicationContext, "diagnostics.clear_command_errors", error)
         }
         val archive = File(directory, "reports")
         archive.listFiles()?.forEach {
             if (it.isFile) {
+                found++
                 if (it.delete()) deleted++
-                else IdraakDiagnostics.recordEvent(this, "diagnostics_archive_delete_failed")
+                else {
+                    failed++
+                    IdraakDiagnostics.recordEvent(this, "diagnostics_archive_delete_failed")
+                }
             }
         }
-        reportView.text = if (deleted > 0) {
-            "Diagnostic reports cleared. New events may be recorded as the app continues running."
-        } else {
-            "There were no saved diagnostic reports to clear."
+        reportView.text = when {
+            failed > 0 ->
+                "Partially cleared: $deleted file(s) deleted; $failed item(s) could not be deleted. Check the new diagnostic event history."
+            deleted > 0 ->
+                "Diagnostic reports cleared. New events may be recorded as the app continues running."
+            found == 0 ->
+                "There were no saved diagnostic reports to clear."
+            else ->
+                "Diagnostic reports were found, but none could be deleted. Check storage access and try again."
         }
     }
 
