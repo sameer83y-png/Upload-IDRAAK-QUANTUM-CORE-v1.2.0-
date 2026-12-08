@@ -215,6 +215,17 @@ class HomeLauncherView(context: Context) : View(context) {
         canvas.drawLine(0f, h * 0.52f, w, h * 0.48f, paint)
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        // A view can be detached and reattached by a parent without being recreated.
+        // Reload released assets so the same instance remains visually complete.
+        if (avatarMovie == null && backgroundBitmap == null) {
+            avatarMovie = loadAvatarMovie()
+            if (avatarMovie == null) backgroundBitmap = loadBackground()
+            movieStartedAt = SystemClock.uptimeMillis()
+        }
+    }
+
     override fun onDetachedFromWindow() {
         // MainActivity can rebuild the dashboard when returning from Settings.
         // Release the full-resolution bitmap immediately instead of waiting for
