@@ -120,6 +120,10 @@ class IdraakWakeWordService : Service() {
                     pendingSpeech = null
                     speechPending.set(false)
                     updateNotification("Urdu speech progress tracking is unavailable on this device.")
+                    // A command may already have completed while TTS initialized. If
+                    // progress callbacks are unavailable, do not strand the service
+                    // with neither speech completion nor a microphone restart.
+                    if (restartRequested.get()) restartWakeWordListening()
                 } else {
                     speakPendingIfReady()
                 }
