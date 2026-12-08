@@ -29,6 +29,9 @@ class WakeWordModelManager(context: Context) {
 
     @Synchronized
     fun prepare(): ModelFiles {
+        // A cancelled manager may be reused by a later retry. Clear only the
+        // previous operation's cancellation state before starting this one.
+        cancelRequested.set(false)
         return try {
             checkNotCancelled()
             root.mkdirs()
@@ -74,12 +77,24 @@ class WakeWordModelManager(context: Context) {
     private fun recoverPreviousModel() {
         val backup = File(root, "wake-word-model.backup")
         if (!backup.exists()) return
-        if (!modelDir.exists()) {
-            if (!backup.renameTo(modelDir)) {
-                throw IllegalStateException("Could not restore the previous wake-word model.")
+
+        // A process can stop after the staged directory is renamed but before
+        // its model files are validated. Preserve the last known-good backup
+        // unless the current model is independently verified as complete.
+        val currentModelValid = findFiles(modelDir) != null
+        val backupModelValid = findFiles(backup) != null
+        when {
+            currentModelValid -> backup.deleteRecursively()
+            backupModelValid -> {
+                modelDir.deleteRecursively()
+                if (!backup.renameTo(modelDir)) {
+                    throw IllegalStateException("Could not restore the previous wake-word model.")
+                }
             }
-        } else {
-            backup.deleteRecursively()
+            else -> {
+                modelDir.deleteRecursively()
+                backup.deleteRecursively()
+            }
         }
     }
 
