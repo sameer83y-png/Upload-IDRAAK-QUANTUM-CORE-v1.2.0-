@@ -228,10 +228,12 @@ class OfflineWhisperModelManager(context: Context) {
             }
         } catch (error: Exception) {
             extractTemp.deleteRecursively()
-            archiveFile.delete()
-            if (cancelRequested.get()) {
+            if (cancelRequested.get() || Thread.currentThread().isInterrupted) {
+                // Keep the complete downloaded archive; a later user-enabled retry
+                // can restart extraction without downloading the large model again.
                 throw CancellationException("Voice model extraction was cancelled.").also { it.initCause(error) }
             }
+            archiveFile.delete()
             throw error
         }
     }
