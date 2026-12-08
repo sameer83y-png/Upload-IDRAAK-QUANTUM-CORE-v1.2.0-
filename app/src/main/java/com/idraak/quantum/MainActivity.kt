@@ -1289,28 +1289,47 @@ class MainActivity : FragmentActivity() {
         val engine = speechOutput ?: return
         val voicePreferences = getSharedPreferences("idraak_settings", MODE_PRIVATE)
         val selectedVoiceName = voicePreferences.getString("voice_tts_name", null)
-        val selectedVoice = engine.voices?.firstOrNull { it.name == selectedVoiceName }
+        val selectedVoice = engine.voices?.firstOrNull {
+            it.name == selectedVoiceName && it.locale.language.equals("ur", ignoreCase = true)
+        }
 
         val selectedVoiceResult = if (selectedVoice != null) {
-            engine.setVoice(selectedVoice)
+            try { engine.setVoice(selectedVoice) } catch (_: Exception) { TextToSpeech.ERROR }
         } else {
             TextToSpeech.ERROR
         }
-        val languageResult = if (selectedVoiceResult == TextToSpeech.SUCCESS) {
+        val urduResult = if (selectedVoiceResult == TextToSpeech.SUCCESS) {
             TextToSpeech.SUCCESS
         } else {
-            engine.setLanguage(Locale("ur", "PK"))
+            try { engine.setLanguage(Locale("ur", "PK")) }
+            catch (_: Exception) { TextToSpeech.LANG_NOT_SUPPORTED }
+        }
+        val languageResult = if (urduResult >= TextToSpeech.SUCCESS) {
+            urduResult
+        } else {
+            try { engine.setLanguage(Locale.US) }
+            catch (_: Exception) { TextToSpeech.LANG_NOT_SUPPORTED }
+        }
+        if (languageResult >= TextToSpeech.SUCCESS && urduResult < TextToSpeech.SUCCESS) {
+            IdraakDiagnostics.recordEvent(
+                applicationContext,
+                "expected_device_tts_english_fallback"
+            )
         }
 
-        engine.setSpeechRate(
-            voicePreferences.getFloat("voice_speech_rate", 1.0f).coerceIn(0.7f, 1.3f)
-        )
-        engine.setPitch(
-            voicePreferences.getFloat("voice_pitch", 1.0f).coerceIn(0.7f, 1.3f)
-        )
+        try {
+            engine.setSpeechRate(
+                voicePreferences.getFloat("voice_speech_rate", 1.0f).coerceIn(0.7f, 1.3f)
+            )
+            engine.setPitch(
+                voicePreferences.getFloat("voice_pitch", 1.0f).coerceIn(0.7f, 1.3f)
+            )
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "voice.foreground_tts_configuration", error)
+        }
         speechOutputReady = languageResult >= TextToSpeech.SUCCESS
         if (!speechOutputReady) {
-            IdraakDiagnostics.recordEvent(applicationContext, "expected_device_urdu_tts_language_unavailable")
+            IdraakDiagnostics.recordEvent(applicationContext, "expected_device_urdu_and_english_tts_unavailable")
         }
     }
 
