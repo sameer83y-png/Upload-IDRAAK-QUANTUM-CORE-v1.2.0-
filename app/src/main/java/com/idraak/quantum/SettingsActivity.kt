@@ -756,11 +756,13 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             text = "STOP BACKGROUND LISTENING"
             setOnClickListener {
                 preferences.edit().putBoolean("voice_background_enabled", false).apply()
-                val stopIntent = Intent(this@SettingsActivity,
-                    com.idraak.quantum.core.IdraakWakeWordService::class.java)
-                    .setAction(com.idraak.quantum.core.IdraakWakeWordService.ACTION_STOP)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(stopIntent)
-                else startService(stopIntent)
+                // This is a stop request, not a new foreground-service start.
+                // Calling startForegroundService(ACTION_STOP) can trigger Android's
+                // foreground-start deadline even though this branch immediately stops.
+                stopService(
+                    Intent(this@SettingsActivity,
+                        com.idraak.quantum.core.IdraakWakeWordService::class.java)
+                )
                 refreshStatus()
             }
         }, matchWrap().apply { topMargin = 8 })
