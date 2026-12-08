@@ -216,6 +216,14 @@ class HomeLauncherView(context: Context) : View(context) {
     }
 
     override fun onDetachedFromWindow() {
+        // MainActivity can rebuild the dashboard when returning from Settings.
+        // Release the full-resolution bitmap immediately instead of waiting for
+        // a later GC cycle to reclaim its native pixel buffer.
+        backgroundBitmap?.let { bitmap ->
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
+        backgroundBitmap = null
+        avatarMovie = null
         super.onDetachedFromWindow()
     }
 }
