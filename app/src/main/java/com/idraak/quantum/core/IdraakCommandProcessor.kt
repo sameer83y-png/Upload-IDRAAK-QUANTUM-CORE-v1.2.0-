@@ -72,18 +72,10 @@ class IdraakCommandProcessor(
             handleAccessibility(command)
         } catch (error: Exception) {
             recordDiagnostic("processor.accessibility", error)
-            try {
-                onExecutionState?.invoke("error", command)
-            } catch (callbackError: Exception) {
-                recordDiagnostic("processor.accessibility_state_callback", callbackError)
-            }
+            notifyExecutionState("error", command)
             val failure = "یہ کام مکمل نہیں ہو سکا: " +
                 (error.localizedMessage ?: error.javaClass.simpleName)
-            try {
-                errorStore.record(command, failure)
-            } catch (storageError: Exception) {
-                recordDiagnostic("processor.accessibility_error_log", storageError)
-            }
+            recordCommandError(command, failure)
             return IdraakProcessingResult(
                 true,
                 ActionRecoveryPolicy.responseForExecutionFailure(command, failure)
@@ -91,8 +83,8 @@ class IdraakCommandProcessor(
         }
         if (direct != null) {
             if (ActionRecoveryPolicy.isExecutionFailure(direct)) {
-                onExecutionState?.invoke("error", command)
-                errorStore.record(command, direct)
+                notifyExecutionState("error", command)
+                recordCommandError(command, direct)
                 return IdraakProcessingResult(
                     true,
                     ActionRecoveryPolicy.responseForExecutionFailure(command, direct)
@@ -175,22 +167,22 @@ class IdraakCommandProcessor(
                 // they must not fall through to the optional Gemini network path.
                 return completed(command, result.message)
             }
-            errorStore.record(command, result.message)
+            recordCommandError(command, result.message)
             return IdraakProcessingResult(
                 false,
                 ActionRecoveryPolicy.responseForUnknownCommand(command, result.message)
             )
         }
 
-        onExecutionState?.invoke("executing", command)
+        notifyExecutionState("executing", command)
         val execution = try {
             actionExecutor.execute(result.action)
         } catch (error: Exception) {
             recordDiagnostic("processor.action_executor", error)
-            onExecutionState?.invoke("error", command)
+            notifyExecutionState("error", command)
             val failure = "یہ کام مکمل نہیں ہو سکا: " +
                 (error.localizedMessage ?: "نامعلوم خرابی")
-            errorStore.record(command, failure)
+            recordCommandError(command, failure)
             return completed(
                 command,
                 ActionRecoveryPolicy.responseForExecutionFailure(command, failure)
@@ -198,10 +190,10 @@ class IdraakCommandProcessor(
         }
         val failed = ActionRecoveryPolicy.isExecutionFailure(execution)
         if (failed) {
-            onExecutionState?.invoke("error", command)
-            errorStore.record(command, execution)
+            notifyExecutionState("error", command)
+            recordCommandError(command, execution)
         } else {
-            onExecutionState?.invoke("completed", command)
+            notifyExecutionState("completed", command)
         }
         val response = if (failed) {
             ActionRecoveryPolicy.responseForExecutionFailure(command, execution)
@@ -236,6 +228,22 @@ class IdraakCommandProcessor(
         } catch (error: Exception) {
             recordDiagnostic("processor.history_cleanup", error)
             // Best-effort cleanup.
+        }
+    }
+
+    private fun notifyExecutionState(state: String, command: String) {
+        try {
+            onExecutionState?.invoke(state, command)
+        } catch (error: Exception) {
+            recordDiagnostic("processor.execution_state_callback", error)
+        }
+    }
+
+    private fun recordCommandError(command: String, message: String) {
+        try {
+            errorStore.record(command, message)
+        } catch (error: Exception) {
+            recordDiagnostic("processor.command_error_log", error)
         }
     }
 
