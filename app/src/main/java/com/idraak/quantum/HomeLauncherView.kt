@@ -33,8 +33,10 @@ class HomeLauncherView(context: Context) : View(context) {
     }
     private val themePreferences =
         context.getSharedPreferences("idraak_settings", Context.MODE_PRIVATE)
-    private val themeBackground =
-        themePreferences.getInt("background", Color.rgb(5, 10, 23))
+    // Read the saved theme when drawing so a theme changed in Settings is
+    // reflected when the launcher becomes visible again.
+    private val themeBackground: Int
+        get() = themePreferences.getInt("background", Color.rgb(5, 10, 23))
     private var avatarMovie: Movie? = loadAvatarMovie()
     private var movieStartedAt = SystemClock.uptimeMillis()
     private var backgroundBitmap: Bitmap? = if (avatarMovie == null) loadBackground() else null
