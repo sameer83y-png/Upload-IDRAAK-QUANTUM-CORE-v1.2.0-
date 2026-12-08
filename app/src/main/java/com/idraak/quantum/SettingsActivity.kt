@@ -923,8 +923,8 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             // Refresh the current dialog in place; do not stack a second dialog.
             dialog.setOnShowListener {
                 dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                    val refreshedSummary = permissionStatusSummary()
                     updatePermissionStatus()
+                    val refreshedSummary = permissionStatusSummary()
                     dialog.setMessage(refreshedSummary)
                     IdraakDiagnostics.recordEvent(
                         applicationContext,
