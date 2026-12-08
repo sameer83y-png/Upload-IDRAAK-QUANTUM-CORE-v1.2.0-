@@ -189,6 +189,14 @@ class ReminderReceiver : BroadcastReceiver() {
         } catch (_: SecurityException) {
             IdraakDiagnostics.recordEvent(context.applicationContext, "expected_reminder_notification_permission_denied")
             // Keep it persisted so it can be restored after notification permission is granted.
+        } catch (error: Exception) {
+            // A malformed notification or platform delivery failure must be
+            // recorded without crashing the BroadcastReceiver process.
+            IdraakDiagnostics.recordNonFatal(
+                context.applicationContext,
+                "reminders.notification_delivery",
+                error
+            )
         }
     }
 }
