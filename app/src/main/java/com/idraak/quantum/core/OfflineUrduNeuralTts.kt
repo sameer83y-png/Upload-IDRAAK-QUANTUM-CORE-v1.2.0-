@@ -15,6 +15,8 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.CancellationException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Offline Urdu neural TTS foundation.
@@ -27,26 +29,45 @@ class OfflineUrduNeuralTts(context: Context) {
     private val archive = File(downloadRoot, "urdu-fasih-int8.tar.bz2")
     private val partialArchive = File(downloadRoot, "urdu-fasih-int8.tar.bz2.part")
     private val extractRoot = File(downloadRoot, "urdu-fasih-int8.extracting")
+    private val cancelRequested = AtomicBoolean(false)
 
-    @Volatile
-    private var engine: OfflineTts? = null
+    @Volatile private var activeConnection: HttpURLConnection? = null
+    @Volatile private var engine: OfflineTts? = null
+
+    /** Cancels a pending model download/extraction without waiting for prepare()'s monitor. */
+    fun cancelPreparation() {
+        cancelRequested.set(true)
+        try { activeConnection?.disconnect() } catch (_: Exception) { }
+    }
+
+    private fun checkNotCancelled() {
+        if (cancelRequested.get() || Thread.currentThread().isInterrupted) {
+            throw CancellationException("Offline Urdu voice preparation was cancelled.")
+        }
+    }
 
     @Synchronized
     fun prepare(onProgress: (Int) -> Unit = {}) {
         try {
+            checkNotCancelled()
             if (isModelReady()) return
             downloadRoot.mkdirs()
             downloadModel(onProgress)
+            checkNotCancelled()
             extractModel()
+            checkNotCancelled()
             check(isModelReady()) { "اردو نیورل وائس ماڈل مکمل طور پر انسٹال نہیں ہو سکا۔" }
         } catch (error: Exception) {
-            IdraakDiagnostics.recordNonFatal(appContext, "voice.urdu_tts_model_prepare", error)
+            if (error !is CancellationException) {
+                IdraakDiagnostics.recordNonFatal(appContext, "voice.urdu_tts_model_prepare", error)
+            }
             throw error
         }
     }
 
     @Synchronized
     fun generate(text: String, speed: Float = 1.0f): FloatAudio {
+        checkNotCancelled()
         require(text.isNotBlank()) { "بولنے کے لیے متن خالی ہے۔" }
         check(isModelReady()) { "اردو نیورل وائس ماڈل ابھی تیار نہیں۔" }
 
@@ -120,6 +141,7 @@ class OfflineUrduNeuralTts(context: Context) {
         if (partialArchive.exists()) {
             check(partialArchive.delete()) { "پچھلی نامکمل ڈاؤن لوڈ فائل حذف نہیں ہو سکی۔" }
         }
+        checkNotCancelled()
         val connection = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
             connectTimeout = 20_000
             readTimeout = 90_000
@@ -127,8 +149,11 @@ class OfflineUrduNeuralTts(context: Context) {
             requestMethod = "GET"
             setRequestProperty("User-Agent", "Idraak-Quantum-Offline-Voice")
         }
+        activeConnection = connection
         try {
+            checkNotCancelled()
             connection.connect()
+            checkNotCancelled()
             check(connection.responseCode in 200..299) {
                 "اردو وائس ماڈل ڈاؤن لوڈ نہیں ہو سکا۔ انٹرنیٹ چیک کریں۔"
             }
@@ -139,6 +164,7 @@ class OfflineUrduNeuralTts(context: Context) {
                 BufferedOutputStream(FileOutputStream(partialArchive)).use { output ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
+                        checkNotCancelled()
                         val count = input.read(buffer)
                         if (count < 0) break
                         received += count
@@ -154,13 +180,22 @@ class OfflineUrduNeuralTts(context: Context) {
                 "وائس ماڈل کی فائل نامکمل ہے۔"
             }
             check(partialArchive.renameTo(archive)) { "وائس ماڈل محفوظ نہیں ہو سکا۔" }
+        } catch (error: Exception) {
+            if (cancelRequested.get() || Thread.currentThread().isInterrupted) {
+                throw CancellationException("Offline Urdu voice download was cancelled.").also {
+                    it.initCause(error)
+                }
+            }
+            throw error
         } finally {
+            if (activeConnection === connection) activeConnection = null
             connection.disconnect()
             partialArchive.delete()
         }
     }
 
     private fun extractModel() {
+        checkNotCancelled()
         extractRoot.deleteRecursively()
         extractRoot.mkdirs()
         var expanded = 0L
@@ -169,6 +204,7 @@ class OfflineUrduNeuralTts(context: Context) {
                 BZip2CompressorInputStream(buffered, true).use { bz2 ->
                     TarArchiveInputStream(bz2).use { tar ->
                         while (true) {
+                            checkNotCancelled()
                             val entry = tar.nextTarEntry ?: break
                             if (!entry.isFile) continue
                             val baseName = entry.name.replace('\\', '/').substringAfterLast('/')
@@ -184,6 +220,7 @@ class OfflineUrduNeuralTts(context: Context) {
                                 val buffer = ByteArray(64 * 1024)
                                 var remaining = entry.size
                                 while (remaining > 0) {
+                                    checkNotCancelled()
                                     val count = tar.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
                                     check(count > 0) { "وائس ماڈل آرکائیو نامکمل ہے۔" }
                                     output.write(buffer, 0, count)
@@ -208,6 +245,13 @@ class OfflineUrduNeuralTts(context: Context) {
             archive.delete()
         } catch (error: Exception) {
             extractRoot.deleteRecursively()
+            if (cancelRequested.get() || Thread.currentThread().isInterrupted) {
+                // Keep a fully downloaded archive so a later user-triggered attempt
+                // can retry extraction without downloading the model again.
+                throw CancellationException("Offline Urdu voice extraction was cancelled.").also {
+                    it.initCause(error)
+                }
+            }
             archive.delete()
             throw error
         }
