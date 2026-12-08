@@ -727,10 +727,18 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             val enabled = preferences.getBoolean("voice_background_enabled", false)
             val micGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
                 PackageManager.PERMISSION_GRANTED
+            val notificationGranted = Build.VERSION.SDK_INT < 33 ||
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
             backgroundVoiceStatus?.text = when {
-                enabled && micGranted -> "Background listening is enabled. Use the ongoing Android notification to stop it."
-                enabled -> "Background listening is enabled, but microphone permission is missing. Press Start to grant it again."
-                else -> "Background listening is OFF. The microphone is not kept active in the background."
+                enabled && !micGranted ->
+                    "Background listening is enabled in settings, but microphone permission is missing. Press Start to grant it again."
+                enabled && !notificationGranted ->
+                    "Background listening is enabled, but Android notification permission is off. Enable notifications so the ongoing listening status and Stop control remain visible."
+                enabled ->
+                    "Background listening is enabled. Use the ongoing Android notification to stop it."
+                else ->
+                    "Background listening is OFF. The microphone is not kept active in the background."
             }
         }
         root.addView(Button(this).apply {
