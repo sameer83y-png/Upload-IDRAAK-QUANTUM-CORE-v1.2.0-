@@ -88,6 +88,13 @@ class OfflineUrduNeuralTts(context: Context) {
     fun release() {
         try {
             engine?.release()
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(
+                appContext,
+                "voice.urdu_tts_engine_cleanup",
+                error
+            )
+            // Native cleanup failure must not strand the voice screen or service.
         } finally {
             engine = null
         }
