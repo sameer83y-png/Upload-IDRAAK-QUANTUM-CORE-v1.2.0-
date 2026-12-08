@@ -1,11 +1,10 @@
 name: Android Build
 
 on:
+  # Keep builds manual during the file-by-file audit. Restore branch/PR triggers
+  # only when the user explicitly asks to run the final build.
   push:
-    branches: [ main, "feature/**" ]
     tags: [ "v*" ]
-  pull_request:
-    branches: [ main ]
   workflow_dispatch:
 
 permissions:
