@@ -46,15 +46,48 @@ class IdraakAccessibilityService : AccessibilityService() {
             ?.replace(Regex("\\s+"), " ")
             .orEmpty()
 
+    // Every public accessibility operation runs inside one node scope. Nodes
+    // returned by rootInActiveWindow/getChild/parent are recycled when that
+    // operation finishes, including paths that return early.
+    private val nodeScope = ThreadLocal<MutableList<AccessibilityNodeInfo>?>()
+
+    private fun <T> withNodeScope(block: () -> T): T {
+        val ownsScope = nodeScope.get() == null
+        if (ownsScope) nodeScope.set(mutableListOf())
+        try {
+            return block()
+        } finally {
+            if (ownsScope) {
+                val nodes = nodeScope.get().orEmpty()
+                nodeScope.remove()
+                val seen = java.util.IdentityHashMap<AccessibilityNodeInfo, Boolean>()
+                nodes.forEach { node ->
+                    if (seen.put(node, true) == null) {
+                        try { node.recycle() } catch (_: Exception) { }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun trackNode(node: AccessibilityNodeInfo?) {
+        if (node != null) nodeScope.get()?.add(node)
+    }
+
     private fun allNodes(root: AccessibilityNodeInfo, limit: Int = 600): List<AccessibilityNodeInfo> {
         val result = ArrayList<AccessibilityNodeInfo>()
         val queue = ArrayDeque<AccessibilityNodeInfo>()
+        trackNode(root)
         queue.add(root)
         while (queue.isNotEmpty() && result.size < limit) {
             val node = queue.removeFirst()
             result.add(node)
             for (index in 0 until node.childCount) {
-                node.getChild(index)?.let(queue::addLast)
+                val child = node.getChild(index)
+                if (child != null) {
+                    trackNode(child)
+                    queue.addLast(child)
+                }
             }
         }
         return result
@@ -83,7 +116,9 @@ class IdraakAccessibilityService : AccessibilityService() {
             if (candidate.isEnabled && candidate.isClickable &&
                 candidate.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             ) return true
-            candidate = candidate.parent
+            val parent = candidate.parent
+            trackNode(parent)
+            candidate = parent
             depth++
         }
         return false
@@ -168,6 +203,7 @@ class IdraakAccessibilityService : AccessibilityService() {
 
     private fun scroll(forward: Boolean): Boolean {
         val root = rootInActiveWindow ?: return false
+        trackNode(root)
         val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
             else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
         if (root.performAction(action)) return true
@@ -1360,7 +1396,7 @@ class IdraakAccessibilityService : AccessibilityService() {
         ): T {
             val service = activeService ?: return fallback
             return try {
-                action(service)
+                service.withNodeScope { action(service) }
             } catch (error: Exception) {
                 try {
                     IdraakDiagnostics.recordNonFatal(
