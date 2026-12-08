@@ -1,7 +1,7 @@
 package com.idraak.quantum.core
 
 import android.content.Context
-import android.media.AudioEffect
+import android.media.audiofx.AudioEffect
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
