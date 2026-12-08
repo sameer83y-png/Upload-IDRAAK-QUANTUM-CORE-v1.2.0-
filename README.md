@@ -13,7 +13,8 @@ An offline-first Android assistant foundation with Urdu-first command handling, 
 - Schedules local reminder notifications. Supported reminders are persisted and restored after device reboot.
 - Raises, lowers, or mutes media volume through Android audio controls.
 - Local SQLite memory supports explicit save, list, search, exact deletion, and correction history.
-- Urdu text-to-speech is available when a compatible Urdu voice is installed.
+- Urdu text-to-speech is available through the installed device voice by default, with an English device-voice fallback when Urdu is unavailable.
+- An optional generic offline Urdu neural voice can be downloaded and selected from Settings. It is not a clone of the device owner's voice.
 
 ## Example commands
 - `یوٹیوب کھولو`
@@ -42,6 +43,12 @@ Memory is stored locally and only changes through explicit commands. Do not save
 - The model is initialized for automatic language detection and can recognize Urdu and Hindi. Recognition speed and accuracy depend on the phone's processor, microphone, and speaking conditions.
 - The voice engine uses Android AudioRecord and is designed for Android 8.0+ (API 26+).
 - Urdu text-to-speech output still depends on the device's installed TTS voices.
+
+## Optional offline Urdu neural voice
+Open Settings → Offline Urdu Neural Voice to download the optional model (about 21 MB) and preview it. Once installed, speech generation runs on the device without an online voice API. This is a generic Urdu voice, not a voice clone. The installed Android Urdu TTS voice remains available as the fallback.
+
+## Diagnostics
+Crash, non-fatal component, suspected UI-stall, and supported Android process-exit reports are stored in the app's private diagnostics folder. Exception messages are omitted from technical crash reports. Failed-command text remains in the local Failed Commands view and is included in a share only after the user explicitly chooses Share Diagnostic Summary. The Diagnostics screen includes a synthetic report-pipeline self-test; it does not trigger a real crash or prove every possible failure can be detected.
 
 ## Android boundaries
 Android controls app visibility, microphone access, notifications, background execution, and third-party UI access. Idraak uses supported Android intents and permissions; it does not silently send messages, place calls, or bypass system security. Reminder delivery can be delayed by Android battery-management policies, and notifications must be allowed.
