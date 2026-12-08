@@ -1,0 +1,24 @@
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+*.iml
+.idea/
+.DS_Store
+
+# Build outputs and signing material
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
+*.p12
+*.pfx
+
+# Generated third-party build dependency (downloaded and checksum-verified by Gradle)
+app/libs/sherpa-onnx.aar
+app/libs/sherpa-onnx.aar.part
+
+# Temporary downloads and extraction artifacts
+*.part
+*.tmp
