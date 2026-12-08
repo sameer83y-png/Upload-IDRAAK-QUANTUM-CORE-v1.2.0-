@@ -190,7 +190,9 @@ class IdraakAccessibilityService : AccessibilityService() {
             if (candidate.isEnabled &&
                 candidate.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)
             ) return true
-            candidate = candidate.parent
+            val parent = candidate.parent
+            trackNode(parent)
+            candidate = parent
             depth++
         }
         val bounds = Rect()
