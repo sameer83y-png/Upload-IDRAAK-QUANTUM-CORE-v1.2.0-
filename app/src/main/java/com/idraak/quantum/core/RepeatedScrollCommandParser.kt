@@ -36,6 +36,18 @@ object RepeatedScrollCommandParser {
             val forward = if (urdu.groupValues[3] == "سوائپ") urdu.groupValues[2] == "اوپر" else urdu.groupValues[2] == "نیچے"
             return RepeatedScrollCommand(forward, count)
         }
+
+        // Hindi number words were already listed in the shared count table,
+        // but the parser had no Hindi sentence pattern to consume them.
+        val hindi = Regex("^(?:(\\S+) बार )?(नीचे|ऊपर) (स्क्रॉल|स्वाइप) (?:करो|करें)$")
+            .matchEntire(text)
+        if (hindi != null) {
+            val countToken = hindi.groupValues[1]
+            val count = if (countToken.isBlank()) 1 else countToken.toIntOrNull() ?: counts[countToken] ?: return null
+            if (count !in 1..5) return null
+            val forward = if (hindi.groupValues[3] == "स्वाइप") hindi.groupValues[2] == "ऊपर" else hindi.groupValues[2] == "नीचे"
+            return RepeatedScrollCommand(forward, count)
+        }
         return null
     }
 }
