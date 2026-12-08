@@ -84,6 +84,13 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // SettingsActivity may have changed the saved launcher theme while this
+        // activity was paused. Force a redraw so HomeLauncherView picks it up.
+        launcherSurface?.invalidate()
+    }
+
     override fun onStart() {
         super.onStart()
         IdraakDiagnostics.recordEvent(applicationContext, "main_activity_visible")
