@@ -215,11 +215,14 @@ class WakeWordModelManager(context: Context) {
             }
         } catch (error: Exception) {
             staging.deleteRecursively()
-            archive.delete()
             partial.delete()
-            if (cancelRequested.get()) {
+            if (cancelRequested.get() || Thread.currentThread().isInterrupted) {
+                // The archive is already fully downloaded. Keep it so the next
+                // user-enabled attempt can resume at extraction instead of
+                // downloading the wake model again.
                 throw CancellationException("Wake-word model extraction was cancelled.").also { it.initCause(error) }
             }
+            archive.delete()
             throw error
         }
     }
