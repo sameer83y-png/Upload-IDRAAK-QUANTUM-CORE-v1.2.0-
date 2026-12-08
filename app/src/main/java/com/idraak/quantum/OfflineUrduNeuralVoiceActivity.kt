@@ -25,6 +25,7 @@ class OfflineUrduNeuralVoiceActivity : FragmentActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val cancelled = AtomicBoolean(false)
     @Volatile private var audioTrack: AudioTrack? = null
+    @Volatile private var activeEngine: OfflineUrduNeuralTts? = null
     private lateinit var status: TextView
     private lateinit var startButton: Button
     private lateinit var useVoiceButton: Button
@@ -186,6 +187,7 @@ class OfflineUrduNeuralVoiceActivity : FragmentActivity() {
         status.text = "Preparing the offline Urdu voice model…"
         worker.execute {
             val engine = OfflineUrduNeuralTts(applicationContext)
+            activeEngine = engine
             try {
                 engine.prepare { percent ->
                     runOnUiThread {
@@ -228,6 +230,7 @@ class OfflineUrduNeuralVoiceActivity : FragmentActivity() {
                 }
             } finally {
                 engine.release()
+                if (activeEngine === engine) activeEngine = null
             }
         }
     }
@@ -282,6 +285,7 @@ class OfflineUrduNeuralVoiceActivity : FragmentActivity() {
 
     override fun onDestroy() {
         cancelled.set(true)
+        activeEngine?.cancelPreparation()
         try { audioTrack?.stop() } catch (_: Exception) { }
         audioTrack = null
         worker.shutdownNow()
