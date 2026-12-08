@@ -60,7 +60,13 @@ class IdraakAutoUpdater(private val activity: Activity) {
             apkFile.delete()
             throw IllegalStateException("APK SHA-256 verification failed. Update blocked.")
         }
-        verifyPackageAndSignature(apkFile)
+        try {
+            verifyPackageAndSignature(apkFile)
+        } catch (error: Exception) {
+            // Never leave a package-identity or signing-mismatch APK in the update cache.
+            apkFile.delete()
+            throw error
+        }
         return DownloadedIdraakUpdate(version, apkFile)
     }
 
