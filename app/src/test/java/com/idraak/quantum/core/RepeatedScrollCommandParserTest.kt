@@ -17,6 +17,12 @@ class RepeatedScrollCommandParserTest {
         assertEquals(RepeatedScrollCommand(true, 5), RepeatedScrollCommandParser.parse("پانچ بار نیچے اسکرول کرو"))
     }
 
+    @Test fun parsesHindiScrollCounts() {
+        assertEquals(RepeatedScrollCommand(true, 2), RepeatedScrollCommandParser.parse("दो बार नीचे स्क्रॉल करो"))
+        assertEquals(RepeatedScrollCommand(true, 3), RepeatedScrollCommandParser.parse("३ बार ऊपर स्वाइप करें"))
+        assertEquals(RepeatedScrollCommand(false, 1), RepeatedScrollCommandParser.parse("ऊपर स्क्रॉल करो"))
+    }
+
     @Test fun rejectsUnsafeOrUnclearCounts() {
         assertNull(RepeatedScrollCommandParser.parse("scroll down 99 times"))
         assertEquals(RepeatedScrollCommand(true, 1), RepeatedScrollCommandParser.parse("نیچے اسکرول کرو"))
