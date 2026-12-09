@@ -365,7 +365,11 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         root.addView(Button(this).apply {
             text = "GET GEMINI API KEY — OPEN GOOGLE AI STUDIO"
             setOnClickListener {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey")))
+                openSettingsTarget(
+                    Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey")),
+                    "settings.open_google_ai_studio",
+                    "A browser could not be opened. Open Google AI Studio manually."
+                )
             }
         }, matchWrap().apply { topMargin = dp(8) })
         root.addView(TextView(this).apply {
@@ -472,15 +476,23 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         root.addView(Button(this).apply {
             text = "ENABLE ACCESSIBILITY CONTROL"
             setOnClickListener {
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                openSettingsTarget(
+                    Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
+                    "settings.open_accessibility",
+                    "Android Accessibility settings could not be opened. Open them manually."
+                )
             }
         }, matchWrap().apply { topMargin = dp(8) })
         root.addView(Button(this).apply {
             text = "OPEN IDRAAK SYSTEM PERMISSIONS"
             setOnClickListener {
-                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                    data = Uri.parse("package:$packageName")
-                })
+                openSettingsTarget(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.parse("package:$packageName")
+                    },
+                    "settings.open_app_permissions",
+                    "Android app-permission settings could not be opened. Open them manually."
+                )
             }
         }, matchWrap().apply { topMargin = dp(8) })
         root.addView(Button(this).apply {
@@ -536,9 +548,13 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         root.addView(Button(this).apply {
             text = "OPEN GITHUB RELEASE SECRETS"
             setOnClickListener {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(
-                    "https://github.com/sameer83y-png/Upload-IDRAAK-QUANTUM-CORE-v1.2.0-/settings/secrets/actions"
-                )))
+                openSettingsTarget(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(
+                        "https://github.com/sameer83y-png/Upload-IDRAAK-QUANTUM-CORE-v1.2.0-/settings/secrets/actions"
+                    )),
+                    "settings.open_github_secrets",
+                    "GitHub could not be opened. Open the repository Settings manually."
+                )
             }
         }, matchWrap())
     }
@@ -1393,6 +1409,19 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         } catch (error: Exception) {
             IdraakDiagnostics.recordNonFatal(applicationContext, component, error)
             false
+        }
+    }
+
+    private fun openSettingsTarget(intent: Intent, component: String, failureMessage: String) {
+        try {
+            startActivity(intent)
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, component, error)
+            android.widget.Toast.makeText(
+                this,
+                failureMessage,
+                android.widget.Toast.LENGTH_LONG
+            ).show()
         }
     }
 
