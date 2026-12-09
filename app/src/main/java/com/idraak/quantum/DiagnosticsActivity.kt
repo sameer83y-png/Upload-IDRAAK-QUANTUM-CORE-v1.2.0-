@@ -63,7 +63,7 @@ class DiagnosticsActivity : FragmentActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(28, 32, 28, 32)
+            setPadding(dp(28), dp(32), dp(28), dp(32))
             setBackgroundColor(Color.rgb(5, 10, 23))
         }
         root.addView(TextView(this).apply {
@@ -77,7 +77,7 @@ class DiagnosticsActivity : FragmentActivity() {
             textSize = 14f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            setPadding(0, 14, 0, 18)
+            setPadding(dp(0), dp(14), dp(0), dp(18))
         }, matchWrap())
         val password = EditText(this).apply {
             hint = "App password"
@@ -85,14 +85,14 @@ class DiagnosticsActivity : FragmentActivity() {
             setSingleLine(true)
             setTextColor(Color.WHITE)
             setHintTextColor(Color.GRAY)
-            setPadding(14, 12, 14, 12)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
             setBackgroundColor(Color.rgb(18, 28, 45))
         }
         root.addView(password, matchWrap())
         val status = TextView(this).apply {
             setTextColor(Color.rgb(255, 130, 130))
             gravity = Gravity.CENTER
-            setPadding(0, 10, 0, 4)
+            setPadding(dp(0), dp(10), dp(0), dp(4))
         }
         root.addView(status, matchWrap())
         root.addView(Button(this).apply {
@@ -109,7 +109,7 @@ class DiagnosticsActivity : FragmentActivity() {
                     status.text = "پاس ورڈ درست نہیں۔ دوبارہ کوشش کریں۔"
                 }
             }
-        }, matchWrap().apply { topMargin = 12 })
+        }, matchWrap().apply { topMargin = dp(12) })
         if (getSharedPreferences("idraak_settings", MODE_PRIVATE)
                 .getBoolean("face_unlock_enabled", false)
         ) {
@@ -151,19 +151,19 @@ class DiagnosticsActivity : FragmentActivity() {
                         )
                     }
                 }
-            }, matchWrap().apply { topMargin = 8 })
+            }, matchWrap().apply { topMargin = dp(8) })
         }
         root.addView(Button(this).apply {
             text = "BACK"
             setOnClickListener { finish() }
-        }, matchWrap().apply { topMargin = 14 })
+        }, matchWrap().apply { topMargin = dp(14) })
         setContentView(root)
     }
 
     private fun renderDiagnostics() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(20, 24, 20, 24)
+            setPadding(dp(20), dp(24), dp(20), dp(24))
             setBackgroundColor(Color.rgb(5, 10, 23))
         }
 
@@ -172,14 +172,14 @@ class DiagnosticsActivity : FragmentActivity() {
             textSize = 22f
             gravity = Gravity.CENTER
             setTextColor(accent)
-            setPadding(0, 0, 0, 12)
+            setPadding(dp(0), dp(0), dp(0), dp(12))
         }, matchWrap())
 
         root.addView(TextView(this).apply {
             text = "Reports are stored privately on this device. Crash reports omit exception messages. Failed-command reports include the command and failure text for debugging. Sharing happens only when you choose it."
             textSize = 13f
             setTextColor(Color.LTGRAY)
-            setPadding(0, 0, 0, 14)
+            setPadding(dp(0), dp(0), dp(0), dp(14))
         }, matchWrap())
 
         addAction(root, "VIEW ALL REPORTS (CHRONOLOGICAL)") {
@@ -239,7 +239,7 @@ class DiagnosticsActivity : FragmentActivity() {
             text = "Select a report above to view it here."
             textSize = 12f
             setTextColor(Color.WHITE)
-            setPadding(12, 16, 12, 16)
+            setPadding(dp(12), dp(16), dp(12), dp(16))
             setBackgroundColor(Color.rgb(18, 28, 45))
             setTextIsSelectable(true)
         }
@@ -259,7 +259,7 @@ class DiagnosticsActivity : FragmentActivity() {
         root.addView(Button(this).apply {
             text = label
             setOnClickListener { action() }
-        }, matchWrap().apply { topMargin = 5; bottomMargin = 5 })
+        }, matchWrap().apply { topMargin = dp(5); bottomMargin = dp(5) })
     }
 
     private fun showReport(name: String, emptyMessage: String) {
@@ -538,6 +538,9 @@ class DiagnosticsActivity : FragmentActivity() {
             reportView.text = "Could not open Android's share sheet. Please try again or copy the report from this screen."
         }
     }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density + 0.5f).toInt()
 
     private fun matchWrap(): LinearLayout.LayoutParams =
         LinearLayout.LayoutParams(
