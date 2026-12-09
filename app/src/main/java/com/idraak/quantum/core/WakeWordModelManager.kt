@@ -97,7 +97,15 @@ class WakeWordModelManager(context: Context) {
 
     private fun download() {
         checkNotCancelled()
-        partial.delete()
+        // A cancelled extraction deliberately keeps the complete archive. Reuse it
+        // on the next attempt instead of downloading again or trying to rename over it.
+        if (archive.isFile && archive.length() in MIN_ARCHIVE..MAX_ARCHIVE) return
+        if (archive.exists() && !archive.delete()) {
+            throw IllegalStateException("Could not remove an invalid cached wake-word archive.")
+        }
+        if (partial.exists() && !partial.delete()) {
+            throw IllegalStateException("Could not remove an incomplete wake-word download.")
+        }
         val connection = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
             connectTimeout = 20000
             readTimeout = 90000
