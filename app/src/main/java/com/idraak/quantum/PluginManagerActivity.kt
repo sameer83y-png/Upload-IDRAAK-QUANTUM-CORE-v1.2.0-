@@ -62,7 +62,7 @@ class PluginManagerActivity : FragmentActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(28, 32, 28, 32)
+            setPadding(dp(28), dp(32), dp(28), dp(32))
             setBackgroundColor(getSharedPreferences("idraak_settings", MODE_PRIVATE)
                 .getInt("background", Color.rgb(5, 10, 23)))
         }
@@ -78,7 +78,7 @@ class PluginManagerActivity : FragmentActivity() {
             textSize = 14f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            setPadding(0, 14, 0, 18)
+            setPadding(dp(0), dp(14), dp(0), dp(18))
         }, matchWrap())
         val password = EditText(this).apply {
             hint = "App password"
@@ -91,7 +91,7 @@ class PluginManagerActivity : FragmentActivity() {
         val status = TextView(this).apply {
             setTextColor(Color.rgb(255, 130, 130))
             gravity = Gravity.CENTER
-            setPadding(0, 10, 0, 4)
+            setPadding(dp(0), dp(10), dp(0), dp(4))
         }
         root.addView(status, matchWrap())
         root.addView(Button(this).apply {
@@ -108,11 +108,11 @@ class PluginManagerActivity : FragmentActivity() {
                     status.text = "پاس ورڈ درست نہیں۔ دوبارہ کوشش کریں۔"
                 }
             }
-        }, matchWrap().apply { topMargin = 12 })
+        }, matchWrap().apply { topMargin = dp(12) })
         root.addView(Button(this).apply {
             text = "BACK"
             setOnClickListener { finish() }
-        }, matchWrap().apply { topMargin = 10 })
+        }, matchWrap().apply { topMargin = dp(10) })
         setContentView(root)
     }
     private val connectedPackages: Set<String>
@@ -126,7 +126,7 @@ class PluginManagerActivity : FragmentActivity() {
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(22, 28, 22, 28)
+            setPadding(dp(22), dp(28), dp(22), dp(28))
             setBackgroundColor(background)
         }
         content.addView(TextView(this).apply {
@@ -140,20 +140,20 @@ class PluginManagerActivity : FragmentActivity() {
             textSize = 11f
             gravity = Gravity.CENTER
             setTextColor(Color.LTGRAY)
-            setPadding(0, 6, 0, 18)
+            setPadding(dp(0), dp(6), dp(0), dp(18))
         }, matchWrap())
         content.addView(TextView(this).apply {
             text = "Idraak will discover launchable apps on this phone. Tap CONNECT and approve each app yourself. A connection makes the app available to Idraak's supported Android launch/share workflows. Accessibility remains the fallback for visible controls when you enable it."
             textSize = 13f
             setTextColor(Color.WHITE)
-            setPadding(12, 12, 12, 12)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
             setBackgroundColor(Color.rgb(22, 34, 54))
         }, matchWrap())
         content.addView(TextView(this).apply {
             text = "SECURITY: This does not install third-party code, read private app data, or grant hidden permissions. Direct app features work only when that app exposes a supported Android integration. Android confirmation and app restrictions still apply."
             textSize = 11f
             setTextColor(Color.LTGRAY)
-            setPadding(4, 12, 4, 18)
+            setPadding(dp(4), dp(12), dp(4), dp(18))
         }, matchWrap())
 
         val apps = try {
@@ -178,7 +178,7 @@ class PluginManagerActivity : FragmentActivity() {
                 text = "DISCOVERED APPS  •  ${apps.size}"
                 textSize = 14f
                 setTextColor(accent)
-                setPadding(0, 8, 0, 10)
+                setPadding(dp(0), dp(8), dp(0), dp(10))
             }, matchWrap())
             apps.forEach { info ->
                 val appName = info.loadLabel(packageManager).toString()
@@ -186,7 +186,7 @@ class PluginManagerActivity : FragmentActivity() {
                 val isConnected = connectedPackages.contains(appPackage)
                 val card = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    setPadding(12, 10, 12, 10)
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
                     setBackgroundColor(Color.rgb(18, 29, 47))
                 }
                 card.addView(TextView(this).apply {
@@ -198,7 +198,7 @@ class PluginManagerActivity : FragmentActivity() {
                     text = appPackage + if (isConnected) "\nCONNECTED" else "\nNot connected"
                     textSize = 10f
                     setTextColor(if (isConnected) accent else Color.LTGRAY)
-                    setPadding(0, 3, 0, 5)
+                    setPadding(dp(0), dp(3), dp(0), dp(5))
                 }, matchWrap())
                 val canShareText = AppPluginRegistry.supportsTextShare(this, appPackage)
                 val canOpenWebLinks = AppPluginRegistry.supportsWebLinks(this, appPackage)
@@ -211,7 +211,7 @@ class PluginManagerActivity : FragmentActivity() {
                     }
                     textSize = 10f
                     setTextColor(if (canShareText || canOpenWebLinks) accent else Color.LTGRAY)
-                    setPadding(0, 3, 0, 7)
+                    setPadding(dp(0), dp(3), dp(0), dp(7))
                 }, matchWrap())
                 card.addView(Button(this).apply {
                     text = if (isConnected) "DISCONNECT" else "CONNECT"
@@ -250,16 +250,16 @@ class PluginManagerActivity : FragmentActivity() {
                                 toast("No launch action is available for $appName.")
                             }
                         }
-                    }, matchWrap().apply { topMargin = 4 })
+                    }, matchWrap().apply { topMargin = dp(4) })
                 }
-                content.addView(card, matchWrap().apply { topMargin = 8 })
+                content.addView(card, matchWrap().apply { topMargin = dp(8) })
             }
         }
 
         content.addView(Button(this).apply {
             text = "BACK TO SETTINGS"
             setOnClickListener { finish() }
-        }, matchWrap().apply { topMargin = 18 })
+        }, matchWrap().apply { topMargin = dp(18) })
 
         val scroll = ScrollView(this).apply {
             isFillViewport = true
@@ -297,6 +297,9 @@ class PluginManagerActivity : FragmentActivity() {
     private fun toast(message: String) {
         android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
     }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density + 0.5f).toInt()
 
     private fun matchWrap() = LinearLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT,
