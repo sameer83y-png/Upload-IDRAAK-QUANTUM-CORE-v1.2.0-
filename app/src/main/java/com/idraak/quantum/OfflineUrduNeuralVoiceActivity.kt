@@ -11,6 +11,7 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.ScrollView
 import com.idraak.quantum.core.OfflineUrduNeuralTts
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -114,7 +115,7 @@ class OfflineUrduNeuralVoiceActivity : FragmentActivity() {
             text = "BACK"
             setOnClickListener { finish() }
         }, match().apply { topMargin = dp(10) })
-        setContentView(root)
+        setScrollableContent(root)
     }
 
     private fun renderVoiceScreen() {
@@ -178,7 +179,14 @@ class OfflineUrduNeuralVoiceActivity : FragmentActivity() {
             text = "BACK TO SETTINGS"
             setOnClickListener { finish() }
         }, match().apply { topMargin = dp(12) })
-        setContentView(root)
+        setScrollableContent(root)
+    }
+
+    private fun setScrollableContent(content: LinearLayout) {
+        setContentView(ScrollView(this).apply {
+            isFillViewport = true
+            addView(content)
+        })
     }
 
     private fun downloadAndPreview() {
