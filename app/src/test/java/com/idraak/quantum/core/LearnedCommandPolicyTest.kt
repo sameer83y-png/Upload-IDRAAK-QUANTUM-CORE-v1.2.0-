@@ -20,8 +20,10 @@ class LearnedCommandPolicyTest {
 
     @Test
     fun acceptsNormalSupportedAlias() {
-        LearnedCommandPolicy.validate("youtube chalao", "youtube kholo")
-        assertTrue(true)
+        val result = runCatching {
+            LearnedCommandPolicy.validate("youtube chalao", "youtube kholo")
+        }
+        assertTrue("A valid alias should pass validation.", result.isSuccess)
     }
 
     @Test
