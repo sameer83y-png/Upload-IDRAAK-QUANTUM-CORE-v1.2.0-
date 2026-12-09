@@ -577,7 +577,8 @@ class MainActivity : FragmentActivity() {
                 iconResource = android.R.drawable.ic_menu_agenda,
                 description = "$folderName folder",
                 preferenceKey = "launcher_folder_" + folderName.hashCode().toString(),
-                alignBottom = false
+                alignBottom = false,
+                viewTag = "idraak_folder:$folderName"
             ) {
                 showLauncherFolder(folderName)
             }
@@ -597,6 +598,7 @@ class MainActivity : FragmentActivity() {
         description: String,
         preferenceKey: String,
         alignBottom: Boolean,
+        viewTag: String? = null,
         onActivate: () -> Unit
     ) {
         val density = resources.displayMetrics.density
@@ -607,6 +609,7 @@ class MainActivity : FragmentActivity() {
         val savedY = preferences.getFloat("$preferenceKey.y", Float.NaN)
 
         val button = android.widget.ImageButton(this).apply {
+            if (viewTag != null) tag = viewTag
             contentDescription = description
             setImageResource(iconResource)
             scaleType = ImageView.ScaleType.CENTER_INSIDE
@@ -887,7 +890,8 @@ class MainActivity : FragmentActivity() {
                                         removePinnedShortcut(frame, packageName)
                                         addMovableLauncherIcon(
                                             frame, android.R.drawable.ic_menu_agenda, "$name folder",
-                                            "launcher_folder_" + name.hashCode().toString(), false
+                                            "launcher_folder_" + name.hashCode().toString(), false,
+                                            viewTag = "idraak_folder:$name"
                                         ) { showLauncherFolder(name) }
                                         android.widget.Toast.makeText(this, "Folder created on the home screen.", android.widget.Toast.LENGTH_SHORT).show()
                                     }
@@ -916,24 +920,48 @@ class MainActivity : FragmentActivity() {
             try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }
             catch (_: Exception) { pkg }
         }
-        val message = if (labels.isEmpty()) "This folder is empty." else labels.joinToString("\\n")
         AlertDialog.Builder(this)
             .setTitle(folderName)
-            .setMessage(message)
-            .setNeutralButton("DELETE FOLDER") { _, _ ->
+            .setItems(labels.toTypedArray()) { _, which ->
+                val launch = rows.getOrNull(which)?.let { packageManager.getLaunchIntentForPackage(it) }
+                if (launch != null) {
+                    try { startActivity(launch) } catch (error: Exception) {
+                        IdraakDiagnostics.recordNonFatal(applicationContext, "launcher.folder_open", error)
+                    }
+                }
+            }
+            .setNeutralButton("MANAGE") { _, _ ->
+                val current = launcherFolders().optJSONArray(folderName) ?: org.json.JSONArray()
+                val currentPackages = (0 until current.length()).map { current.optString(it) }
+                val currentLabels = currentPackages.map { pkg ->
+                    try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }
+                    catch (_: Exception) { pkg }
+                }
+                AlertDialog.Builder(this)
+                    .setTitle("REMOVE APP FROM $folderName")
+                    .setItems(currentLabels.toTypedArray()) { _, index ->
+                        val latest = launcherFolders()
+                        val updated = latest.optJSONArray(folderName) ?: org.json.JSONArray()
+                        val target = currentPackages.getOrNull(index)
+                        val kept = org.json.JSONArray()
+                        for (i in 0 until updated.length()) {
+                            val item = updated.optString(i)
+                            if (item != target) kept.put(item)
+                        }
+                        latest.put(folderName, kept)
+                        saveLauncherFolders(latest)
+                        android.widget.Toast.makeText(this, "App removed from folder. Reopen folder to refresh.", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("CLOSE", null)
+                    .show()
+            }
+            .setPositiveButton("DELETE FOLDER") { _, _ ->
                 val latest = launcherFolders()
                 latest.remove(folderName)
                 saveLauncherFolders(latest)
                 (window.decorView.findViewWithTag<View>("idraak_launcher_root") as? FrameLayout)
-                    ?.findViewWithTag<View>("launcher_folder_" + folderName.hashCode().toString())
+                    ?.findViewWithTag<View>("idraak_folder:$folderName")
                     ?.let { (it.parent as? ViewGroup)?.removeView(it) }
-            }
-            .setPositiveButton("OPEN FIRST APP") { _, _ ->
-                val first = rows.firstOrNull()
-                val launch = first?.let { packageManager.getLaunchIntentForPackage(it) }
-                if (launch != null) try { startActivity(launch) } catch (error: Exception) {
-                    IdraakDiagnostics.recordNonFatal(applicationContext, "launcher.folder_open", error)
-                }
             }
             .setNegativeButton("CLOSE", null)
             .show()
