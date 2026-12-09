@@ -1245,7 +1245,10 @@ class MainActivity : FragmentActivity() {
                     startBackgroundAfterPermission = false
                     if (shouldStartBackgroundVoice()) startBackgroundVoice()
                 } else if (VoiceBackgroundPolicy.shouldStartManualCapture(isBackgroundVoiceEnabled())) {
-                    voiceController?.start()
+                    val controller = voiceController ?: createVoiceController().also {
+                        voiceController = it
+                    }
+                    controller.start()
                 } else {
                     responseView.text = "پس منظر وائس پہلے ہی مائیکروفون استعمال کر رہی ہے۔ Manual Mic شروع نہیں کیا گیا۔"
                     launcherSurface?.setState("listening", responseView.text.toString())
@@ -1624,6 +1627,15 @@ class MainActivity : FragmentActivity() {
             }
         }
         return null
+    }
+
+    override fun onPause() {
+        // Manual capture belongs to the visible launcher Activity only. Stop it before
+        // another screen/service can take the microphone; background listening is owned
+        // independently by IdraakWakeWordService.
+        voiceController?.destroy()
+        voiceController = null
+        super.onPause()
     }
 
     override fun onResume() {
