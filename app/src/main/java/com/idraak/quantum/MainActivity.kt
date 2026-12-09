@@ -1434,9 +1434,11 @@ class MainActivity : FragmentActivity() {
         }
         // Re-arm reminders that fired while notification permission was disabled.
         ReminderPermissionRecovery.restorePendingIfAllowed(this)
-        if (!isLocked && ::responseView.isInitialized) {
-            if (voiceController == null) voiceController = createVoiceController()
-            buildDashboard()
+        if (!isLocked && ::responseView.isInitialized && voiceController == null) {
+            // Keep the existing home view attached when returning from Settings.
+            // Rebuilding it on every resume needlessly decodes the full-screen
+            // artwork again and recreates all launcher shortcuts.
+            voiceController = createVoiceController()
         }
     }
 
