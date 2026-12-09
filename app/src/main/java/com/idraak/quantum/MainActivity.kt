@@ -512,6 +512,7 @@ class MainActivity : FragmentActivity() {
         }
 
         val frame = FrameLayout(this).apply {
+            tag = "idraak_launcher_root"
             setBackgroundColor(Color.rgb(5, 10, 23))
             isFocusable = true
             isFocusableInTouchMode = true
@@ -569,6 +570,18 @@ class MainActivity : FragmentActivity() {
             .forEachIndexed { index, packageName ->
                 addPinnedAppShortcut(frame, packageName, index)
             }
+
+        launcherFolders().keys().asSequence().toList().sorted().forEach { folderName ->
+            addMovableLauncherIcon(
+                frame = frame,
+                iconResource = android.R.drawable.ic_menu_agenda,
+                description = "$folderName folder",
+                preferenceKey = "launcher_folder_" + folderName.hashCode().toString(),
+                alignBottom = false
+            ) {
+                showLauncherFolder(folderName)
+            }
+        }
 
         setContentView(frame)
     }
@@ -755,6 +768,13 @@ class MainActivity : FragmentActivity() {
         var originX = 0f
         var originY = 0f
         var moved = false
+        var longPressTriggered = false
+        val longPressRunnable = Runnable {
+            if (!moved && button.isPressed) {
+                longPressTriggered = true
+                showPinnedAppOptions(frame, packageName, label)
+            }
+        }
         button.setOnTouchListener { view, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -763,14 +783,20 @@ class MainActivity : FragmentActivity() {
                     originX = view.x
                     originY = view.y
                     moved = false
+                    longPressTriggered = false
+                    view.isPressed = true
+                    view.postDelayed(longPressRunnable, android.view.ViewConfiguration.getLongPressTimeout().toLong())
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = event.rawX - downRawX
                     val dy = event.rawY - downRawY
-                    if (kotlin.math.abs(dx) > 5f * density ||
-                        kotlin.math.abs(dy) > 5f * density
-                    ) moved = true
+                    if (kotlin.math.abs(dx) > 8f * density ||
+                        kotlin.math.abs(dy) > 8f * density
+                    ) {
+                        moved = true
+                        view.removeCallbacks(longPressRunnable)
+                    }
                     if (moved) {
                         view.x = (originX + dx).coerceIn(
                             0f, (frame.width - view.width).coerceAtLeast(0).toFloat()
@@ -782,20 +808,135 @@ class MainActivity : FragmentActivity() {
                     true
                 }
                 MotionEvent.ACTION_UP -> {
+                    view.removeCallbacks(longPressRunnable)
+                    view.isPressed = false
                     if (moved) {
                         preferences.edit()
                             .putFloat("$positionKey.x", view.x / density)
                             .putFloat("$positionKey.y", view.y / density)
                             .apply()
-                    } else {
+                    } else if (!longPressTriggered) {
                         view.performClick()
                     }
                     true
                 }
-                MotionEvent.ACTION_CANCEL -> true
+                MotionEvent.ACTION_CANCEL -> {
+                    view.removeCallbacks(longPressRunnable)
+                    view.isPressed = false
+                    true
+                }
                 else -> false
             }
         }
+    }
+
+    private fun launcherFolders(): org.json.JSONObject {
+        val raw = getSharedPreferences("idraak_settings", MODE_PRIVATE)
+            .getString("launcher_folders_json", "{}") ?: "{}"
+        return try {
+            org.json.JSONObject(raw)
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "launcher.folders_read", error)
+            org.json.JSONObject()
+        }
+    }
+
+    private fun saveLauncherFolders(folders: org.json.JSONObject) {
+        getSharedPreferences("idraak_settings", MODE_PRIVATE).edit()
+            .putString("launcher_folders_json", folders.toString())
+            .apply()
+    }
+
+    private fun showPinnedAppOptions(frame: FrameLayout, packageName: String, label: String) {
+        val options = arrayOf("Open app", "Create folder with this app", "Remove from home", "Cancel")
+        AlertDialog.Builder(this)
+            .setTitle(label)
+            .setItems(options) { dialog, which ->
+                when (which) {
+                    0 -> {
+                        val launch = packageManager.getLaunchIntentForPackage(packageName)
+                        if (launch != null) {
+                            try { startActivity(launch) }
+                            catch (error: Exception) {
+                                IdraakDiagnostics.recordNonFatal(applicationContext, "launcher.long_press_open", error)
+                            }
+                        }
+                    }
+                    1 -> {
+                        val input = EditText(this).apply {
+                            hint = "Folder name"
+                            setSingleLine(true)
+                        }
+                        AlertDialog.Builder(this)
+                            .setTitle("CREATE APP FOLDER")
+                            .setView(input)
+                            .setNegativeButton("CANCEL", null)
+                            .setPositiveButton("CREATE") { _, _ ->
+                                val name = input.text.toString().trim()
+                                if (name.isBlank()) {
+                                    android.widget.Toast.makeText(this, "Enter a folder name.", android.widget.Toast.LENGTH_SHORT).show()
+                                } else {
+                                    val folders = launcherFolders()
+                                    val members = folders.optJSONArray(name) ?: org.json.JSONArray()
+                                    if ((0 until members.length()).any { members.optString(it) == packageName }) {
+                                        android.widget.Toast.makeText(this, "App is already in this folder.", android.widget.Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        members.put(packageName)
+                                        folders.put(name, members)
+                                        saveLauncherFolders(folders)
+                                        removePinnedShortcut(frame, packageName)
+                                        addMovableLauncherIcon(
+                                            frame, android.R.drawable.ic_menu_agenda, "$name folder",
+                                            "launcher_folder_" + name.hashCode().toString(), false
+                                        ) { showLauncherFolder(name) }
+                                        android.widget.Toast.makeText(this, "Folder created on the home screen.", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }.show()
+                    }
+                    2 -> removePinnedShortcut(frame, packageName)
+                }
+            }.show()
+    }
+
+    private fun removePinnedShortcut(frame: FrameLayout, packageName: String) {
+        val preferences = getSharedPreferences("idraak_settings", MODE_PRIVATE)
+        val updated = preferences.getStringSet("launcher_pinned_packages", emptySet())
+            .orEmpty().toMutableSet()
+        updated.remove(packageName)
+        preferences.edit().putStringSet("launcher_pinned_packages", HashSet(updated)).apply()
+        frame.findViewWithTag<View>("idraak_pinned_app:$packageName")?.let { frame.removeView(it) }
+    }
+
+    private fun showLauncherFolder(folderName: String) {
+        val folders = launcherFolders()
+        val members = folders.optJSONArray(folderName) ?: org.json.JSONArray()
+        val rows = (0 until members.length()).map { members.optString(it) }.filter { it.isNotBlank() }
+        val labels = rows.map { pkg ->
+            try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }
+            catch (_: Exception) { pkg }
+        }
+        val message = if (labels.isEmpty()) "This folder is empty." else labels.joinToString("\\n")
+        AlertDialog.Builder(this)
+            .setTitle(folderName)
+            .setMessage(message)
+            .setNeutralButton("DELETE FOLDER") { _, _ ->
+                val latest = launcherFolders()
+                latest.remove(folderName)
+                saveLauncherFolders(latest)
+                (window.decorView.findViewWithTag<View>("idraak_launcher_root") as? FrameLayout)
+                    ?.findViewWithTag<View>("launcher_folder_" + folderName.hashCode().toString())
+                    ?.let { (it.parent as? ViewGroup)?.removeView(it) }
+            }
+            .setPositiveButton("OPEN FIRST APP") { _, _ ->
+                val first = rows.firstOrNull()
+                val launch = first?.let { packageManager.getLaunchIntentForPackage(it) }
+                if (launch != null) try { startActivity(launch) } catch (error: Exception) {
+                    IdraakDiagnostics.recordNonFatal(applicationContext, "launcher.folder_open", error)
+                }
+            }
+            .setNegativeButton("CLOSE", null)
+            .show()
     }
 
     /**
