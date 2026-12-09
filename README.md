@@ -3,7 +3,7 @@
 An offline-first Android assistant foundation with Urdu-first command handling, local memory, Android actions, reminders, and a customizable dashboard.
 
 ## App capabilities
-- Futuristic Idraak dashboard with eight saved color themes and context-aware quick suggestions.
+- Futuristic, text-free Idraak home launcher with eight saved color themes, draggable Settings and App Drawer shortcuts, and user-pinned app shortcuts.
 - Opens common installed apps: YouTube, Chrome, ChatGPT, Gemini, WhatsApp, Instagram, Facebook, Telegram, Maps, and Gmail.
 - Opens phone, Wi-Fi, Bluetooth, display, sound, and battery settings.
 - Searches YouTube and Google from Urdu or English commands.
@@ -54,4 +54,4 @@ Crash, non-fatal component, suspected UI-stall, and supported Android process-ex
 Android controls app visibility, microphone access, notifications, background execution, and third-party UI access. Idraak uses supported Android intents and permissions; it does not silently send messages, place calls, or bypass system security. Reminder delivery can be delayed by Android battery-management policies, and notifications must be allowed.
 
 ## Build and verification
-The GitHub Actions workflow uses JDK 17 and Gradle 8.9, assembles the debug APK, runs JVM command tests, and uploads the APK artifact.
+The GitHub Actions workflow uses JDK 17 and Gradle 8.9. A manual workflow dispatch assembles the debug APK, runs JVM command tests, and uploads the APK artifact; a version tag starts the signed-release workflow.
