@@ -1145,6 +1145,11 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun startVoiceInput() {
+        if (!VoiceBackgroundPolicy.shouldStartManualCapture(isBackgroundVoiceEnabled())) {
+            responseView.text = "پس منظر وائس پہلے ہی مائیکروفون استعمال کر رہی ہے۔ Manual Mic استعمال کرنے سے پہلے Background Voice بند کریں۔"
+            launcherSurface?.setState("listening", responseView.text.toString())
+            return
+        }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MICROPHONE)
             return
@@ -1239,8 +1244,11 @@ class MainActivity : FragmentActivity() {
                 if (startBackgroundAfterPermission) {
                     startBackgroundAfterPermission = false
                     if (shouldStartBackgroundVoice()) startBackgroundVoice()
-                } else {
+                } else if (VoiceBackgroundPolicy.shouldStartManualCapture(isBackgroundVoiceEnabled())) {
                     voiceController?.start()
+                } else {
+                    responseView.text = "پس منظر وائس پہلے ہی مائیکروفون استعمال کر رہی ہے۔ Manual Mic شروع نہیں کیا گیا۔"
+                    launcherSurface?.setState("listening", responseView.text.toString())
                 }
             } else {
                 if (startBackgroundAfterPermission) {

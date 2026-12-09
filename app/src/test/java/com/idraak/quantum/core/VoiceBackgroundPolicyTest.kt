@@ -6,6 +6,12 @@ import org.junit.Test
 
 class VoiceBackgroundPolicyTest {
     @Test
+    fun manualCaptureIsBlockedWhileBackgroundVoiceOwnsTheMicrophone() {
+        assertFalse(VoiceBackgroundPolicy.shouldStartManualCapture(backgroundVoiceEnabled = true))
+        assertTrue(VoiceBackgroundPolicy.shouldStartManualCapture(backgroundVoiceEnabled = false))
+    }
+
+    @Test
     fun explicitStopBlocksAnAndroidStickyServiceRestart() {
         assertFalse(VoiceBackgroundPolicy.shouldAcceptServiceStart(enabled = false))
         assertTrue(VoiceBackgroundPolicy.shouldAcceptServiceStart(enabled = true))

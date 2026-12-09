@@ -5,6 +5,9 @@ package com.idraak.quantum.core
  * An explicit user stop, locked screen, or previously denied permission must prevent automatic restart.
  */
 internal object VoiceBackgroundPolicy {
+    /** A manual recognizer must not compete with the background wake-word service for the microphone. */
+    fun shouldStartManualCapture(backgroundVoiceEnabled: Boolean): Boolean = !backgroundVoiceEnabled
+
     /** A sticky Android service restart must not override an explicit user stop. */
     fun shouldAcceptServiceStart(enabled: Boolean): Boolean = enabled
 
