@@ -64,7 +64,7 @@ class OfflineUrduNeuralVoiceActivity : FragmentActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(28, 32, 28, 32)
+            setPadding(dp(28), dp(32), dp(28), dp(32))
             setBackgroundColor(getSharedPreferences("idraak_settings", MODE_PRIVATE)
                 .getInt("background", 0xFF050A17.toInt()))
         }
@@ -79,7 +79,7 @@ class OfflineUrduNeuralVoiceActivity : FragmentActivity() {
             textSize = 14f
             gravity = Gravity.CENTER
             setTextColor(0xFFFFFFFF.toInt())
-            setPadding(0, 14, 0, 18)
+            setPadding(dp(0), dp(14), dp(0), dp(18))
         }, match())
         val password = EditText(this).apply {
             hint = "App password"
@@ -92,7 +92,7 @@ class OfflineUrduNeuralVoiceActivity : FragmentActivity() {
         val status = TextView(this).apply {
             setTextColor(0xFFFF8282.toInt())
             gravity = Gravity.CENTER
-            setPadding(0, 10, 0, 4)
+            setPadding(dp(0), dp(10), dp(0), dp(4))
         }
         root.addView(status, match())
         root.addView(Button(this).apply {
@@ -109,11 +109,11 @@ class OfflineUrduNeuralVoiceActivity : FragmentActivity() {
                     status.text = "پاس ورڈ درست نہیں۔ دوبارہ کوشش کریں۔"
                 }
             }
-        }, match().apply { topMargin = 12 })
+        }, match().apply { topMargin = dp(12) })
         root.addView(Button(this).apply {
             text = "BACK"
             setOnClickListener { finish() }
-        }, match().apply { topMargin = 10 })
+        }, match().apply { topMargin = dp(10) })
         setContentView(root)
     }
 
@@ -121,7 +121,7 @@ class OfflineUrduNeuralVoiceActivity : FragmentActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(24, 36, 24, 24)
+            setPadding(dp(24), dp(36), dp(24), dp(24))
             setBackgroundColor(getSharedPreferences("idraak_settings", MODE_PRIVATE)
                 .getInt("background", 0xFF050A17.toInt()))
         }
@@ -130,19 +130,19 @@ class OfflineUrduNeuralVoiceActivity : FragmentActivity() {
             textSize = 21f
             gravity = Gravity.CENTER
             setTextColor(0xFF43DAFF.toInt())
-            setPadding(0, 0, 0, 18)
+            setPadding(dp(0), dp(0), dp(0), dp(18))
         }, match())
         root.addView(TextView(this).apply {
             text = "This optional model downloads about 21 MB once, then generates Urdu speech on this device without an online voice API. It is a generic Urdu voice, not your personal voice."
             textSize = 14f
             setTextColor(0xFFE0E7F0.toInt())
-            setPadding(0, 0, 0, 20)
+            setPadding(dp(0), dp(0), dp(0), dp(20))
         }, match())
         status = TextView(this).apply {
             text = "Model has not been downloaded by this screen yet. Tap below when you are ready."
             textSize = 13f
             setTextColor(0xFFB8C7D9.toInt())
-            setPadding(0, 8, 0, 18)
+            setPadding(dp(0), dp(8), dp(0), dp(18))
         }
         root.addView(status, match())
         startButton = Button(this).apply {
@@ -162,7 +162,7 @@ class OfflineUrduNeuralVoiceActivity : FragmentActivity() {
                 }
             }
         }
-        root.addView(useVoiceButton, match().apply { topMargin = 10 })
+        root.addView(useVoiceButton, match().apply { topMargin = dp(10) })
         root.addView(Button(this).apply {
             text = "USE DEVICE URDU VOICE INSTEAD"
             setOnClickListener {
@@ -173,11 +173,11 @@ class OfflineUrduNeuralVoiceActivity : FragmentActivity() {
                     status.text = "Could not save the voice choice. See Diagnostics."
                 }
             }
-        }, match().apply { topMargin = 6 })
+        }, match().apply { topMargin = dp(6) })
         root.addView(Button(this).apply {
             text = "BACK TO SETTINGS"
             setOnClickListener { finish() }
-        }, match().apply { topMargin = 12 })
+        }, match().apply { topMargin = dp(12) })
         setContentView(root)
     }
 
@@ -308,6 +308,9 @@ class OfflineUrduNeuralVoiceActivity : FragmentActivity() {
             false
         }
     }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density + 0.5f).toInt()
 
     private fun match() = LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.MATCH_PARENT,
