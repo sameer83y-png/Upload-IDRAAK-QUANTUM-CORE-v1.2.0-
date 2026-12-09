@@ -851,7 +851,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun showPinnedAppOptions(frame: FrameLayout, packageName: String, label: String) {
-        val options = arrayOf("Open app", "Create folder with this app", "Remove from home", "Cancel")
+        val options = arrayOf("Open app", "Create folder with this app", "Move to existing folder", "Remove from home", "Cancel")
         AlertDialog.Builder(this)
             .setTitle(label)
             .setItems(options) { dialog, which ->
@@ -880,6 +880,7 @@ class MainActivity : FragmentActivity() {
                                     android.widget.Toast.makeText(this, "Enter a folder name.", android.widget.Toast.LENGTH_SHORT).show()
                                 } else {
                                     val folders = launcherFolders()
+                                    val folderAlreadyExists = folders.has(name)
                                     val members = folders.optJSONArray(name) ?: org.json.JSONArray()
                                     if ((0 until members.length()).any { members.optString(it) == packageName }) {
                                         android.widget.Toast.makeText(this, "App is already in this folder.", android.widget.Toast.LENGTH_SHORT).show()
@@ -888,19 +889,49 @@ class MainActivity : FragmentActivity() {
                                         folders.put(name, members)
                                         saveLauncherFolders(folders)
                                         removePinnedShortcut(frame, packageName)
-                                        addMovableLauncherIcon(
-                                            frame, android.R.drawable.ic_menu_agenda, "$name folder",
-                                            "launcher_folder_" + name.hashCode().toString(), false,
-                                            viewTag = "idraak_folder:$name"
-                                        ) { showLauncherFolder(name) }
-                                        android.widget.Toast.makeText(this, "Folder created on the home screen.", android.widget.Toast.LENGTH_SHORT).show()
+                                        if (!folderAlreadyExists) {
+                                            addMovableLauncherIcon(
+                                                frame, android.R.drawable.ic_menu_agenda, "$name folder",
+                                                "launcher_folder_" + name.hashCode().toString(), false,
+                                                viewTag = "idraak_folder:$name"
+                                            ) { showLauncherFolder(name) }
+                                        }
+                                        android.widget.Toast.makeText(this, if (folderAlreadyExists) "App moved into the existing folder." else "Folder created on the home screen.", android.widget.Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             }.show()
                     }
-                    2 -> removePinnedShortcut(frame, packageName)
+                    2 -> moveAppIntoLauncherFolder(frame, packageName, label)
+                    3 -> removePinnedShortcut(frame, packageName)
                 }
             }.show()
+    }
+
+    private fun moveAppIntoLauncherFolder(frame: FrameLayout, packageName: String, label: String) {
+        val folders = launcherFolders()
+        val names = folders.keys().asSequence().toList().sorted()
+        if (names.isEmpty()) {
+            android.widget.Toast.makeText(this, "Create a folder first.", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("MOVE $label TO FOLDER")
+            .setItems(names.toTypedArray()) { _, index ->
+                val folderName = names.getOrNull(index) ?: return@setItems
+                val latest = launcherFolders()
+                val members = latest.optJSONArray(folderName) ?: org.json.JSONArray()
+                if ((0 until members.length()).any { members.optString(it) == packageName }) {
+                    android.widget.Toast.makeText(this, "App is already in this folder.", android.widget.Toast.LENGTH_SHORT).show()
+                } else {
+                    members.put(packageName)
+                    latest.put(folderName, members)
+                    saveLauncherFolders(latest)
+                    removePinnedShortcut(frame, packageName)
+                    android.widget.Toast.makeText(this, "App moved into $folderName.", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("CANCEL", null)
+            .show()
     }
 
     private fun removePinnedShortcut(frame: FrameLayout, packageName: String) {
