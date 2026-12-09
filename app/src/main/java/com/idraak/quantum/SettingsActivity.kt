@@ -96,7 +96,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(28, 32, 28, 32)
+            setPadding(dp(28), dp(32), dp(28), dp(32))
             setBackgroundColor(background)
         }
         root.addView(TextView(this).apply {
@@ -110,7 +110,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             textSize = 15f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            setPadding(0, 16, 0, 18)
+            setPadding(dp(0), dp(16), dp(0), dp(18))
         }, matchWrap())
         val passwordInput = EditText(this).apply {
             hint = "App password"
@@ -118,7 +118,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             setSingleLine(true)
             setTextColor(Color.WHITE)
             setHintTextColor(Color.GRAY)
-            setPadding(16, 14, 16, 14)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
             setBackgroundColor(Color.rgb(22, 34, 54))
         }
         root.addView(passwordInput, matchWrap())
@@ -126,7 +126,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             text = ""
             setTextColor(Color.rgb(255, 130, 130))
             gravity = Gravity.CENTER
-            setPadding(0, 10, 0, 4)
+            setPadding(dp(0), dp(10), dp(0), dp(4))
         }
         root.addView(status, matchWrap())
         root.addView(Button(this).apply {
@@ -143,7 +143,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                     status.text = "پاس ورڈ درست نہیں۔ دوبارہ کوشش کریں۔"
                 }
             }
-        }, matchWrap().apply { topMargin = 12 })
+        }, matchWrap().apply { topMargin = dp(12) })
 
         if (preferences.getBoolean("face_unlock_enabled", false)) {
             root.addView(Button(this).apply {
@@ -183,12 +183,12 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                         prompt.authenticate(promptInfo)
                     }
                 }
-            }, matchWrap().apply { topMargin = 8 })
+            }, matchWrap().apply { topMargin = dp(8) })
         }
         root.addView(Button(this).apply {
             text = "BACK TO IDRAAK"
             setOnClickListener { finish() }
-        }, matchWrap().apply { topMargin = 16 })
+        }, matchWrap().apply { topMargin = dp(16) })
         setContentView(root)
     }
 
@@ -199,7 +199,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(24, 32, 24, 24)
+            setPadding(dp(24), dp(32), dp(24), dp(24))
             setBackgroundColor(preferences.getInt("background", Color.rgb(5, 10, 23)))
         }
         root.addView(TextView(this).apply {
@@ -207,14 +207,14 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             textSize = 23f
             gravity = Gravity.CENTER
             setTextColor(preferences.getInt("accent", Color.rgb(67, 218, 255)))
-            setPadding(0, 0, 0, 10)
+            setPadding(dp(0), dp(0), dp(0), dp(10))
         }, matchWrap())
         root.addView(TextView(this).apply {
             text = "PERSONALIZATION  •  DEVICE ACCESS  •  PRIVACY"
             textSize = 10f
             gravity = Gravity.CENTER
             setTextColor(Color.LTGRAY)
-            setPadding(0, 0, 0, 26)
+            setPadding(dp(0), dp(0), dp(0), dp(26))
         }, matchWrap())
 
         addFullControllerSetupSection(root)
@@ -223,7 +223,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             text = "CHOOSE YOUR CORE THEME"
             textSize = 13f
             setTextColor(Color.LTGRAY)
-            setPadding(0, 8, 0, 4)
+            setPadding(dp(0), dp(8), dp(0), dp(4))
         }, matchWrap())
         addThemeButton(root, "QUANTUM CYAN", Color.rgb(67, 218, 255), Color.rgb(5, 10, 23))
         addThemeButton(root, "NEBULA VIOLET", Color.rgb(183, 132, 255), Color.rgb(12, 8, 27))
@@ -242,14 +242,14 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             setOnClickListener {
                 startActivity(Intent(this@SettingsActivity, OfflineUrduNeuralVoiceActivity::class.java))
             }
-        }, matchWrap().apply { topMargin = 10 })
+        }, matchWrap().apply { topMargin = dp(10) })
 
         root.addView(Button(this).apply {
             text = "OPEN CRASH & ERROR REPORTS"
             setOnClickListener {
                 startActivity(Intent(this@SettingsActivity, DiagnosticsActivity::class.java))
             }
-        }, matchWrap().apply { topMargin = 10 })
+        }, matchWrap().apply { topMargin = dp(10) })
 
         root.addView(Button(this).apply {
             text = "CHECK & INSTALL IDRAAK UPDATES"
@@ -321,20 +321,20 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                     }
                 }.start()
             }
-        }, matchWrap().apply { topMargin = 16 })
+        }, matchWrap().apply { topMargin = dp(16) })
 
 
         root.addView(TextView(this).apply {
             text = "HYBRID APP PLUGIN MANAGER"
             textSize = 15f
             setTextColor(preferences.getInt("accent", Color.rgb(67, 218, 255)))
-            setPadding(0, 28, 0, 8)
+            setPadding(dp(0), dp(28), dp(0), dp(8))
         }, matchWrap())
         root.addView(TextView(this).apply {
             text = "Discover installed apps, connect only after your approval, and disconnect whenever you want. Unsupported apps continue to use Android intents and Accessibility where available."
             textSize = 10f
             setTextColor(Color.LTGRAY)
-            setPadding(4, 4, 4, 8)
+            setPadding(dp(4), dp(4), dp(4), dp(8))
         }, matchWrap())
         root.addView(Button(this).apply {
             text = "OPEN APP PLUGIN MANAGER"
@@ -350,7 +350,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             text = "GEMINI BRAIN (OPTIONAL)"
             textSize = 15f
             setTextColor(preferences.getInt("accent", Color.rgb(67, 218, 255)))
-            setPadding(0, 26, 0, 8)
+            setPadding(dp(0), dp(26), dp(0), dp(8))
         }, matchWrap())
         geminiKeyInput = EditText(this).apply {
             hint = "Paste your own Gemini API key"
@@ -358,7 +358,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             setTextColor(Color.WHITE)
             setHintTextColor(Color.GRAY)
             setSingleLine(true)
-            setPadding(12, 12, 12, 12)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
             setBackgroundColor(Color.rgb(22, 34, 54))
         }
         root.addView(geminiKeyInput, matchWrap())
@@ -367,12 +367,12 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             setOnClickListener {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey")))
             }
-        }, matchWrap().apply { topMargin = 8 })
+        }, matchWrap().apply { topMargin = dp(8) })
         root.addView(TextView(this).apply {
             text = "How to get your key: 1) Open Google AI Studio. 2) Sign in to your Google account. 3) Open API keys and choose Create API key. 4) Copy the key and paste it above, then tap SAVE GEMINI SETTINGS. Keep the key private. Check Google AI Studio usage and billing before using paid services."
             textSize = 10f
             setTextColor(Color.LTGRAY)
-            setPadding(4, 6, 4, 12)
+            setPadding(dp(4), dp(6), dp(4), dp(12))
         }, matchWrap())
         geminiModelInput = EditText(this).apply {
             hint = "Gemini model (default: " + GeminiBrainClient.DEFAULT_MODEL + ")"
@@ -380,10 +380,10 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             setTextColor(Color.WHITE)
             setHintTextColor(Color.GRAY)
             setSingleLine(true)
-            setPadding(12, 12, 12, 12)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
             setBackgroundColor(Color.rgb(22, 34, 54))
         }
-        root.addView(geminiModelInput, matchWrap().apply { topMargin = 8 })
+        root.addView(geminiModelInput, matchWrap().apply { topMargin = dp(8) })
         root.addView(Button(this).apply {
             text = "SAVE GEMINI SETTINGS"
             setOnClickListener {
@@ -429,7 +429,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                     ).show()
                 }
             }
-        }, matchWrap().apply { topMargin = 8 })
+        }, matchWrap().apply { topMargin = dp(8) })
         root.addView(Button(this).apply {
             text = "REMOVE SAVED GEMINI KEY"
             setOnClickListener {
@@ -437,25 +437,25 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                 geminiKeyInput.text.clear()
                 android.widget.Toast.makeText(this@SettingsActivity, "Gemini key removed.", android.widget.Toast.LENGTH_SHORT).show()
             }
-        }, matchWrap().apply { topMargin = 6 })
+        }, matchWrap().apply { topMargin = dp(6) })
         root.addView(TextView(this).apply {
             text = "Gemini settings are saved for future integration. In the current offline-first build, Gemini is not called: unknown commands remain on this device and ask for clarification. Phone actions are handled only by Idraak's offline engine."
             textSize = 10f
             setTextColor(Color.LTGRAY)
-            setPadding(4, 8, 4, 14)
+            setPadding(dp(4), dp(8), dp(4), dp(14))
         }, matchWrap())
 
         root.addView(TextView(this).apply {
             text = "IDRAAK PERMISSION MANAGER"
             textSize = 15f
             setTextColor(preferences.getInt("accent", Color.rgb(67, 218, 255)))
-            setPadding(0, 30, 0, 8)
+            setPadding(dp(0), dp(30), dp(0), dp(8))
         }, matchWrap())
 
         permissionStatus = TextView(this).apply {
             textSize = 13f
             setTextColor(Color.WHITE)
-            setPadding(12, 12, 12, 12)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
             setBackgroundColor(Color.rgb(22, 34, 54))
         }
         root.addView(permissionStatus, matchWrap())
@@ -464,17 +464,17 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         root.addView(Button(this).apply {
             text = "REQUEST REQUIRED APP PERMISSIONS"
             setOnClickListener { requestRuntimePermissions() }
-        }, matchWrap().apply { topMargin = 10 })
+        }, matchWrap().apply { topMargin = dp(10) })
         root.addView(Button(this).apply {
             text = "ENABLE CONTACT ACCESS FOR CALLS"
             setOnClickListener { requestContactPermission() }
-        }, matchWrap().apply { topMargin = 8 })
+        }, matchWrap().apply { topMargin = dp(8) })
         root.addView(Button(this).apply {
             text = "ENABLE ACCESSIBILITY CONTROL"
             setOnClickListener {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
-        }, matchWrap().apply { topMargin = 8 })
+        }, matchWrap().apply { topMargin = dp(8) })
         root.addView(Button(this).apply {
             text = "OPEN IDRAAK SYSTEM PERMISSIONS"
             setOnClickListener {
@@ -482,21 +482,21 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                     data = Uri.parse("package:$packageName")
                 })
             }
-        }, matchWrap().apply { topMargin = 8 })
+        }, matchWrap().apply { topMargin = dp(8) })
         root.addView(Button(this).apply {
             text = "CHECK PERMISSION STATUS"
             setOnClickListener { showPermissionStatusDialog() }
-        }, matchWrap().apply { topMargin = 8 })
+        }, matchWrap().apply { topMargin = dp(8) })
         root.addView(TextView(this).apply {
             text = "Android keeps control of sensitive permissions. Idraak only requests permissions needed for its features; Accessibility must be enabled by you in Android Settings."
             textSize = 10f
             setTextColor(Color.LTGRAY)
-            setPadding(4, 12, 4, 12)
+            setPadding(dp(4), dp(12), dp(4), dp(12))
         }, matchWrap())
         root.addView(Button(this).apply {
             text = "BACK TO IDRAAK"
             setOnClickListener { finish() }
-        }, matchWrap().apply { topMargin = 12 })
+        }, matchWrap().apply { topMargin = dp(12) })
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             addView(root)
@@ -509,13 +509,13 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             text = "APP ACCESS"
             textSize = 15f
             setTextColor(preferences.getInt("accent", Color.rgb(67, 218, 255)))
-            setPadding(0, 28, 0, 8)
+            setPadding(dp(0), dp(28), dp(0), dp(8))
         }, matchWrap())
         root.addView(TextView(this).apply {
             text = "Idraak's separate in-app password has been removed so you do not need to type it repeatedly. Android device security and Android permission approvals remain controlled by you."
             textSize = 12f
             setTextColor(Color.LTGRAY)
-            setPadding(12, 10, 12, 12)
+            setPadding(dp(12), dp(10), dp(12), dp(12))
             setBackgroundColor(Color.rgb(22, 34, 54))
         }, matchWrap())
     }
@@ -525,13 +525,13 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             text = "RELEASE SIGNING & SELF-UPDATES"
             textSize = 15f
             setTextColor(preferences.getInt("accent", Color.rgb(67, 218, 255)))
-            setPadding(0, 28, 0, 8)
+            setPadding(dp(0), dp(28), dp(0), dp(8))
         }, matchWrap())
         root.addView(TextView(this).apply {
             text = "This is a developer publishing credential, not an app password. Idraak never receives or reads it. Create and keep your signing keystore privately, then add these four values as GitHub Actions Secrets: IDRAAK_KEYSTORE_BASE64, IDRAAK_KEYSTORE_PASSWORD, IDRAAK_KEY_ALIAS, IDRAAK_KEY_PASSWORD. Do not paste them into Idraak, chat, source code, or a public file. GitHub uses them only to sign official release APKs."
             textSize = 10f
             setTextColor(Color.LTGRAY)
-            setPadding(4, 8, 4, 10)
+            setPadding(dp(4), dp(8), dp(4), dp(10))
         }, matchWrap())
         root.addView(Button(this).apply {
             text = "OPEN GITHUB RELEASE SECRETS"
@@ -560,13 +560,13 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             text = "FULL VOICE CONTROLLER SETUP"
             textSize = 15f
             setTextColor(preferences.getInt("accent", Color.rgb(67, 218, 255)))
-            setPadding(0, 18, 0, 8)
+            setPadding(dp(0), dp(18), dp(0), dp(8))
         }, matchWrap())
 
         controllerSetupStatus = TextView(this).apply {
             textSize = 11f
             setTextColor(Color.LTGRAY)
-            setPadding(10, 10, 10, 10)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
             setBackgroundColor(Color.rgb(18, 28, 45))
         }
         root.addView(controllerSetupStatus, matchWrap())
@@ -574,18 +574,18 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         root.addView(Button(this).apply {
             text = "SET UP HANDS-FREE VOICE CONTROL"
             setOnClickListener { beginFullControllerSetup() }
-        }, matchWrap().apply { topMargin = 8 })
+        }, matchWrap().apply { topMargin = dp(8) })
 
         root.addView(Button(this).apply {
             text = "SET IDRAAK AS DEFAULT HOME SCREEN"
             setOnClickListener { requestDefaultHomeLauncher() }
-        }, matchWrap().apply { topMargin = 6 })
+        }, matchWrap().apply { topMargin = dp(6) })
 
         root.addView(TextView(this).apply {
             text = "Setup requires microphone permission and your manual approval of Idraak Accessibility in Android Settings. After you enable it and return here, Idraak starts listening automatically. Choose Idraak as the default Home app separately if you want it to replace your current launcher. Notification Access is optional and only needed for reading selected app notifications."
             textSize = 10f
             setTextColor(Color.LTGRAY)
-            setPadding(4, 8, 4, 12)
+            setPadding(dp(4), dp(8), dp(4), dp(12))
         }, matchWrap())
 
         refreshControllerSetupStatus()
@@ -718,12 +718,12 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             text = "BACKGROUND WAKE-WORD LISTENING"
             textSize = 12f
             setTextColor(Color.WHITE)
-            setPadding(4, 14, 4, 4)
+            setPadding(dp(4), dp(14), dp(4), dp(4))
         }, matchWrap())
         backgroundVoiceStatus = TextView(this).apply {
             textSize = 11f
             setTextColor(Color.LTGRAY)
-            setPadding(4, 4, 4, 8)
+            setPadding(dp(4), dp(4), dp(4), dp(8))
         }
         root.addView(backgroundVoiceStatus, matchWrap())
         fun refreshStatus() {
@@ -776,7 +776,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                 )
                 refreshStatus()
             }
-        }, matchWrap().apply { topMargin = 8 })
+        }, matchWrap().apply { topMargin = dp(8) })
         refreshStatus()
     }
 
@@ -983,12 +983,12 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             text = "NOTIFICATION MEMORY AGENT"
             textSize = 15f
             setTextColor(preferences.getInt("accent", Color.rgb(67, 218, 255)))
-            setPadding(0, 28, 0, 8)
+            setPadding(dp(0), dp(28), dp(0), dp(8))
         }, matchWrap())
         val status = TextView(this).apply {
             textSize = 11f
             setTextColor(Color.LTGRAY)
-            setPadding(4, 4, 4, 8)
+            setPadding(dp(4), dp(4), dp(4), dp(8))
             text = if (isNotificationAccessEnabled()) {
                 "Notification access: ENABLED"
             } else {
@@ -1000,7 +1000,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             text = "Only apps you select below will be added to local notification history. Idraak applies best-effort filters for credentials and financial details, but no text filter can guarantee that every sensitive message is detected. Stored entries remain on this phone and can be cleared here."
             textSize = 10f
             setTextColor(Color.LTGRAY)
-            setPadding(4, 4, 4, 10)
+            setPadding(dp(4), dp(4), dp(4), dp(10))
         }, matchWrap())
         root.addView(Button(this).apply {
             text = "CHOOSE APPS FOR NOTIFICATION MEMORY"
@@ -1069,7 +1069,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                     }
                     .show()
             }
-        }, matchWrap().apply { topMargin = 8 })
+        }, matchWrap().apply { topMargin = dp(8) })
     }
 
     private fun showNotificationAppPicker(status: TextView) {
@@ -1115,14 +1115,14 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         val voiceStatus = TextView(this).apply {
             textSize = 11f
             setTextColor(Color.LTGRAY)
-            setPadding(4, 4, 4, 8)
+            setPadding(dp(4), dp(4), dp(4), dp(8))
             text = "Checking installed Urdu voices…"
         }
         root.addView(TextView(this).apply {
             text = "INSTALLED URDU VOICE"
             textSize = 12f
             setTextColor(Color.WHITE)
-            setPadding(4, 10, 4, 4)
+            setPadding(dp(4), dp(10), dp(4), dp(4))
         }, matchWrap())
         root.addView(voicePicker, matchWrap())
         root.addView(voiceStatus, matchWrap())
@@ -1276,24 +1276,24 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                     }
                 }
             }
-        }, matchWrap().apply { topMargin = 6 })
+        }, matchWrap().apply { topMargin = dp(6) })
         root.addView(TextView(this).apply {
             text = "IDRAAK VOICE — OFFLINE SETTINGS"
             textSize = 15f
             setTextColor(preferences.getInt("accent", Color.rgb(67, 218, 255)))
-            setPadding(0, 28, 0, 8)
+            setPadding(dp(0), dp(28), dp(0), dp(8))
         }, matchWrap())
         root.addView(TextView(this).apply {
             text = "Adjust the installed Urdu voice on this phone. These controls work offline. They do not clone your voice; a real voice clone needs a separate model and a privacy-reviewed setup."
             textSize = 10f
             setTextColor(Color.LTGRAY)
-            setPadding(4, 4, 4, 10)
+            setPadding(dp(4), dp(4), dp(4), dp(10))
         }, matchWrap())
 
         val rateLabel = TextView(this).apply {
             textSize = 12f
             setTextColor(Color.WHITE)
-            setPadding(4, 8, 4, 2)
+            setPadding(dp(4), dp(8), dp(4), dp(2))
         }
         root.addView(rateLabel, matchWrap())
         val rate = SeekBar(this).apply {
@@ -1320,7 +1320,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         val pitchLabel = TextView(this).apply {
             textSize = 12f
             setTextColor(Color.WHITE)
-            setPadding(4, 8, 4, 2)
+            setPadding(dp(4), dp(8), dp(4), dp(2))
         }
         root.addView(pitchLabel, matchWrap())
         val pitch = SeekBar(this).apply {
@@ -1348,7 +1348,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             text = "Saved settings apply when Idraak starts its next speech session."
             textSize = 10f
             setTextColor(Color.LTGRAY)
-            setPadding(4, 6, 4, 12)
+            setPadding(dp(4), dp(6), dp(4), dp(12))
         }, matchWrap())
     }
 
@@ -1383,7 +1383,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                         .apply()
                 }) render()
             }
-        }, matchWrap().apply { topMargin = 10 })
+        }, matchWrap().apply { topMargin = dp(10) })
     }
 
     private fun saveSetting(component: String, action: () -> Unit): Boolean {
@@ -1395,6 +1395,9 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             false
         }
     }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density + 0.5f).toInt()
 
     private fun matchWrap() = LinearLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
