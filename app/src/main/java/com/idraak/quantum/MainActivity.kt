@@ -135,7 +135,7 @@ class MainActivity : FragmentActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(28, 32, 28, 32)
+            setPadding(dp(28), dp(32), dp(28), dp(32))
             setBackgroundColor(Color.TRANSPARENT)
         }
         root.addView(TextView(this).apply {
@@ -149,7 +149,7 @@ class MainActivity : FragmentActivity() {
             textSize = 16f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            setPadding(0, 16, 0, 18)
+            setPadding(dp(0), dp(16), dp(0), dp(18))
         }, matchWrap())
         val passwordInput = EditText(this).apply {
             hint = "App password"
@@ -158,7 +158,7 @@ class MainActivity : FragmentActivity() {
             setSingleLine(true)
             setTextColor(Color.WHITE)
             setHintTextColor(Color.GRAY)
-            setPadding(16, 14, 16, 14)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
             setBackgroundColor(Color.rgb(22, 34, 54))
         }
         root.addView(passwordInput, matchWrap())
@@ -166,7 +166,7 @@ class MainActivity : FragmentActivity() {
             text = ""
             setTextColor(Color.rgb(255, 130, 130))
             gravity = Gravity.CENTER
-            setPadding(0, 10, 0, 4)
+            setPadding(dp(0), dp(10), dp(0), dp(4))
         }
         root.addView(status, matchWrap())
         root.addView(Button(this).apply {
@@ -181,7 +181,7 @@ class MainActivity : FragmentActivity() {
                     status.text = "پاس ورڈ درست نہیں۔ دوبارہ کوشش کریں۔"
                 }
             }
-        }, matchWrap().apply { topMargin = 12 })
+        }, matchWrap().apply { topMargin = dp(12) })
 
         if (preferences.getBoolean("face_unlock_enabled", false)) {
             root.addView(Button(this).apply {
@@ -194,7 +194,7 @@ class MainActivity : FragmentActivity() {
                         onError = { message -> status.text = message }
                     )
                 }
-            }, matchWrap().apply { topMargin = 8 })
+            }, matchWrap().apply { topMargin = dp(8) })
         }
 
         root.addView(Button(this).apply {
@@ -211,7 +211,7 @@ class MainActivity : FragmentActivity() {
                     )
                 }
             }
-        }, matchWrap().apply { topMargin = 8 })
+        }, matchWrap().apply { topMargin = dp(8) })
         setContentView(root)
     }
 
@@ -251,7 +251,7 @@ class MainActivity : FragmentActivity() {
         val manager = com.idraak.quantum.core.AppLockManager(this)
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 12, 24, 4)
+            setPadding(dp(24), dp(12), dp(24), dp(4))
         }
         val first = EditText(this).apply {
             hint = "New password (6–64 characters)"
@@ -262,7 +262,7 @@ class MainActivity : FragmentActivity() {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
         layout.addView(first, matchWrap())
-        layout.addView(second, matchWrap().apply { topMargin = 8 })
+        layout.addView(second, matchWrap().apply { topMargin = dp(8) })
         val dialog = AlertDialog.Builder(this)
             .setTitle("RESET IDRAAK PASSWORD")
             .setMessage("Biometric verified. Your old password cannot be recovered or displayed. Set a new one.")
@@ -808,7 +808,7 @@ class MainActivity : FragmentActivity() {
         val overlay = LinearLayout(this).apply {
             tag = "idraak_app_drawer"
             orientation = LinearLayout.VERTICAL
-            setPadding(20, 28, 20, 20)
+            setPadding(dp(20), dp(28), dp(20), dp(20))
             setBackgroundColor(Color.rgb(5, 12, 23))
         }
         val header = LinearLayout(this).apply {
@@ -830,7 +830,7 @@ class MainActivity : FragmentActivity() {
             text = "Installed apps • tap to open • long-press to add to home"
             textSize = 12f
             setTextColor(Color.LTGRAY)
-            setPadding(2, 8, 2, 14)
+            setPadding(dp(2), dp(8), dp(2), dp(14))
         }
         overlay.addView(hint)
 
@@ -849,7 +849,7 @@ class MainActivity : FragmentActivity() {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(10, 9, 10, 9)
+                setPadding(dp(10), dp(9), dp(10), dp(9))
                 setBackgroundColor(Color.rgb(17, 30, 47))
                 setOnLongClickListener {
                     val settings = getSharedPreferences("idraak_settings", MODE_PRIVATE)
@@ -905,14 +905,14 @@ class MainActivity : FragmentActivity() {
                 try { setImageDrawable(info.loadIcon(packageManager)) } catch (_: Exception) { }
                 scaleType = ImageView.ScaleType.FIT_CENTER
             }
-            row.addView(icon, LinearLayout.LayoutParams(42, 42).apply { rightMargin = 14 })
+            row.addView(icon, LinearLayout.LayoutParams(dp(42), dp(42)).apply { rightMargin = dp(14) })
             row.addView(TextView(this).apply {
                 text = info.loadLabel(packageManager).toString()
                 textSize = 15f
                 setTextColor(Color.WHITE)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             list.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = 7
+                bottomMargin = dp(7)
             })
         }
         if (apps.isEmpty()) {
@@ -1451,6 +1451,9 @@ class MainActivity : FragmentActivity() {
         }
         super.onDestroy()
     }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density + 0.5f).toInt()
 
     private fun matchWrap() = LinearLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
