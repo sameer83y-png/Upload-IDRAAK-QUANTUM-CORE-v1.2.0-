@@ -24,7 +24,8 @@ internal class OwnerVoiceProfileStore(context: Context) {
     )
 
     /** File presence is separate from successful decryption: corrupted profiles must fail closed. */
-    fun hasStoredProfile(): Boolean = profileFile.exists()
+    @Synchronized
+    fun hasStoredProfile(): Boolean = profileFile.exists() || backupFile.exists()
 
     fun hasProfile(): Boolean = try {
         load() != null
@@ -34,6 +35,7 @@ internal class OwnerVoiceProfileStore(context: Context) {
 
     @Synchronized
     fun save(embedding: FloatArray) {
+        recoverInterruptedWrite()
         require(embedding.size == EMBEDDING_DIMENSION) { "Unexpected owner voice profile dimensions." }
         require(embedding.all { it.isFinite() }) { "Owner voice profile contains invalid values." }
 
@@ -55,8 +57,8 @@ internal class OwnerVoiceProfileStore(context: Context) {
         if (!parent.exists() && !parent.mkdirs()) {
             throw IllegalStateException("Could not create the owner voice profile directory.")
         }
-        val temporary = File(parent, "owner_profile.bin.part")
-        val backup = File(parent, "owner_profile.bin.backup")
+        val temporary = temporaryFile
+        val backup = backupFile
         if (temporary.exists() && !temporary.delete()) {
             throw IllegalStateException("Could not clear the temporary owner voice profile.")
         }
@@ -93,11 +95,14 @@ internal class OwnerVoiceProfileStore(context: Context) {
 
     @Synchronized
     fun load(): FloatArray? {
+        recoverInterruptedWrite()
         if (!profileFile.isFile) return null
-        val bytes = profileFile.readBytes()
         val encryptedPayloadSize = PROFILE_PAYLOAD_SIZE + GCM_TAG_SIZE
         val minimumFileSize = 1 + 12 + encryptedPayloadSize
         val maximumFileSize = 1 + 16 + encryptedPayloadSize
+        val fileSize = profileFile.length()
+        if (fileSize !in minimumFileSize.toLong()..maximumFileSize.toLong()) return null
+        val bytes = profileFile.readBytes()
         if (bytes.size !in minimumFileSize..maximumFileSize) return null
         val ivLength = bytes[0].toInt() and 0xff
         if (ivLength !in 12..16 || bytes.size != 1 + ivLength + encryptedPayloadSize) return null
@@ -116,10 +121,34 @@ internal class OwnerVoiceProfileStore(context: Context) {
 
     @Synchronized
     fun clear() {
-        if (profileFile.exists() && !profileFile.delete()) {
-            throw IllegalStateException("Could not delete the owner voice profile.")
+        listOf(profileFile, backupFile, temporaryFile).forEach { file ->
+            if (file.exists() && !file.delete()) {
+                throw IllegalStateException("Could not delete the owner voice profile data.")
+            }
         }
     }
+
+    /** Recover the previous complete profile if the process died during replacement. */
+    private fun recoverInterruptedWrite() {
+        if (!profileFile.exists() && backupFile.exists()) {
+            if (!backupFile.renameTo(profileFile)) {
+                throw IllegalStateException("Could not restore the previous owner voice profile.")
+            }
+        } else if (profileFile.exists() && backupFile.exists()) {
+            if (!backupFile.delete()) {
+                throw IllegalStateException("Could not clear the obsolete owner voice profile backup.")
+            }
+        }
+        if (temporaryFile.exists() && !temporaryFile.delete()) {
+            throw IllegalStateException("Could not clear the incomplete owner voice profile.")
+        }
+    }
+
+    private val temporaryFile: File
+        get() = File(profileFile.parentFile, "owner_profile.bin.part")
+
+    private val backupFile: File
+        get() = File(profileFile.parentFile, "owner_profile.bin.backup")
 
     private fun getOrCreateKey(): SecretKey {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

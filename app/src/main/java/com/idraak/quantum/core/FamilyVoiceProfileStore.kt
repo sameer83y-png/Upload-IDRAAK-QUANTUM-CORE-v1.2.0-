@@ -42,9 +42,13 @@ internal class FamilyVoiceProfileStore(context: Context) {
 
     @Synchronized
     fun loadAll(): List<FamilyVoiceMember> {
+        recoverInterruptedWrite()
         if (!profileFile.isFile) return emptyList()
+        val fileSize = profileFile.length()
+        require(fileSize in MIN_FILE_SIZE.toLong()..MAX_FILE_SIZE.toLong()) {
+            "Family voice profile file size is invalid."
+        }
         val bytes = profileFile.readBytes()
-        require(bytes.size in MIN_FILE_SIZE..MAX_FILE_SIZE) { "Family voice profile file size is invalid." }
         val ivLength = bytes[0].toInt() and 0xff
         require(ivLength in 12..16 && bytes.size > 1 + ivLength + GCM_TAG_SIZE) {
             "Family voice profile header is invalid."
@@ -118,6 +122,7 @@ internal class FamilyVoiceProfileStore(context: Context) {
     }
 
     private fun writeAll(members: List<FamilyVoiceMember>) {
+        recoverInterruptedWrite()
         require(members.size <= MAX_MEMBERS)
         val payloadBytes = ByteArrayOutputStream().use { bytes ->
             DataOutputStream(bytes).use { output ->
@@ -141,8 +146,8 @@ internal class FamilyVoiceProfileStore(context: Context) {
         require(iv.size in 12..16)
         val parent = profileFile.parentFile ?: error("Family voice directory unavailable.")
         if (!parent.exists() && !parent.mkdirs()) error("Could not create family voice directory.")
-        val temporary = File(parent, "family_profiles.bin.part")
-        val backup = File(parent, "family_profiles.bin.backup")
+        val temporary = temporaryFile
+        val backup = backupFile
         if (temporary.exists() && !temporary.delete()) error("Could not clear temporary family profile.")
         if (backup.exists() && !backup.delete()) error("Could not clear family profile backup.")
         try {
@@ -166,6 +171,28 @@ internal class FamilyVoiceProfileStore(context: Context) {
             throw error
         }
     }
+
+    /** Restore the last complete encrypted file if the process died mid-replacement. */
+    private fun recoverInterruptedWrite() {
+        if (!profileFile.exists() && backupFile.exists()) {
+            if (!backupFile.renameTo(profileFile)) {
+                throw IllegalStateException("Could not restore previous family voice profiles.")
+            }
+        } else if (profileFile.exists() && backupFile.exists()) {
+            if (!backupFile.delete()) {
+                throw IllegalStateException("Could not clear obsolete family voice profile backup.")
+            }
+        }
+        if (temporaryFile.exists() && !temporaryFile.delete()) {
+            throw IllegalStateException("Could not clear incomplete family voice profile.")
+        }
+    }
+
+    private val temporaryFile: File
+        get() = File(profileFile.parentFile, "family_profiles.bin.part")
+
+    private val backupFile: File
+        get() = File(profileFile.parentFile, "family_profiles.bin.backup")
 
     private fun getOrCreateKey(): SecretKey {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
