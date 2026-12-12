@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
-"""Generate and validate Sherpa-ONNX BPE keyword tokens for Idraak."""
+"""Generate and validate Sherpa-ONNX BPE wake-word variants for Idraak."""
 
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
 import sentencepiece as spm
 
 
-WAKE_PHRASE = "IDRAAK"
+# Common acoustic/transcription variants. Each is checked against the exact
+# model vocabulary before it can be passed to Sherpa.
+WAKE_PHRASES = ("IDRAAK", "IDRAK", "ADRAAK", "ADRAK")
 
 
 def read_token_ids(tokens_file: Path) -> dict[str, int]:
@@ -53,10 +56,41 @@ def validate_model_tokens(tokens: list[str], tokens_file: Path, processor) -> No
         if mismatched:
             details.append("SentencePiece ID differs from tokens.txt: " + ", ".join(mismatched))
         raise SystemExit(
-            "Generated IDRAAK keyword is incompatible with the downloaded KWS model ("
+            "Generated wake-word variant is incompatible with the downloaded KWS model ("
             + "; ".join(details)
-            + "). Refusing to package a wake phrase that can crash stream creation."
+            + "). Refusing to package unsupported tokens."
         )
+
+
+def generate_keyword_lines(phrases, tokens_file: Path, processor) -> list[str]:
+    """Return unique, vocabulary-verified lines; the primary phrase is mandatory."""
+    lines: list[str] = []
+    primary_phrase = phrases[0] if phrases else None
+
+    for phrase in phrases:
+        tokens = processor.encode(phrase, out_type=str)
+        if not tokens:
+            error = SystemExit(f"SentencePiece returned no tokens for wake phrase {phrase}.")
+            if phrase == primary_phrase:
+                raise error
+            print(str(error) + " Skipping this optional variant.", file=sys.stderr)
+            continue
+
+        try:
+            validate_model_tokens(tokens, tokens_file, processor)
+        except SystemExit as error:
+            if phrase == primary_phrase:
+                raise
+            print(f"Skipping unsupported wake phrase variant {phrase}: {error}", file=sys.stderr)
+            continue
+
+        line = " ".join(tokens)
+        if line not in lines:
+            lines.append(line)
+
+    if not lines:
+        raise SystemExit("No supported Idraak wake phrase could be generated.")
+    return lines
 
 
 def main() -> None:
@@ -70,15 +104,13 @@ def main() -> None:
         raise SystemExit(f"SentencePiece model not found: {args.model}")
 
     processor = spm.SentencePieceProcessor(model_file=str(args.model))
-    tokens = processor.encode(WAKE_PHRASE, out_type=str)
-    if not tokens:
-        raise SystemExit("SentencePiece returned no tokens for IDRAAK.")
-
-    validate_model_tokens(tokens, args.tokens, processor)
+    lines = generate_keyword_lines(WAKE_PHRASES, args.tokens, processor)
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(" ".join(tokens) + "\n", encoding="utf-8")
-    print(f"Validated IDRAAK wake phrase tokens: {' '.join(tokens)}")
+    args.output.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print("Validated Idraak wake-word variants:")
+    for line in lines:
+        print("  " + line)
 
 
 if __name__ == "__main__":
