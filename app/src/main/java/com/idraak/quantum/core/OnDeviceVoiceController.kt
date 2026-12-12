@@ -21,7 +21,8 @@ class OnDeviceVoiceController(
     context: Context,
     private val onText: (String) -> Unit,
     private val onStatus: (String) -> Unit,
-    private val onComplete: (() -> Unit)? = null
+    private val onComplete: (() -> Unit)? = null,
+    private val initialAudio: FloatArray? = null
 ) {
     private val appContext = context.applicationContext
     private val running = AtomicBoolean(false)
@@ -61,7 +62,7 @@ class OnDeviceVoiceController(
                 if (!running.get()) return@Thread
 
                 onStatus("آف لائن وائس تیار ہے۔ اپنی پسند کی زبان میں بولیں۔")
-                val samples = recordUntilSilence()
+                val samples = recordUntilSilence(initialAudio)
                 if (!running.get()) return@Thread
                 IdraakDiagnostics.recordEvent(
                     appContext,
@@ -146,7 +147,7 @@ class OnDeviceVoiceController(
         return OfflineRecognizer(config = config)
     }
 
-    private fun recordUntilSilence(): FloatArray {
+    private fun recordUntilSilence(initialSamples: FloatArray?): FloatArray {
         val minBuffer = AudioRecord.getMinBufferSize(
             SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
@@ -177,11 +178,19 @@ class OnDeviceVoiceController(
         // Android 9 devices. One extra read-buffer allows the final read to cross the
         // nominal duration boundary without writing beyond this array.
         val collected = FloatArray(SAMPLE_RATE * MAX_RECORD_SECONDS + buffer.size)
-        var speechDetected = false
+        val seed = initialSamples.orEmpty()
+        require(seed.size <= SAMPLE_RATE * MAX_RECORD_SECONDS) {
+            "Initial wake-word verification audio is too long."
+        }
+        seed.copyInto(collected)
+        var speechDetected = seed.isNotEmpty()
         var quietSamples = 0
-        var totalSamples = 0
+        var totalSamples = seed.size
         var consecutiveEmptyReads = 0
         val silenceLimit = SAMPLE_RATE * SILENCE_SECONDS
+        if (seed.isNotEmpty()) {
+            IdraakDiagnostics.recordEvent(appContext, "offline_voice_wake_preroll_attached")
+        }
 
         try {
             // Serialize start with destroy(). If the Activity/service was stopped while
