@@ -25,16 +25,17 @@ import com.idraak.quantum.core.AppPluginRegistry
 class PluginManagerActivity : FragmentActivity() {
     private var screenAuthorized = false
     private var reauthenticationRequired = false
+    private var deviceCredentialInProgress = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        screenAuthorized = !com.idraak.quantum.core.AppLockManager(this).isEnabled()
+        screenAuthorized = !com.idraak.quantum.core.AppLockManager(this).requiresOwnerAuthentication()
         if (screenAuthorized) render() else showUnlockScreen()
     }
 
     override fun onResume() {
         super.onResume()
-        if (reauthenticationRequired && com.idraak.quantum.core.AppLockManager(this).isEnabled()) {
+        if (reauthenticationRequired && com.idraak.quantum.core.AppLockManager(this).requiresOwnerAuthentication()) {
             reauthenticationRequired = false
             screenAuthorized = false
             showUnlockScreen()
@@ -42,7 +43,7 @@ class PluginManagerActivity : FragmentActivity() {
     }
 
     override fun onStop() {
-        if (screenAuthorized && !isFinishing && com.idraak.quantum.core.AppLockManager(this).isEnabled()) {
+        if (screenAuthorized && !isFinishing && com.idraak.quantum.core.AppLockManager(this).requiresOwnerAuthentication()) {
             reauthenticationRequired = true
             screenAuthorized = false
         }
@@ -53,6 +54,8 @@ class PluginManagerActivity : FragmentActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != AppLockGateView.REQUEST_DEVICE_CREDENTIAL) return
+        deviceCredentialInProgress = false
+        reauthenticationRequired = false
         if (resultCode == RESULT_OK) {
             screenAuthorized = true
             reauthenticationRequired = false
@@ -65,11 +68,12 @@ class PluginManagerActivity : FragmentActivity() {
     private fun showUnlockScreen() {
         screenAuthorized = false
         val manager = com.idraak.quantum.core.AppLockManager(this)
-        if (!manager.isEnabled()) {
+        if (!manager.requiresOwnerAuthentication()) {
             screenAuthorized = true
             render()
             return
         }
+        stopService(Intent(this, com.idraak.quantum.core.IdraakWakeWordService::class.java))
         setContentView(
             AppLockGateView(
                 this,
@@ -80,7 +84,13 @@ class PluginManagerActivity : FragmentActivity() {
                     render()
                 },
                 onDeviceCredentialRequested = { intent ->
-                    startActivityForResult(intent, AppLockGateView.REQUEST_DEVICE_CREDENTIAL)
+                    deviceCredentialInProgress = true
+                    try {
+                        startActivityForResult(intent, AppLockGateView.REQUEST_DEVICE_CREDENTIAL)
+                    } catch (error: Exception) {
+                        deviceCredentialInProgress = false
+                        throw error
+                    }
                 }
             )
         )

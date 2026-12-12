@@ -18,6 +18,13 @@ class AppLockManager(context: Context) {
         preferences.getBoolean(KEY_OWNER_VOICE_LOCK_ENABLED, false)
 
     /**
+     * Settings and private tools remain Owner-only once an Owner profile exists,
+     * even when the optional main-screen App Lock is disabled.
+     */
+    fun requiresOwnerAuthentication(): Boolean =
+        isEnabled() || OwnerVoiceProfileStore(appContext).hasProfile()
+
+    /**
      * Android's PIN, pattern, or password is the recovery path when voice
      * verification or biometrics are unavailable. Supported on this app's API 26+.
      */

@@ -59,14 +59,14 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        settingsAuthorized = !com.idraak.quantum.core.AppLockManager(this).isEnabled()
+        settingsAuthorized = !com.idraak.quantum.core.AppLockManager(this).requiresOwnerAuthentication()
         if (settingsAuthorized) render() else showSettingsUnlockScreen()
     }
 
     override fun onResume() {
         super.onResume()
         if (reauthenticationRequired &&
-            com.idraak.quantum.core.AppLockManager(this).isEnabled()
+            com.idraak.quantum.core.AppLockManager(this).requiresOwnerAuthentication()
         ) {
             reauthenticationRequired = false
             settingsAuthorized = false
@@ -85,7 +85,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         if (settingsAuthorized &&
             !deviceCredentialInProgress &&
             !isFinishing &&
-            com.idraak.quantum.core.AppLockManager(this).isEnabled()
+            com.idraak.quantum.core.AppLockManager(this).requiresOwnerAuthentication()
         ) {
             reauthenticationRequired = true
             settingsAuthorized = false
@@ -99,7 +99,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
     private fun showSettingsUnlockScreen() {
         settingsAuthorized = false
         val lockManager = com.idraak.quantum.core.AppLockManager(this)
-        if (!lockManager.isEnabled()) {
+        if (!lockManager.requiresOwnerAuthentication()) {
             settingsAuthorized = true
             render()
             return
@@ -285,9 +285,11 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                 },
                 onDeviceCredentialRequested = { intent ->
                     pendingFamilyManagerUnlock = true
+                    deviceCredentialInProgress = true
                     try {
                         startActivityForResult(intent, REQUEST_DEVICE_CREDENTIAL)
                     } catch (error: Exception) {
+                        deviceCredentialInProgress = false
                         pendingFamilyManagerUnlock = false
                         throw error
                     }

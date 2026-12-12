@@ -19,17 +19,18 @@ class DiagnosticsActivity : FragmentActivity() {
 
     private var diagnosticsAuthorized = false
     private var reauthenticationRequired = false
+    private var deviceCredentialInProgress = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        diagnosticsAuthorized = !com.idraak.quantum.core.AppLockManager(this).isEnabled()
+        diagnosticsAuthorized = !com.idraak.quantum.core.AppLockManager(this).requiresOwnerAuthentication()
         if (diagnosticsAuthorized) renderDiagnostics() else showDiagnosticsUnlockScreen()
     }
 
     override fun onResume() {
         super.onResume()
         if (reauthenticationRequired &&
-            com.idraak.quantum.core.AppLockManager(this).isEnabled()
+            com.idraak.quantum.core.AppLockManager(this).requiresOwnerAuthentication()
         ) {
             reauthenticationRequired = false
             diagnosticsAuthorized = false
@@ -40,7 +41,7 @@ class DiagnosticsActivity : FragmentActivity() {
     override fun onStop() {
         if (diagnosticsAuthorized &&
             !isFinishing &&
-            com.idraak.quantum.core.AppLockManager(this).isEnabled()
+            com.idraak.quantum.core.AppLockManager(this).requiresOwnerAuthentication()
         ) {
             reauthenticationRequired = true
             diagnosticsAuthorized = false
@@ -52,6 +53,8 @@ class DiagnosticsActivity : FragmentActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != AppLockGateView.REQUEST_DEVICE_CREDENTIAL) return
+        deviceCredentialInProgress = false
+        reauthenticationRequired = false
         if (resultCode == RESULT_OK) {
             diagnosticsAuthorized = true
             reauthenticationRequired = false
@@ -64,11 +67,12 @@ class DiagnosticsActivity : FragmentActivity() {
     private fun showDiagnosticsUnlockScreen() {
         diagnosticsAuthorized = false
         val manager = com.idraak.quantum.core.AppLockManager(this)
-        if (!manager.isEnabled()) {
+        if (!manager.requiresOwnerAuthentication()) {
             diagnosticsAuthorized = true
             renderDiagnostics()
             return
         }
+        stopService(Intent(this, com.idraak.quantum.core.IdraakWakeWordService::class.java))
         setContentView(
             AppLockGateView(
                 this,
@@ -79,7 +83,13 @@ class DiagnosticsActivity : FragmentActivity() {
                     renderDiagnostics()
                 },
                 onDeviceCredentialRequested = { intent ->
-                    startActivityForResult(intent, AppLockGateView.REQUEST_DEVICE_CREDENTIAL)
+                    deviceCredentialInProgress = true
+                    try {
+                        startActivityForResult(intent, AppLockGateView.REQUEST_DEVICE_CREDENTIAL)
+                    } catch (error: Exception) {
+                        deviceCredentialInProgress = false
+                        throw error
+                    }
                 }
             )
         )

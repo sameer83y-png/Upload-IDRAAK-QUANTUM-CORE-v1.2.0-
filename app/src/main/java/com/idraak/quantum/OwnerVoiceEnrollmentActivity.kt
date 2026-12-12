@@ -26,6 +26,7 @@ class OwnerVoiceEnrollmentActivity : androidx.fragment.app.FragmentActivity() {
     private var backgroundRestarted = false
     private var modelReady = false
     private var ownerAuthorized = false
+    private var deviceCredentialInProgress = false
     @Volatile private var busy = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,7 +49,13 @@ class OwnerVoiceEnrollmentActivity : androidx.fragment.app.FragmentActivity() {
                         renderEnrollmentScreen()
                     },
                     onDeviceCredentialRequested = { intent ->
-                        startActivityForResult(intent, AppLockGateView.REQUEST_DEVICE_CREDENTIAL)
+                        deviceCredentialInProgress = true
+                        try {
+                            startActivityForResult(intent, AppLockGateView.REQUEST_DEVICE_CREDENTIAL)
+                        } catch (error: Exception) {
+                            deviceCredentialInProgress = false
+                            throw error
+                        }
                     }
                 )
             )
@@ -62,6 +69,7 @@ class OwnerVoiceEnrollmentActivity : androidx.fragment.app.FragmentActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != AppLockGateView.REQUEST_DEVICE_CREDENTIAL) return
+        deviceCredentialInProgress = false
         if (resultCode == RESULT_OK) {
             ownerAuthorized = true
             renderEnrollmentScreen()
