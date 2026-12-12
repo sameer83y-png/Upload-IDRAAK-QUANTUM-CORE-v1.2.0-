@@ -210,6 +210,12 @@ class IdraakCommandProcessor(
             )
         }
 
+        // Re-read the encrypted Family profile immediately before invoking an Android action.
+        // This narrows the permission-revocation window after parsing and command resolution.
+        familyPermissionDenial(command)?.let { denial ->
+            return IdraakProcessingResult(true, denial)
+        }
+
         notifyExecutionState("executing", command)
         val execution = try {
             actionExecutor.execute(result.action)
