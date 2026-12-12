@@ -40,28 +40,12 @@ class OwnerVoiceEnrollmentActivity : androidx.fragment.app.FragmentActivity() {
         if (com.idraak.quantum.core.OwnerVoiceProfileStore(this).hasProfile() ||
             com.idraak.quantum.core.AppLockManager(this).isEnabled()
         ) {
-            setContentView(
-                AppLockGateView(
-                    this,
-                    "VERIFY OWNER BEFORE VOICE UPDATE",
-                    onUnlocked = {
-                        ownerAuthorized = true
-                        renderEnrollmentScreen()
-                    },
-                    onDeviceCredentialRequested = { intent ->
-                        deviceCredentialInProgress = true
-                        try {
-                            startActivityForResult(intent, AppLockGateView.REQUEST_DEVICE_CREDENTIAL)
-                        } catch (error: Exception) {
-                            deviceCredentialInProgress = false
-                            throw error
-                        }
-                    }
-                )
-            )
+            showExistingOwnerGate()
         } else {
-            ownerAuthorized = true
-            renderEnrollmentScreen()
+            // First enrollment has no voice profile to authenticate against. Require
+            // Android's existing device credential so another person holding an
+            // unlocked app screen cannot silently claim the Owner identity.
+            showInitialOwnerEnrollmentGate()
         }
     }
 
@@ -73,21 +57,102 @@ class OwnerVoiceEnrollmentActivity : androidx.fragment.app.FragmentActivity() {
         if (resultCode == RESULT_OK) {
             ownerAuthorized = true
             renderEnrollmentScreen()
+        } else if (com.idraak.quantum.core.OwnerVoiceProfileStore(this).hasProfile() ||
+            com.idraak.quantum.core.AppLockManager(this).isEnabled()
+        ) {
+            showExistingOwnerGate()
         } else {
-            setContentView(
-                AppLockGateView(
-                    this,
-                    "VERIFY OWNER BEFORE VOICE UPDATE",
-                    onUnlocked = {
-                        ownerAuthorized = true
-                        renderEnrollmentScreen()
-                    },
-                    onDeviceCredentialRequested = { intent ->
-                        startActivityForResult(intent, AppLockGateView.REQUEST_DEVICE_CREDENTIAL)
-                    }
-                )
-            )
+            showInitialOwnerEnrollmentGate()
         }
+    }
+
+    private fun showExistingOwnerGate() {
+        setContentView(
+            AppLockGateView(
+                this,
+                "VERIFY OWNER BEFORE VOICE UPDATE",
+                onUnlocked = {
+                    ownerAuthorized = true
+                    renderEnrollmentScreen()
+                },
+                onDeviceCredentialRequested = { intent ->
+                    deviceCredentialInProgress = true
+                    try {
+                        startActivityForResult(intent, AppLockGateView.REQUEST_DEVICE_CREDENTIAL)
+                    } catch (error: Exception) {
+                        deviceCredentialInProgress = false
+                        throw error
+                    }
+                }
+            )
+        )
+    }
+
+    private fun showInitialOwnerEnrollmentGate() {
+        ownerAuthorized = false
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(28, 32, 28, 32)
+            setBackgroundColor(Color.rgb(5, 10, 23))
+        }
+        root.addView(TextView(this).apply {
+            text = "VERIFY PHONE OWNER"
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(67, 218, 255))
+        }, match())
+        val secureLockAvailable =
+            com.idraak.quantum.core.AppLockManager(this).hasDeviceCredentialFallback()
+        val status = TextView(this).apply {
+            text = if (secureLockAvailable) {
+                "پہلی Owner Voice enrollment سے پہلے فون کا PIN، Pattern یا Password verify کریں۔"
+            } else {
+                "پہلی Owner Voice enrollment محفوظ رکھنے کے لیے پہلے Android Settings میں فون کا PIN، Pattern یا Password بنائیں۔"
+            }
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(0, 20, 0, 20)
+        }
+        root.addView(status, match())
+        root.addView(Button(this).apply {
+            text = if (secureLockAvailable) "VERIFY WITH PHONE PIN / PATTERN" else "OPEN ANDROID SECURITY SETTINGS"
+            setOnClickListener {
+                val keyguard = getSystemService(android.content.Context.KEYGUARD_SERVICE)
+                    as? android.app.KeyguardManager
+                val credentialIntent = keyguard?.createConfirmDeviceCredentialIntent(
+                    "Verify first Owner enrollment",
+                    "Confirm the phone owner's PIN, pattern, or password"
+                )
+                if (credentialIntent == null) {
+                    try {
+                        startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS))
+                    } catch (error: Exception) {
+                        com.idraak.quantum.IdraakDiagnostics.recordNonFatal(
+                            applicationContext, "owner_enrollment.open_security_settings", error
+                        )
+                        status.text = "Android Security Settings نہیں کھل سکیں۔ فون کی Settings میں Screen Lock فعال کریں۔"
+                    }
+                    return@setOnClickListener
+                }
+                deviceCredentialInProgress = true
+                try {
+                    startActivityForResult(credentialIntent, AppLockGateView.REQUEST_DEVICE_CREDENTIAL)
+                } catch (error: Exception) {
+                    deviceCredentialInProgress = false
+                    com.idraak.quantum.IdraakDiagnostics.recordNonFatal(
+                        applicationContext, "owner_enrollment.device_credential", error
+                    )
+                    status.text = "فون کا محفوظ PIN، Pattern یا Password verify نہیں ہو سکا۔"
+                }
+            }
+        }, match().apply { topMargin = 12 })
+        root.addView(Button(this).apply {
+            text = "CANCEL"
+            setOnClickListener { finish() }
+        }, match().apply { topMargin = 10 })
+        setContentView(root)
     }
 
     private fun renderEnrollmentScreen() {
