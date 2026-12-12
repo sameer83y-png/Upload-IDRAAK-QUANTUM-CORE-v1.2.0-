@@ -250,14 +250,22 @@ class OwnerVoiceEnrollmentActivity : androidx.fragment.app.FragmentActivity() {
     }
 
     private fun restartBackgroundVoice() {
-        getSharedPreferences("idraak_settings", MODE_PRIVATE)
-            .edit().putBoolean("voice_background_enabled", true).apply()
-        ContextCompat.startForegroundService(
-            this,
-            Intent(this, IdraakWakeWordService::class.java)
-                .setAction(IdraakWakeWordService.ACTION_START)
-        )
-        backgroundRestarted = true
+        try {
+            getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                .edit().putBoolean("voice_background_enabled", true).apply()
+            ContextCompat.startForegroundService(
+                this,
+                Intent(this, IdraakWakeWordService::class.java)
+                    .setAction(IdraakWakeWordService.ACTION_START)
+            )
+            backgroundRestarted = true
+        } catch (error: Exception) {
+            getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                .edit().putBoolean("voice_background_enabled", false).apply()
+            com.idraak.quantum.IdraakDiagnostics.recordNonFatal(
+                applicationContext, "owner_enrollment.background_voice_resume", error
+            )
+        }
     }
 
     override fun onRequestPermissionsResult(
