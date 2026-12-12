@@ -297,7 +297,6 @@ class MainActivity : FragmentActivity() {
                         val verifiedFamilySpeakerId = activeVoiceFamilyMemberId
                         val verifiedFamilySpeakerName = activeVoiceFamilyMemberName
                         activeVoiceFamilyMemberId = null
-                        activeVoiceFamilyMemberId = null
                         activeVoiceFamilyMemberName = null
                         executeCommand(spoken, verifiedFamilySpeakerId, verifiedFamilySpeakerName)
                     }
@@ -348,7 +347,7 @@ class MainActivity : FragmentActivity() {
                             true
                         } else {
                             activeVoiceFamilyMemberId = null
-                        activeVoiceFamilyMemberName = null
+                            activeVoiceFamilyMemberName = null
                             showManualVoiceGateStatus("آواز Owner یا رجسٹرڈ Family Member سے میچ نہیں ہوئی۔")
                             IdraakDiagnostics.recordEvent(applicationContext, "manual_voice_unknown_speaker")
                             false

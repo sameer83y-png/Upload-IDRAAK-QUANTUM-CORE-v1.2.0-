@@ -525,7 +525,7 @@ class IdraakWakeWordService : Service() {
                             true
                         } else {
                             activeFamilySpeakerId = null
-                        activeFamilySpeakerName = null
+                            activeFamilySpeakerName = null
                             IdraakDiagnostics.recordEvent(applicationContext, "wake_phrase_rejected_unknown_speaker")
                             updateNotification("Unknown speaker. Voice command blocked.")
                             speak("بھائی، آپ کون ہیں؟")
