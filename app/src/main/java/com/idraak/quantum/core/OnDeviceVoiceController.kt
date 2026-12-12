@@ -197,9 +197,25 @@ class OnDeviceVoiceController(
             "Initial wake-word verification audio is too long."
         }
         seed.copyInto(collected)
-        var speechDetected = seed.isNotEmpty()
+        var speechDetected = false
         var quietSamples = 0
         var totalSamples = seed.size
+        var seedOffset = 0
+        while (seedOffset < seed.size) {
+            val frameCount = minOf(buffer.size, seed.size - seedOffset)
+            var frameEnergy = 0.0
+            for (index in seedOffset until seedOffset + frameCount) {
+                val value = seed[index].toDouble()
+                frameEnergy += value * value
+            }
+            if (kotlin.math.sqrt(frameEnergy / frameCount) >= SPEECH_RMS_THRESHOLD) {
+                speechDetected = true
+                quietSamples = 0
+            } else if (speechDetected) {
+                quietSamples += frameCount
+            }
+            seedOffset += frameCount
+        }
         var consecutiveEmptyReads = 0
         val silenceLimit = SAMPLE_RATE * SILENCE_SECONDS
         if (seed.isNotEmpty()) {
@@ -220,7 +236,7 @@ class OnDeviceVoiceController(
             }
             if (!started) return FloatArray(0)
             IdraakDiagnostics.recordEvent(appContext, "offline_voice_microphone_started")
-            while (running.get() && totalSamples < SAMPLE_RATE * MAX_RECORD_SECONDS) {
+            while (running.get() && totalSamples < SAMPLE_RATE * MAX_RECORD_SECONDS &&\n                (!speechDetected || quietSamples < silenceLimit)\n            ) {
                 // After a wake phrase, give the user a short window to begin speaking.
                 // If no speech starts, release the microphone and return to wake-word mode.
                 if (!speechDetected && totalSamples >= SAMPLE_RATE * NO_SPEECH_TIMEOUT_SECONDS) break
