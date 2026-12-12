@@ -1469,7 +1469,7 @@ class MainActivity : FragmentActivity() {
         if (normalized in listOf("show learned commands", "سیکھی ہوئی کمانڈز دکھاؤ", "میرے سیکھے ہوئے کمانڈ دکھاؤ")) {
             val learned = learnedCommandStore.all()
             return if (learned.isEmpty()) "ابھی کوئی نئی کمانڈ نہیں سکھائی گئی۔"
-            else learned.entries.joinToString("\n") { "• “\${it.key}” → “\${it.value}”" }
+            else learned.entries.joinToString("\n") { "• “${it.key}” → “${it.value}”" }
         }
 
         val removePrefix = listOf("forget learned command:", "سیکھی کمانڈ بھول جاؤ:").firstOrNull {
