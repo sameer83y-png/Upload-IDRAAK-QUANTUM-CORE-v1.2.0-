@@ -24,7 +24,8 @@ class AppLockGateView(
     heading: String,
     private val onUnlocked: () -> Unit,
     private val onDeviceCredentialRequested: (Intent) -> Unit,
-    private val onBack: (() -> Unit)? = null
+    private val onBack: (() -> Unit)? = null,
+    private val requireDeviceAuthentication: Boolean = false
 ) : LinearLayout(activity) {
     private val status = TextView(activity)
     private val voiceButton = Button(activity)
@@ -65,11 +66,19 @@ class AppLockGateView(
         }
         addView(status, match())
 
-        voiceButton.apply {
-            text = "UNLOCK WITH OWNER VOICE"
-            setOnClickListener { verifyOwnerVoice() }
+        if (requireDeviceAuthentication) {
+            status.text = if (AppLockManager(activity).hasDeviceCredentialFallback()) {
+                "اس محفوظ حصے کے لیے فون کا biometric یا PIN، Pattern، Password استعمال کریں۔"
+            } else {
+                "اس محفوظ حصے کو کھولنے سے پہلے Android Settings میں فون کا PIN، Pattern یا Password بنائیں۔"
+            }
+        } else {
+            voiceButton.apply {
+                text = "UNLOCK WITH OWNER VOICE"
+                setOnClickListener { verifyOwnerVoice() }
+            }
+            addView(voiceButton, match())
         }
-        addView(voiceButton, match())
 
         if (BiometricManager.from(activity)
                 .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) ==
@@ -85,6 +94,22 @@ class AppLockGateView(
             addView(Button(activity).apply {
                 text = "UNLOCK WITH DEVICE PIN / PATTERN"
                 setOnClickListener { requestDeviceCredential() }
+            }, match().apply { topMargin = dp(8) })
+        } else if (requireDeviceAuthentication) {
+            addView(Button(activity).apply {
+                text = "OPEN ANDROID SECURITY SETTINGS"
+                setOnClickListener {
+                    try {
+                        activity.startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS))
+                    } catch (error: Exception) {
+                        IdraakDiagnostics.recordNonFatal(
+                            activity.applicationContext,
+                            "app_lock.open_security_settings",
+                            error
+                        )
+                        status.text = "Android Security Settings نہیں کھل سکیں۔ فون کی Settings میں Screen Lock فعال کریں۔"
+                    }
+                }
             }, match().apply { topMargin = dp(8) })
         }
 

@@ -121,65 +121,24 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             setTextColor(accent)
         }, matchWrap())
         root.addView(TextView(this).apply {
-            text = "Owner کی آواز سے اپنی شناخت کی تصدیق کریں"
+            text = "Private settings میں Owner کی voice similarity اکیلی کافی نہیں۔ فون کا biometric یا PIN، Pattern، Password استعمال کریں۔"
             textSize = 15f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             setPadding(dp(0), dp(16), dp(0), dp(18))
         }, matchWrap())
         val status = TextView(this).apply {
-            text = "واضح آواز میں دو سیکنڈ سے زیادہ بولیں۔"
+            text = if (lockManager.hasDeviceCredentialFallback()) {
+                "فون کی محفوظ شناخت سے تصدیق کریں۔"
+            } else {
+                "پہلے Android Settings میں PIN، Pattern یا Password بنائیں۔"
+            }
             setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
             setPadding(dp(0), dp(10), dp(0), dp(4))
         }
         root.addView(status, matchWrap())
         settingsLockStatusView = status
-        root.addView(Button(this).apply {
-            text = "VERIFY OWNER VOICE"
-            setOnClickListener {
-                if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                    status.text = "Owner Voice کے لیے Microphone permission درکار ہے۔"
-                    return@setOnClickListener
-                }
-                isEnabled = false
-                status.text = "Owner کی آواز چیک ہو رہی ہے…"
-                Thread({
-                    val verifier = com.idraak.quantum.core.OwnerVoiceVerifier(applicationContext)
-                    val verification = try {
-                        val audio = com.idraak.quantum.core.OwnerVoiceVerifier.captureVerificationSample(applicationContext)
-                        verifier.verifyDetailed(audio)
-                    } catch (error: Exception) {
-                        com.idraak.quantum.IdraakDiagnostics.recordNonFatal(applicationContext, "settings_lock.owner_voice_capture", error)
-                        com.idraak.quantum.core.OwnerVoiceVerificationResult.UNAVAILABLE
-                    } finally {
-                        verifier.release()
-                    }
-                    runOnUiThread {
-                        if (isFinishing || isDestroyed) return@runOnUiThread
-                        isEnabled = true
-                        if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
-                            status.text = "Settings پس منظر میں چلی گئی تھیں۔ واپس آ کر دوبارہ تصدیق کریں۔"
-                            return@runOnUiThread
-                        }
-                        when (verification) {
-                            com.idraak.quantum.core.OwnerVoiceVerificationResult.MATCH -> {
-                                settingsAuthorized = true
-                                render()
-                            }
-                            com.idraak.quantum.core.OwnerVoiceVerificationResult.MISMATCH -> status.text = "آواز Owner سے میچ نہیں ہوئی۔"
-                            com.idraak.quantum.core.OwnerVoiceVerificationResult.INSUFFICIENT_AUDIO -> status.text = "آواز واضح نہیں ملی۔ دوبارہ کوشش کریں۔"
-                            com.idraak.quantum.core.OwnerVoiceVerificationResult.UNAVAILABLE -> status.text =
-                                if (lockManager.hasDeviceCredentialFallback()) {
-                                    "Voice verification دستیاب نہیں۔ Device PIN، Pattern یا Password استعمال کریں۔"
-                                } else {
-                                    "Owner Voice دستیاب نہیں۔ Android Settings میں محفوظ فون PIN، Pattern یا Password بنائیں، پھر واپس آئیں۔"
-                                }
-                        }
-                    }
-                }, "idraak-settings-lock-voice").start()
-            }
-        }, matchWrap().apply { topMargin = dp(12) })
         if (BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS) {
             root.addView(Button(this).apply {
                 text = "UNLOCK WITH DEVICE BIOMETRIC"

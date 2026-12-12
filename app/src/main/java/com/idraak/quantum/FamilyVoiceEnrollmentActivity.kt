@@ -30,6 +30,9 @@ class FamilyVoiceEnrollmentActivity : Activity() {
     private lateinit var recordButton: Button
     private lateinit var verifyOwnerButton: Button
     private var ownerAuthorized = false
+    private var deviceCredentialInProgress = false
+    private var pendingSaveAfterCredential = false
+    private var pendingEnrollment: PendingFamilyEnrollment? = null
     private lateinit var saveButton: Button
     private val samples = mutableListOf<FloatArray>()
     private var verifier: OwnerVoiceVerifier? = null
@@ -38,6 +41,12 @@ class FamilyVoiceEnrollmentActivity : Activity() {
     private var wasBackgroundVoiceEnabled = false
     private var backgroundRestarted = false
     private val memberId = UUID.randomUUID().toString()
+
+    private data class PendingFamilyEnrollment(
+        val displayName: String,
+        val relationship: String,
+        val samples: List<FloatArray>
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -121,39 +130,87 @@ class FamilyVoiceEnrollmentActivity : Activity() {
 
     private fun verifyOwner() {
         if (busy) return
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestMicrophoneIfNeeded()
+        requestOwnerDeviceCredential(forSave = false)
+    }
+
+    private fun requestOwnerDeviceCredential(forSave: Boolean) {
+        if (busy) return
+        if (!com.idraak.quantum.core.AppLockManager(this).hasDeviceCredentialFallback()) {
+            ownerAuthorized = false
+            recordButton.isEnabled = false
+            if (forSave) {
+                pendingSaveAfterCredential = false
+                pendingEnrollment = null
+            }
+            status.text = "Family enrollment کے لیے پہلے Android Settings میں فون کا PIN، Pattern یا Password بنائیں۔"
+            try {
+                startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS))
+            } catch (error: Exception) {
+                com.idraak.quantum.IdraakDiagnostics.recordNonFatal(
+                    applicationContext, "family_enrollment.open_security_settings", error
+                )
+            }
             return
         }
+        val keyguard = getSystemService(android.content.Context.KEYGUARD_SERVICE)
+            as? android.app.KeyguardManager
+        val credentialIntent = keyguard?.createConfirmDeviceCredentialIntent(
+            "Verify Owner for Family enrollment",
+            "Confirm the phone owner's PIN, pattern, or password"
+        )
+        if (credentialIntent == null) {
+            status.text = "فون کا محفوظ PIN، Pattern یا Password تصدیق صفحہ دستیاب نہیں۔"
+            return
+        }
+        pendingSaveAfterCredential = forSave
         busy = true
         verifyOwnerButton.isEnabled = false
-        status.text = "Owner کی شناخت چیک ہو رہی ہے…"
-        worker.execute {
-            val result = try {
-                val active = verifier ?: OwnerVoiceVerifier(this).also { verifier = it }
-                active.verifyDetailed(OwnerVoiceVerifier.captureVerificationSample(this))
-            } catch (error: Exception) {
-                com.idraak.quantum.IdraakDiagnostics.recordNonFatal(applicationContext, "family_enrollment.owner_confirmation", error)
-                OwnerVoiceVerificationResult.UNAVAILABLE
-            }
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                busy = false
-                verifyOwnerButton.isEnabled = true
-                if (result == OwnerVoiceVerificationResult.MATCH) {
-                    ownerAuthorized = true
-                    recordButton.isEnabled = true
-                    status.text = "Owner تصدیق ہو گیا۔ اب Family Member کی رضامندی لے کر اس کے نمونے ریکارڈ کریں۔"
-                } else {
-                    recordButton.isEnabled = false
-                    status.text = when (result) {
-                        OwnerVoiceVerificationResult.MISMATCH -> "Owner کی آواز میچ نہیں ہوئی۔ Family enrollment بند ہے۔"
-                        OwnerVoiceVerificationResult.INSUFFICIENT_AUDIO -> "Owner کی آواز واضح نہیں تھی۔ دوبارہ کوشش کریں۔"
-                        OwnerVoiceVerificationResult.UNAVAILABLE -> "Owner verification دستیاب نہیں۔ Family enrollment نہیں ہو سکتا۔"
-                        OwnerVoiceVerificationResult.MATCH -> "Owner تصدیق ہو گیا۔"
-                    }
-                }
-            }
+        recordButton.isEnabled = false
+        saveButton.isEnabled = false
+        status.text = if (forSave) {
+            "Family profile محفوظ کرنے سے پہلے فون کے محفوظ PIN، Pattern یا Password سے دوبارہ تصدیق کریں۔"
+        } else {
+            "Owner کی شناخت کے لیے فون کا محفوظ PIN، Pattern یا Password تصدیق کریں۔"
+        }
+        deviceCredentialInProgress = true
+        try {
+            startActivityForResult(credentialIntent, REQUEST_OWNER_CREDENTIAL)
+        } catch (error: Exception) {
+            deviceCredentialInProgress = false
+            busy = false
+            pendingSaveAfterCredential = false
+            verifyOwnerButton.isEnabled = true
+            com.idraak.quantum.IdraakDiagnostics.recordNonFatal(
+                applicationContext, "family_enrollment.device_credential", error
+            )
+            status.text = "فون کا محفوظ PIN، Pattern یا Password تصدیق صفحہ نہیں کھل سکا۔"
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_OWNER_CREDENTIAL) return
+        deviceCredentialInProgress = false
+        busy = false
+        verifyOwnerButton.isEnabled = true
+        if (resultCode != RESULT_OK) {
+            ownerAuthorized = false
+            pendingSaveAfterCredential = false
+            pendingEnrollment = null
+            recordButton.isEnabled = false
+            saveButton.isEnabled = false
+            status.text = "Device credential تصدیق مکمل نہیں ہوئی۔ Family enrollment بند ہے۔"
+            return
+        }
+        ownerAuthorized = true
+        recordButton.isEnabled = samples.size < OwnerVoiceVerifier.REQUIRED_ENROLLMENT_SAMPLES
+        status.text = "Owner device credential سے تصدیق ہو گیا۔ Family Member کی واضح رضامندی کے بعد نمونے ریکارڈ کریں۔"
+        if (pendingSaveAfterCredential) {
+            val pending = pendingEnrollment
+            pendingSaveAfterCredential = false
+            pendingEnrollment = null
+            if (pending != null) persistFamilyProfile(pending)
         }
     }
 
@@ -225,62 +282,43 @@ class FamilyVoiceEnrollmentActivity : Activity() {
     }
 
     private fun saveProfile() {
-        if (busy || !ownerAuthorized || !consent.isChecked || samples.size != OwnerVoiceVerifier.REQUIRED_ENROLLMENT_SAMPLES) return
-        // Read Android views on the main thread. The worker must receive immutable
-        // values rather than touching EditText from a background thread.
+        if (busy || !ownerAuthorized || !consent.isChecked ||
+            samples.size != OwnerVoiceVerifier.REQUIRED_ENROLLMENT_SAMPLES
+        ) return
         val displayName = nameInput.text.toString().trim()
         val relationship = relationInput.text.toString().trim()
         if (displayName.isBlank() || relationship.isBlank()) {
             status.text = "Family member کا نام اور رشتہ درج کریں۔"
             return
         }
-        val enrollmentSamples = samples.toList()
+        pendingEnrollment = PendingFamilyEnrollment(
+            displayName,
+            relationship,
+            samples.map { it.copyOf() }
+        )
+        // A voice recording can be replayed. Reconfirm with Android immediately before
+        // changing the encrypted family profile.
+        requestOwnerDeviceCredential(forSave = true)
+    }
+
+    private fun persistFamilyProfile(pending: PendingFamilyEnrollment) {
         busy = true
         recordButton.isEnabled = false
         saveButton.isEnabled = false
         verifyOwnerButton.isEnabled = false
-        status.text = "Family profile محفوظ کرنے سے پہلے Owner کی آواز دوبارہ چیک ہوگی۔"
+        status.text = "Family profile encrypted storage میں محفوظ ہو رہا ہے…"
         worker.execute {
             try {
                 val active = verifier ?: OwnerVoiceVerifier(this).also { verifier = it }
-                val ownerCheck = try {
-                    active.verifyDetailed(
-                        OwnerVoiceVerifier.captureVerificationSample(applicationContext)
-                    )
-                } catch (error: Exception) {
-                    com.idraak.quantum.IdraakDiagnostics.recordNonFatal(
-                        applicationContext, "family_enrollment.final_owner_check", error
-                    )
-                    OwnerVoiceVerificationResult.UNAVAILABLE
-                }
-                if (ownerCheck != OwnerVoiceVerificationResult.MATCH) {
-                    runOnUiThread {
-                        if (isFinishing || isDestroyed) return@runOnUiThread
-                        ownerAuthorized = false
-                        busy = false
-                        recordButton.isEnabled = false
-                        saveButton.isEnabled = true
-                        verifyOwnerButton.isEnabled = true
-                        status.text = when (ownerCheck) {
-                            OwnerVoiceVerificationResult.MISMATCH ->
-                                "Family profile محفوظ کرنے سے پہلے Owner کی دوبارہ تصدیق ضروری ہے۔ آواز میچ نہیں ہوئی۔"
-                            OwnerVoiceVerificationResult.INSUFFICIENT_AUDIO ->
-                                "Owner کی آواز واضح نہیں ملی۔ دوبارہ تصدیق کریں۔"
-                            OwnerVoiceVerificationResult.UNAVAILABLE ->
-                                "Owner verification دستیاب نہیں۔ Family profile محفوظ نہیں کیا گیا۔"
-                            OwnerVoiceVerificationResult.MATCH -> "Owner تصدیق ہو گیا۔"
-                        }
-                    }
-                    return@execute
-                }
                 active.enrollFamilyMember(
                     memberId,
-                    displayName,
-                    relationship,
-                    enrollmentSamples
+                    pending.displayName,
+                    pending.relationship,
+                    pending.samples
                 )
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
+                    busy = false
                     status.text = "Family voice profile محفوظ ہو گیا۔"
                     if (wasBackgroundVoiceEnabled) restartBackgroundVoice()
                     recordButton.postDelayed({ finish() }, 1200)
@@ -348,5 +386,6 @@ class FamilyVoiceEnrollmentActivity : Activity() {
 
     companion object {
         private const val REQUEST_MICROPHONE = 4212
+        private const val REQUEST_OWNER_CREDENTIAL = 4213
     }
 }

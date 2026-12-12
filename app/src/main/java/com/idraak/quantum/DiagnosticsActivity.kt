@@ -91,7 +91,8 @@ class DiagnosticsActivity : FragmentActivity() {
                         deviceCredentialInProgress = false
                         throw error
                     }
-                }
+                },
+                requireDeviceAuthentication = true
             )
         )
     }

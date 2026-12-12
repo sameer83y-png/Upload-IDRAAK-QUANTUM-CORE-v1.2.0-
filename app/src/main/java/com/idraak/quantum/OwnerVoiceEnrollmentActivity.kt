@@ -83,7 +83,8 @@ class OwnerVoiceEnrollmentActivity : androidx.fragment.app.FragmentActivity() {
                         deviceCredentialInProgress = false
                         throw error
                     }
-                }
+                },
+                requireDeviceAuthentication = true
             )
         )
     }
