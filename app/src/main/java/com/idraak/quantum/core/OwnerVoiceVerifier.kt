@@ -119,7 +119,7 @@ internal class OwnerVoiceVerifier(context: Context) {
         private const val ENROLLMENT_DURATION_MS = 4_000
         private const val VERIFICATION_DURATION_MS = 2_500
         private const val MIN_VERIFICATION_SAMPLES = SAMPLE_RATE * 2
-        private const val MATCH_THRESHOLD = 0.55f
+        private const val MATCH_THRESHOLD = 0.6f
         private const val SPEECH_RMS_THRESHOLD = 0.012
 
         fun captureEnrollmentSample(context: Context): FloatArray =
@@ -171,6 +171,11 @@ internal class OwnerVoiceVerifier(context: Context) {
                 "Microphone could not be initialized."
             }
 
+            val audioEffects = VoiceAudioEffects.attach(
+                context.applicationContext,
+                recorder.audioSessionId,
+                "voice.owner_sample"
+            )
             val targetSamples = SAMPLE_RATE * durationMs / 1000
             val collected = FloatArray(targetSamples)
             val buffer = ShortArray(SAMPLE_RATE / 10)
@@ -189,6 +194,7 @@ internal class OwnerVoiceVerifier(context: Context) {
                     offset += count
                 }
             } finally {
+                audioEffects.release()
                 try { recorder.stop() } catch (_: Exception) { }
                 recorder.release()
             }
