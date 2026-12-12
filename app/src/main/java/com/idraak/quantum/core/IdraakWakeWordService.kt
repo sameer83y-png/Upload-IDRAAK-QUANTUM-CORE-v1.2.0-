@@ -687,31 +687,18 @@ class IdraakWakeWordService : Service() {
                 TextToSpeech.LANG_NOT_SUPPORTED
             }
         }
-        val languageResult = if (urduResult >= TextToSpeech.SUCCESS) {
-            urduResult
-        } else {
-            try {
-                engine.setLanguage(Locale.US)
-            } catch (_: Exception) {
-                TextToSpeech.LANG_NOT_SUPPORTED
-            }
-        }
+        // Urdu-only output: do not switch to an English voice if Urdu is missing.
+        val languageResult = urduResult
         if (selectedResult != TextToSpeech.SUCCESS) {
             IdraakDiagnostics.recordEvent(
                 applicationContext,
                 "expected_wake_service_saved_urdu_voice_fallback"
             )
         }
-        if (languageResult >= TextToSpeech.SUCCESS && urduResult < TextToSpeech.SUCCESS) {
-            IdraakDiagnostics.recordEvent(
-                applicationContext,
-                "expected_wake_service_english_tts_fallback"
-            )
-        }
         if (languageResult < TextToSpeech.SUCCESS) {
             IdraakDiagnostics.recordEvent(
                 applicationContext,
-                "expected_wake_service_urdu_and_english_locale_unavailable"
+                "expected_wake_service_urdu_locale_unavailable"
             )
         }
         try {

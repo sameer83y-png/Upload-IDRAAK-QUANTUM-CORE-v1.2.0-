@@ -165,7 +165,14 @@ class AppLockGateView(
             status.text = "اس فون کا محفوظ Device Lock دستیاب نہیں۔"
             return
         }
-        onDeviceCredentialRequested(intent)
+        try {
+            onDeviceCredentialRequested(intent)
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(
+                activity.applicationContext, "app_lock.device_credential_launch", error
+            )
+            status.text = "فون کا Device Lock تصدیق صفحہ نہیں کھل سکا۔"
+        }
     }
 
     private fun match() = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)

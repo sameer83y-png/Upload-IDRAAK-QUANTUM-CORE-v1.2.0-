@@ -1552,18 +1552,8 @@ class MainActivity : FragmentActivity() {
             try { engine.setLanguage(Locale("ur", "PK")) }
             catch (_: Exception) { TextToSpeech.LANG_NOT_SUPPORTED }
         }
-        val languageResult = if (urduResult >= TextToSpeech.SUCCESS) {
-            urduResult
-        } else {
-            try { engine.setLanguage(Locale.US) }
-            catch (_: Exception) { TextToSpeech.LANG_NOT_SUPPORTED }
-        }
-        if (languageResult >= TextToSpeech.SUCCESS && urduResult < TextToSpeech.SUCCESS) {
-            IdraakDiagnostics.recordEvent(
-                applicationContext,
-                "expected_device_tts_english_fallback"
-            )
-        }
+        // Never switch to English: spoken output is Urdu-only.
+        val languageResult = urduResult
 
         try {
             engine.setSpeechRate(
@@ -1577,7 +1567,7 @@ class MainActivity : FragmentActivity() {
         }
         speechOutputReady = languageResult >= TextToSpeech.SUCCESS
         if (!speechOutputReady) {
-            IdraakDiagnostics.recordEvent(applicationContext, "expected_device_urdu_and_english_tts_unavailable")
+            IdraakDiagnostics.recordEvent(applicationContext, "expected_device_urdu_tts_unavailable")
         }
     }
 

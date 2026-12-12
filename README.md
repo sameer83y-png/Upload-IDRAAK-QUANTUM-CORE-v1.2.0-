@@ -13,7 +13,7 @@ An offline-first Android assistant foundation with Urdu-first command handling, 
 - Schedules local reminder notifications. Supported reminders are persisted and restored after device reboot.
 - Raises, lowers, or mutes media volume through Android audio controls.
 - Local SQLite memory supports explicit save, list, search, exact deletion, and correction history.
-- Urdu text-to-speech is available through the installed device voice by default, with an English device-voice fallback when Urdu is unavailable.
+- Spoken output is Urdu-only. It requires an installed Urdu device TTS voice; Idraak does not switch spoken replies to English when Urdu TTS is unavailable.
 - An optional generic offline Urdu neural voice can be downloaded and selected from Settings. It is not a clone of the device owner's voice.
 
 ## Example commands
@@ -42,7 +42,7 @@ Memory is stored locally and only changes through explicit commands. Do not save
 - On first use, Idraak downloads the model archive (about 116 MB) while connected to the internet. After the model is installed, speech recognition runs locally without sending audio to a server or requiring an internet connection.
 - The model is initialized for automatic language detection and can recognize Urdu and Hindi. Recognition speed and accuracy depend on the phone's processor, microphone, and speaking conditions.
 - The voice engine uses Android AudioRecord and is designed for Android 8.0+ (API 26+).
-- Urdu text-to-speech output still depends on the device's installed TTS voices.
+- Urdu text-to-speech output depends on an installed Urdu TTS voice. If the device has no Urdu voice, foreground spoken replies remain unavailable rather than switching to English.
 
 ## Optional offline Urdu neural voice
 Open Settings → Offline Urdu Neural Voice to download the optional model (about 21 MB) and preview it. Once installed, speech generation runs on the device without an online voice API. This is a generic Urdu voice, not a voice clone. The installed Android Urdu TTS voice remains available as the fallback.
