@@ -46,6 +46,7 @@ class IdraakWakeWordService : Service() {
     @Volatile private var wakeStream: com.k2fsa.sherpa.onnx.OnlineStream? = null
     @Volatile private var voiceController: OnDeviceVoiceController? = null
     @Volatile private var ownerVoiceVerifier: OwnerVoiceVerifier? = null
+    @Volatile private var activeFamilySpeakerId: String? = null
     @Volatile private var activeFamilySpeakerName: String? = null
     private val greetedFamilyNames = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     @Volatile private var conversationalCapture = false
@@ -504,6 +505,7 @@ class IdraakWakeWordService : Service() {
                 }
                 when (verification) {
                     OwnerVoiceVerificationResult.MATCH -> {
+                        activeFamilySpeakerId = null
                         activeFamilySpeakerName = null
                         IdraakDiagnostics.recordEvent(applicationContext, "wake_word_owner_verified")
                         true
@@ -516,12 +518,14 @@ class IdraakWakeWordService : Service() {
                             null
                         }
                         if (familyMember != null) {
+                            activeFamilySpeakerId = familyMember.id
                             activeFamilySpeakerName = familyMember.displayName
                             IdraakDiagnostics.recordEvent(applicationContext, "wake_word_family_member_verified")
                             updateNotification("Family member recognized: ${familyMember.displayName}.")
                             true
                         } else {
-                            activeFamilySpeakerName = null
+                            activeFamilySpeakerId = null
+                        activeFamilySpeakerName = null
                             IdraakDiagnostics.recordEvent(applicationContext, "wake_phrase_rejected_unknown_speaker")
                             updateNotification("Unknown speaker. Voice command blocked.")
                             speak("بھائی، آپ کون ہیں؟")
@@ -529,12 +533,14 @@ class IdraakWakeWordService : Service() {
                         }
                     }
                     OwnerVoiceVerificationResult.INSUFFICIENT_AUDIO -> {
+                        activeFamilySpeakerId = null
                         activeFamilySpeakerName = null
                         IdraakDiagnostics.recordEvent(applicationContext, "wake_phrase_owner_check_insufficient_audio")
                         updateNotification("آواز واضح نہیں ملی۔ دوبارہ بولیں۔")
                         false
                     }
                     OwnerVoiceVerificationResult.UNAVAILABLE -> {
+                        activeFamilySpeakerId = null
                         activeFamilySpeakerName = null
                         IdraakDiagnostics.recordEvent(applicationContext, "wake_phrase_owner_check_unavailable")
                         updateNotification("Voice verification unavailable. Command blocked.")
@@ -571,12 +577,15 @@ class IdraakWakeWordService : Service() {
     private fun processRecognizedCommand(text: String) {
         if (text.isBlank() || stopping.get()) return
 
+        val speakerId = activeFamilySpeakerId
         val speakerName = activeFamilySpeakerName
+        activeFamilySpeakerId = null
         activeFamilySpeakerName = null
         val processor = try {
             IdraakCommandProcessor(
                 applicationContext,
                 { state, _ -> if (state == "executing") announceExecutionProgress() },
+                speakerId,
                 speakerName
             )
         } catch (error: Exception) {

@@ -17,6 +17,7 @@ data class IdraakProcessingResult(
 class IdraakCommandProcessor(
     context: Context,
     private val onExecutionState: ((String, String) -> Unit)? = null,
+    private val familyMemberId: String? = null,
     private val familyMemberName: String? = null
 ) {
     private val appContext = context.applicationContext
@@ -32,7 +33,9 @@ class IdraakCommandProcessor(
         val command = rawCommand.trim()
         if (!familyMemberName.isNullOrBlank()) {
             val permissions = try {
-                FamilyVoiceProfileStore(appContext).permissionsForDisplayName(familyMemberName)
+                familyMemberId?.let {
+                    FamilyVoiceProfileStore(appContext).permissionsForMemberId(it)
+                }
             } catch (error: Exception) {
                 recordDiagnostic("processor.family_permissions", error)
                 null

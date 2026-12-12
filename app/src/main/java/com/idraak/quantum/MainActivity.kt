@@ -68,6 +68,7 @@ class MainActivity : FragmentActivity() {
     private lateinit var commandInput: EditText
     private var voiceController: OnDeviceVoiceController? = null
     private val ownerVoiceVerifier by lazy { OwnerVoiceVerifier(applicationContext) }
+    @Volatile private var activeVoiceFamilyMemberId: String? = null
     @Volatile private var activeVoiceFamilyMemberName: String? = null
     private var launcherSurface: HomeLauncherView? = null
     private var speechOutput: TextToSpeech? = null
@@ -293,9 +294,12 @@ class MainActivity : FragmentActivity() {
                         ::commandInput.isInitialized
                     ) {
                         commandInput.setText(spoken)
-                        val verifiedFamilySpeaker = activeVoiceFamilyMemberName
+                        val verifiedFamilySpeakerId = activeVoiceFamilyMemberId
+                        val verifiedFamilySpeakerName = activeVoiceFamilyMemberName
+                        activeVoiceFamilyMemberId = null
+                        activeVoiceFamilyMemberId = null
                         activeVoiceFamilyMemberName = null
-                        executeCommand(spoken, verifiedFamilySpeaker)
+                        executeCommand(spoken, verifiedFamilySpeakerId, verifiedFamilySpeakerName)
                     }
                 }
             },
@@ -327,6 +331,7 @@ class MainActivity : FragmentActivity() {
             onAudioCaptured = { samples ->
                 when (ownerVoiceVerifier.verifyDetailed(samples)) {
                     OwnerVoiceVerificationResult.MATCH -> {
+                        activeVoiceFamilyMemberId = null
                         activeVoiceFamilyMemberName = null
                         true
                     }
@@ -337,23 +342,27 @@ class MainActivity : FragmentActivity() {
                             null
                         }
                         if (familyMember != null) {
+                            activeVoiceFamilyMemberId = familyMember.id
                             activeVoiceFamilyMemberName = familyMember.displayName
                             IdraakDiagnostics.recordEvent(applicationContext, "manual_voice_family_member_verified")
                             true
                         } else {
-                            activeVoiceFamilyMemberName = null
+                            activeVoiceFamilyMemberId = null
+                        activeVoiceFamilyMemberName = null
                             showManualVoiceGateStatus("آواز Owner یا رجسٹرڈ Family Member سے میچ نہیں ہوئی۔")
                             IdraakDiagnostics.recordEvent(applicationContext, "manual_voice_unknown_speaker")
                             false
                         }
                     }
                     OwnerVoiceVerificationResult.INSUFFICIENT_AUDIO -> {
+                        activeVoiceFamilyMemberId = null
                         activeVoiceFamilyMemberName = null
                         showManualVoiceGateStatus("آواز واضح نہیں تھی۔ دوبارہ صاف بولیں۔")
                         IdraakDiagnostics.recordEvent(applicationContext, "manual_voice_owner_audio_insufficient")
                         false
                     }
                     OwnerVoiceVerificationResult.UNAVAILABLE -> {
+                        activeVoiceFamilyMemberId = null
                         activeVoiceFamilyMemberName = null
                         showManualVoiceGateStatus("Voice verification دستیاب نہیں۔ پہلے Owner Voice درج کریں۔")
                         IdraakDiagnostics.recordEvent(applicationContext, "manual_voice_owner_verification_unavailable")
@@ -1305,7 +1314,11 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun executeCommand(rawCommand: String, familySpeakerName: String? = null) {
+    private fun executeCommand(
+        rawCommand: String,
+        familySpeakerId: String? = null,
+        familySpeakerName: String? = null
+    ) {
         val command = rawCommand.trim()
         responseHudState = "idle"
         launcherSurface?.setState("processing", command)
@@ -1322,7 +1335,7 @@ class MainActivity : FragmentActivity() {
                     launcherSurface?.setState(state, detail)
                 }
             }
-        }, familySpeakerName)
+        }, familySpeakerId, familySpeakerName)
         val processed = try {
             processor.process(command)
         } catch (error: Exception) {

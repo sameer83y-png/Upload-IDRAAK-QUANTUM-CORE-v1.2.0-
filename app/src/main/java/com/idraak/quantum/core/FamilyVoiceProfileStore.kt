@@ -106,10 +106,8 @@ internal class FamilyVoiceProfileStore(context: Context) {
     }
 
     @Synchronized
-    fun permissionsForDisplayName(displayName: String): FamilyVoicePermissions? {
-        val matches = loadAll().filter { it.displayName.equals(displayName, ignoreCase = true) }
-        return matches.singleOrNull()?.permissions
-    }
+    fun permissionsForMemberId(memberId: String): FamilyVoicePermissions? =
+        loadAll().singleOrNull { it.id == memberId }?.permissions
 
     @Synchronized
     fun remove(memberId: String): Boolean {
