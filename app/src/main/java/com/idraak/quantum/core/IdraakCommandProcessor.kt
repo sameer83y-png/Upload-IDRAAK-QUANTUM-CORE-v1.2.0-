@@ -30,11 +30,19 @@ class IdraakCommandProcessor(
 
     fun process(rawCommand: String): IdraakProcessingResult {
         val command = rawCommand.trim()
-        if (!familyMemberName.isNullOrBlank() && !FamilyVoiceCommandPolicy.isAllowed(command)) {
-            return IdraakProcessingResult(
-                true,
-                "${familyMemberName} کے لیے یہ کام اجازت میں شامل نہیں۔ Owner سے اجازت لیں۔"
-            )
+        if (!familyMemberName.isNullOrBlank()) {
+            val permissions = try {
+                FamilyVoiceProfileStore(appContext).permissionsForDisplayName(familyMemberName)
+            } catch (error: Exception) {
+                recordDiagnostic("processor.family_permissions", error)
+                null
+            }
+            if (permissions == null || !FamilyVoiceCommandPolicy.isAllowed(command, permissions)) {
+                return IdraakProcessingResult(
+                    true,
+                    "${familyMemberName} کے لیے یہ کام اجازت میں شامل نہیں۔ Owner سے اجازت لیں۔"
+                )
+            }
         }
         val sequence = CommandSequenceParser.parse(command)
         if (sequence != null && sequence.all { step ->

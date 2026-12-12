@@ -37,6 +37,7 @@ import com.idraak.quantum.core.ReminderPermissionRecovery
 import com.idraak.quantum.core.NotificationEventStore
 import com.idraak.quantum.core.NotificationAppAllowlist
 import com.idraak.quantum.core.OwnerVoiceVerifier
+import com.idraak.quantum.core.FamilyVoicePermissions
 
 class SettingsActivity : androidx.fragment.app.FragmentActivity() {
     private val preferences by lazy { getSharedPreferences("idraak_settings", MODE_PRIVATE) }
@@ -225,26 +226,38 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             .setTitle("Family Voice Profiles")
             .setItems(labels) { _, index ->
                 val selected = members[index]
+                val current = selected.permissions
+                val permissionLabels = arrayOf("Apps کھولنا", "Calls کرنا", "Alarms اور reminders", "Volume control", "عام گفتگو / سوالات")
+                val checked = booleanArrayOf(current.openApps, current.calls, current.alarmsAndReminders, current.volumeControl, current.conversations)
                 AlertDialog.Builder(this)
-                    .setTitle("Remove ${selected.displayName}?")
-                    .setMessage("اس Family Member کی encrypted voice profile فون سے حذف ہو جائے گی۔")
-                    .setNegativeButton("CANCEL", null)
-                    .setPositiveButton("REMOVE") { _, _ ->
+                    .setTitle("${selected.displayName} — Permissions")
+                    .setMultiChoiceItems(permissionLabels, checked) { _, which, enabled -> checked[which] = enabled }
+                    .setPositiveButton("SAVE") { _, _ ->
+                        val permissions = FamilyVoicePermissions(checked[0], checked[1], checked[2], checked[3], checked[4])
                         val manager = OwnerVoiceVerifier(applicationContext)
-                        val removed = try {
-                            manager.removeFamilyMember(selected.id)
-                        } catch (error: Exception) {
-                            IdraakDiagnostics.recordNonFatal(applicationContext, "settings.family_voice_remove", error)
+                        val saved = try { manager.updateFamilyMemberPermissions(selected.id, permissions) }
+                        catch (error: Exception) {
+                            IdraakDiagnostics.recordNonFatal(applicationContext, "settings.family_voice_permissions", error)
                             false
-                        } finally {
-                            manager.release()
-                        }
-                        android.widget.Toast.makeText(
-                            this,
-                            if (removed) "Family voice profile ہٹا دی گئی۔" else "Profile نہیں ہٹ سکی۔",
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
+                        } finally { manager.release() }
+                        android.widget.Toast.makeText(this, if (saved) "Permissions محفوظ ہو گئیں۔" else "Permissions محفوظ نہیں ہو سکیں۔", android.widget.Toast.LENGTH_SHORT).show()
                     }
+                    .setNeutralButton("REMOVE") { _, _ ->
+                        AlertDialog.Builder(this)
+                            .setTitle("Remove ${selected.displayName}?")
+                            .setMessage("اس Family Member کی encrypted voice profile فون سے حذف ہو جائے گی۔")
+                            .setNegativeButton("CANCEL", null)
+                            .setPositiveButton("REMOVE") { _, _ ->
+                                val manager = OwnerVoiceVerifier(applicationContext)
+                                val removed = try { manager.removeFamilyMember(selected.id) }
+                                catch (error: Exception) {
+                                    IdraakDiagnostics.recordNonFatal(applicationContext, "settings.family_voice_remove", error)
+                                    false
+                                } finally { manager.release() }
+                                android.widget.Toast.makeText(this, if (removed) "Family voice profile ہٹا دی گئی۔" else "Profile نہیں ہٹ سکی۔", android.widget.Toast.LENGTH_SHORT).show()
+                            }.show()
+                    }
+                    .setNegativeButton("CANCEL", null)
                     .show()
             }
             .setNegativeButton("CLOSE", null)

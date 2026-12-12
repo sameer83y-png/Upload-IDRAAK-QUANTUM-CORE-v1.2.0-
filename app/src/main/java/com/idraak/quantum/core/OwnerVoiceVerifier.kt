@@ -107,6 +107,9 @@ internal class OwnerVoiceVerifier(context: Context) {
     fun familyMembers(): List<FamilyVoiceMember> =
         familyProfileStore.loadAll().map { it.copy(embedding = FloatArray(0)) }
 
+    fun updateFamilyMemberPermissions(memberId: String, permissions: FamilyVoicePermissions): Boolean =
+        familyProfileStore.updatePermissions(memberId, permissions)
+
     fun removeFamilyMember(memberId: String): Boolean = familyProfileStore.remove(memberId)
 
     @Synchronized

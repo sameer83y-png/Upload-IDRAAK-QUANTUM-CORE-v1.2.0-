@@ -1,30 +1,25 @@
 package com.idraak.quantum.core
 
-/**
- * Family members receive only the normal actions explicitly approved for them.
- * Sensitive settings, accessibility, sharing, diagnostics, memory administration,
- * coding actions and arbitrary URLs remain Owner-only.
- */
+/** Per-member allowlist; sensitive operations remain Owner-only. */
 internal object FamilyVoiceCommandPolicy {
-    fun isAllowed(rawCommand: String): Boolean {
+    fun isAllowed(rawCommand: String, permissions: FamilyVoicePermissions): Boolean {
         val command = rawCommand.trim()
         if (command.isBlank()) return false
         val sequence = CommandSequenceParser.parse(command)
-        if (sequence != null) return sequence.isNotEmpty() && sequence.all(::isAllowedSingle)
-        return isAllowedSingle(command)
+        return if (sequence != null) sequence.isNotEmpty() &&
+            sequence.all { isAllowedSingle(it, permissions) }
+        else isAllowedSingle(command, permissions)
     }
 
-    private fun isAllowedSingle(command: String): Boolean {
-        val action = OfflineCommandEngine().process(command).action
-        return when (action) {
-            is CommandAction.OpenApp,
-            is CommandAction.DialNumber,
-            is CommandAction.DialContact,
-            is CommandAction.SetAlarm,
-            is CommandAction.ScheduleReminder,
-            is CommandAction.AdjustVolume,
-            CommandAction.OpenAlarm -> true
-            CommandAction.None -> OfflineConversationPolicy.reply(command) != null
+    private fun isAllowedSingle(command: String, permissions: FamilyVoicePermissions): Boolean {
+        return when (val action = OfflineCommandEngine().process(command).action) {
+            is CommandAction.OpenApp -> permissions.openApps
+            is CommandAction.DialNumber, is CommandAction.DialContact -> permissions.calls
+            is CommandAction.SetAlarm, is CommandAction.ScheduleReminder,
+            CommandAction.OpenAlarm -> permissions.alarmsAndReminders
+            is CommandAction.AdjustVolume -> permissions.volumeControl
+            CommandAction.None -> permissions.conversations &&
+                OfflineConversationPolicy.reply(command) != null
             else -> false
         }
     }

@@ -18,11 +18,20 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /** A local family voice profile. Raw enrollment audio is never stored. */
+internal data class FamilyVoicePermissions(
+    val openApps: Boolean = true,
+    val calls: Boolean = true,
+    val alarmsAndReminders: Boolean = true,
+    val volumeControl: Boolean = true,
+    val conversations: Boolean = true
+)
+
 internal data class FamilyVoiceMember(
     val id: String,
     val displayName: String,
     val relationship: String,
-    val embedding: FloatArray
+    val embedding: FloatArray,
+    val permissions: FamilyVoicePermissions = FamilyVoicePermissions()
 )
 
 internal class FamilyVoiceProfileStore(context: Context) {
@@ -46,9 +55,9 @@ internal class FamilyVoiceProfileStore(context: Context) {
         cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
         val payload = cipher.doFinal(encrypted)
         DataInputStream(ByteArrayInputStream(payload)).use { input ->
-            require(input.readInt() == MAGIC && input.readInt() == VERSION) {
-                "Family voice profile format is unsupported."
-            }
+            require(input.readInt() == MAGIC) { "Family voice profile format is unsupported." }
+            val version = input.readInt()
+            require(version in MIN_SUPPORTED_VERSION..VERSION) { "Family voice profile format is unsupported." }
             val count = input.readInt()
             require(count in 0..MAX_MEMBERS) { "Family voice member count is invalid." }
             val members = ArrayList<FamilyVoiceMember>(count)
@@ -61,7 +70,9 @@ internal class FamilyVoiceProfileStore(context: Context) {
                 }
                 val embedding = FloatArray(EMBEDDING_DIMENSION) { input.readFloat() }
                 require(embedding.all { it.isFinite() }) { "Family voice embedding is invalid." }
-                members.add(FamilyVoiceMember(id, name, relationship, embedding))
+                val flags = if (version >= 2) input.readInt() else DEFAULT_PERMISSION_FLAGS
+                require(flags and PERMISSION_FLAGS_MASK.inv() == 0) { "Family voice permissions are invalid." }
+                members.add(FamilyVoiceMember(id, name, relationship, embedding, permissionsFromFlags(flags)))
             }
             require(input.available() == 0) { "Family voice profile contains trailing data." }
             return members
@@ -85,6 +96,22 @@ internal class FamilyVoiceProfileStore(context: Context) {
     }
 
     @Synchronized
+    fun updatePermissions(memberId: String, permissions: FamilyVoicePermissions): Boolean {
+        val members = loadAll().toMutableList()
+        val index = members.indexOfFirst { it.id == memberId }
+        if (index < 0) return false
+        members[index] = members[index].copy(permissions = permissions)
+        writeAll(members)
+        return true
+    }
+
+    @Synchronized
+    fun permissionsForDisplayName(displayName: String): FamilyVoicePermissions? {
+        val matches = loadAll().filter { it.displayName.equals(displayName, ignoreCase = true) }
+        return matches.singleOrNull()?.permissions
+    }
+
+    @Synchronized
     fun remove(memberId: String): Boolean {
         val members = loadAll().toMutableList()
         val removed = members.removeAll { it.id == memberId }
@@ -104,6 +131,7 @@ internal class FamilyVoiceProfileStore(context: Context) {
                     output.writeUTF(member.displayName.trim())
                     output.writeUTF(member.relationship.trim())
                     member.embedding.forEach(output::writeFloat)
+                    output.writeInt(permissionFlags(member.permissions))
                 }
             }
             bytes.toByteArray()
@@ -161,11 +189,29 @@ internal class FamilyVoiceProfileStore(context: Context) {
     companion object {
         private const val KEY_ALIAS = "idraak_family_voice_profiles_v1"
         private const val MAGIC = 0x49444656
-        private const val VERSION = 1
+        private const val MIN_SUPPORTED_VERSION = 1
+        private const val VERSION = 2
+        private const val DEFAULT_PERMISSION_FLAGS = 0b1_1111
+        private const val PERMISSION_FLAGS_MASK = 0b1_1111
         private const val GCM_TAG_SIZE = 16
         private const val MIN_FILE_SIZE = 1 + 12 + 16 + 12
-        private const val MAX_FILE_SIZE = 1 + 16 + 16 + 12 + MAX_MEMBERS * (64 + 144 + 96 + EMBEDDING_DIMENSION * 4)
+        private const val MAX_FILE_SIZE = 1 + 16 + 16 + 12 + MAX_MEMBERS * (64 + 144 + 96 + EMBEDDING_DIMENSION * 4 + 4)
         private const val MAX_MEMBERS = 8
         private const val EMBEDDING_DIMENSION = 512
+
+        private fun permissionFlags(value: FamilyVoicePermissions): Int =
+            (if (value.openApps) 1 else 0) or
+                (if (value.calls) 2 else 0) or
+                (if (value.alarmsAndReminders) 4 else 0) or
+                (if (value.volumeControl) 8 else 0) or
+                (if (value.conversations) 16 else 0)
+
+        private fun permissionsFromFlags(flags: Int) = FamilyVoicePermissions(
+            openApps = flags and 1 != 0,
+            calls = flags and 2 != 0,
+            alarmsAndReminders = flags and 4 != 0,
+            volumeControl = flags and 8 != 0,
+            conversations = flags and 16 != 0
+        )
     }
 }
