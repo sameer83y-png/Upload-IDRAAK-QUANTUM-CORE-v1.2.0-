@@ -56,7 +56,7 @@ internal class OwnerVoiceVerifier(context: Context) {
     @Synchronized
     fun verify(samples: FloatArray): Boolean {
         val saved = try { profileStore.load() } catch (_: Exception) { null } ?: return false
-        if (samples.size < MIN_VERIFICATION_SAMPLES) return false
+        if (samples.size < MIN_VERIFICATION_SAMPLES || !hasSufficientSpeech(samples)) return false
         return try {
             prepare()
             val candidate = computeEmbedding(samples)
@@ -118,6 +118,23 @@ internal class OwnerVoiceVerifier(context: Context) {
         fun captureVerificationSample(context: Context): FloatArray =
             captureSamples(context, VERIFICATION_DURATION_MS)
 
+        private fun hasSufficientSpeech(samples: FloatArray): Boolean {
+            val frameSize = SAMPLE_RATE / 10
+            var voicedFrames = 0
+            var offset = 0
+            while (offset < samples.size) {
+                val count = minOf(frameSize, samples.size - offset)
+                var energy = 0.0
+                for (i in offset until offset + count) {
+                    val value = samples[i].toDouble()
+                    energy += value * value
+                }
+                if (sqrt(energy / count) >= SPEECH_RMS_THRESHOLD) voicedFrames++
+                offset += count
+            }
+            return voicedFrames >= 5
+        }
+
         private fun captureSamples(context: Context, durationMs: Int): FloatArray {
             if (ContextCompat.checkSelfPermission(
                     context,
@@ -148,7 +165,6 @@ internal class OwnerVoiceVerifier(context: Context) {
             val collected = FloatArray(targetSamples)
             val buffer = ShortArray(SAMPLE_RATE / 10)
             var offset = 0
-            var voicedFrames = 0
             try {
                 recorder.startRecording()
                 while (offset < targetSamples) {
@@ -160,14 +176,12 @@ internal class OwnerVoiceVerifier(context: Context) {
                         collected[offset + i] = value
                         energy += value * value
                     }
-                    if (sqrt(energy / count) >= SPEECH_RMS_THRESHOLD) voicedFrames++
                     offset += count
                 }
             } finally {
                 try { recorder.stop() } catch (_: Exception) { }
                 recorder.release()
             }
-            require(voicedFrames >= 5) { "No clear speech was captured. Please speak clearly and try again." }
             return collected
         }
     }
