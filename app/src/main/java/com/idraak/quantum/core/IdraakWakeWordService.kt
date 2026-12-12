@@ -600,7 +600,7 @@ class IdraakWakeWordService : Service() {
         }
 
         val reply = if (!speakerName.isNullOrBlank() && greetedFamilyNames.add(speakerName)) {
-            "جی $speakerName، Idraak حاضر ہے۔ ${processed.response}" .replace("${", "$")
+            "جی $speakerName، Idraak حاضر ہے۔ ${processed.response}"
         } else processed.response
         try {
             if (!processed.handled) processor.recordExchange(text, reply)
