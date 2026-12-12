@@ -202,7 +202,14 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                             .setSubtitle("Use the biometric enrolled on this phone")
                             .setNegativeButtonText("CANCEL")
                             .build()
-                        prompt.authenticate(promptInfo)
+                        try {
+                            prompt.authenticate(promptInfo)
+                        } catch (error: Exception) {
+                            IdraakDiagnostics.recordNonFatal(
+                                applicationContext, "settings_lock.biometric_prompt", error
+                            )
+                            status.text = "Biometric prompt نہیں کھل سکا۔ Device PIN یا Pattern استعمال کریں۔"
+                        }
                     }
                 }
             }, matchWrap().apply { topMargin = dp(8) })

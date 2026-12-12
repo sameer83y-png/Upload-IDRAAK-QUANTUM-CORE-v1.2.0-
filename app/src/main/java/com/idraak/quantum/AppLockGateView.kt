@@ -28,6 +28,7 @@ class AppLockGateView(
 ) : LinearLayout(activity) {
     private val status = TextView(activity)
     private val voiceButton = Button(activity)
+    @Volatile private var abandoned = false
 
     init {
         orientation = VERTICAL
@@ -89,7 +90,10 @@ class AppLockGateView(
 
         addView(Button(activity).apply {
             text = "BACK"
-            setOnClickListener { onBack?.invoke() ?: activity.finish() }
+            setOnClickListener {
+                abandoned = true
+                onBack?.invoke() ?: activity.finish()
+            }
         }, match().apply { topMargin = dp(16) })
     }
 
@@ -117,7 +121,7 @@ class AppLockGateView(
                 verifier.release()
             }
             activity.runOnUiThread {
-                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                if (abandoned || activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                 voiceButton.isEnabled = true
                 when (result) {
                     OwnerVoiceVerificationResult.MATCH -> onUnlocked()
@@ -153,7 +157,14 @@ class AppLockGateView(
             .setSubtitle("Use the biometric enrolled on this phone")
             .setNegativeButtonText("CANCEL")
             .build()
-        prompt.authenticate(info)
+        try {
+            prompt.authenticate(info)
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(
+                activity.applicationContext, "app_lock.biometric_prompt", error
+            )
+            status.text = "Biometric prompt نہیں کھل سکا۔ Device PIN یا Pattern استعمال کریں۔"
+        }
     }
 
     private fun requestDeviceCredential() {
