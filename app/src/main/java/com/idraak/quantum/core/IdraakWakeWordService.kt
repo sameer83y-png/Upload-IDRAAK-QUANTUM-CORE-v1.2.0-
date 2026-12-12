@@ -958,11 +958,11 @@ class IdraakWakeWordService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or
                 if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
         )
-        val message = "یہ آواز رجسٹرڈ آنر سے میچ نہیں ہوئی۔ Idraak نے کمانڈ نہیں چلائی۔ آنر صاف آواز میں دوبارہ کوشش کریں۔"
+        val message = "بھائی، تیری آواز آنر سے میچ نہیں ہوئی۔ میں صرف آنر کا کمانڈ مانتا ہوں۔"
         val notice = NotificationCompat.Builder(this, OWNER_NOTICE_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("Idraak: آواز کی شناخت نہیں ہوئی")
-            .setContentText("آواز رجسٹرڈ آنر سے میچ نہیں ہوئی۔ کمانڈ نہیں چلائی گئی۔")
+            .setContentText("بھائی، تیری آواز آنر سے میچ نہیں ہوئی۔ میں صرف آنر کا کمانڈ مانتا ہوں۔")
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setContentIntent(open)
             .setAutoCancel(true)
