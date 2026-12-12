@@ -82,6 +82,7 @@ class MainActivity : FragmentActivity() {
     private var appLockStatusView: TextView? = null
     private var lockOnReturn = false
     private var deviceCredentialInProgress = false
+    private var biometricPromptInProgress = false
     @Volatile private var pendingNotificationAnnouncementIds: List<Long> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -134,6 +135,7 @@ class MainActivity : FragmentActivity() {
 
         if (!isFinishing &&
             !deviceCredentialInProgress &&
+            !biometricPromptInProgress &&
             com.idraak.quantum.core.AppLockManager(this).isEnabled()
         ) {
             // Lock the command surface immediately before the unlock screen is shown on return.
@@ -300,9 +302,12 @@ class MainActivity : FragmentActivity() {
         val executor: Executor = mainExecutor
         val prompt = BiometricPrompt(this, executor, object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                biometricPromptInProgress = false
+                lockOnReturn = false
                 onSuccess()
             }
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                biometricPromptInProgress = false
                 onError(errString.toString())
             }
             override fun onAuthenticationFailed() {
@@ -314,7 +319,14 @@ class MainActivity : FragmentActivity() {
             .setSubtitle(subtitle)
             .setNegativeButtonText("CANCEL")
             .build()
-        prompt.authenticate(promptInfo)
+        biometricPromptInProgress = true
+        try {
+            prompt.authenticate(promptInfo)
+        } catch (error: Exception) {
+            biometricPromptInProgress = false
+            IdraakDiagnostics.recordNonFatal(applicationContext, "app_lock.biometric_prompt", error)
+            onError("Biometric prompt نہیں کھل سکا۔ Device PIN یا Pattern استعمال کریں۔")
+        }
     }
 
     private fun createVoiceController(): OnDeviceVoiceController {
