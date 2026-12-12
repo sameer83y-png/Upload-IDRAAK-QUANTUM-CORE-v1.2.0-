@@ -235,6 +235,18 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         addThemeButton(root, "OBSIDIAN LIME", Color.rgb(190, 240, 92), Color.rgb(10, 15, 5))
         addBackgroundVoiceControlSection(root)
         addVoiceControlSection(root)
+        root.addView(Button(this).apply {
+            text = "ENROLL / UPDATE OWNER VOICE"
+            setOnClickListener {
+                startActivity(Intent(this@SettingsActivity, OwnerVoiceEnrollmentActivity::class.java))
+            }
+        }, matchWrap().apply { topMargin = dp(10) })
+        root.addView(TextView(this).apply {
+            text = "Background voice commands require an enrolled owner voice. Unknown or unclear speakers are ignored. Voice matching is probabilistic and is not a secure replacement for the phone lock."
+            textSize = 10f
+            setTextColor(Color.LTGRAY)
+            setPadding(dp(4), dp(6), dp(4), dp(10))
+        }, matchWrap())
         addNotificationControlSection(root)
 
         root.addView(Button(this).apply {
