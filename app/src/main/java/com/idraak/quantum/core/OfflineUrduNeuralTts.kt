@@ -15,6 +15,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -172,7 +173,10 @@ class OfflineUrduNeuralTts(context: Context) {
     }
 
     private fun downloadModel(onProgress: (Int) -> Unit) {
-        if (archive.isFile && archive.length() in MIN_ARCHIVE_BYTES..MAX_ARCHIVE_BYTES) return
+        if (archive.isFile &&
+            archive.length() == EXPECTED_ARCHIVE_BYTES &&
+            sha256(archive) == EXPECTED_ARCHIVE_SHA256
+        ) return
         // Remove an invalid or truncated previous archive before downloading a replacement.
         // File.renameTo() is not guaranteed to overwrite an existing destination on Android.
         if (archive.exists()) {
@@ -216,8 +220,10 @@ class OfflineUrduNeuralTts(context: Context) {
                     }
                 }
             }
-            check(received in MIN_ARCHIVE_BYTES..MAX_ARCHIVE_BYTES) {
-                "وائس ماڈل کی فائل نامکمل ہے۔"
+            check(received == EXPECTED_ARCHIVE_BYTES &&
+                sha256(partialArchive) == EXPECTED_ARCHIVE_SHA256
+            ) {
+                "اردو وائس ماڈل کے سائز یا SHA-256 کی تصدیق ناکام ہوئی۔"
             }
             check(partialArchive.renameTo(archive)) { "وائس ماڈل محفوظ نہیں ہو سکا۔" }
         } catch (error: Exception) {
@@ -232,6 +238,19 @@ class OfflineUrduNeuralTts(context: Context) {
             connection.disconnect()
             partialArchive.delete()
         }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun extractModel() {
@@ -329,6 +348,9 @@ class OfflineUrduNeuralTts(context: Context) {
         private const val PHONEMIZER_LANGUAGE = "ur"
         private const val MIN_ARCHIVE_BYTES = 10_000_000L
         private const val MAX_ARCHIVE_BYTES = 40L * 1024L * 1024L
+        private const val EXPECTED_ARCHIVE_BYTES = 21_167_855L
+        private const val EXPECTED_ARCHIVE_SHA256 =
+            "5b4481d8fd03b849f9c9b7b484a51b34014ca7308c2aabd7f0f2688ed8721234"
         private const val MAX_MODEL_BYTES = 180L * 1024L * 1024L
         private const val MIN_MODEL_BYTES = 1_000_000L
         private const val MIN_TOKENS_BYTES = 100L
