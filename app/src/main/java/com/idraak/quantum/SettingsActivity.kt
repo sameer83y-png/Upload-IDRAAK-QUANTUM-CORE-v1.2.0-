@@ -819,6 +819,18 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             backgroundVoiceStatus?.text = "Notification permission is required for visible background listening."
             return
         }
+        if (!com.idraak.quantum.core.OwnerVoiceProfileStore(this).hasProfile()) {
+            backgroundVoiceStatus?.text = "Enroll your owner voice before enabling background listening."
+            android.app.AlertDialog.Builder(this)
+                .setTitle("OWNER VOICE SETUP")
+                .setMessage("Idraak will ignore background commands until your three voice samples are enrolled.")
+                .setNegativeButton("CANCEL", null)
+                .setPositiveButton("ENROLL") { _, _ ->
+                    startActivity(Intent(this, OwnerVoiceEnrollmentActivity::class.java))
+                }
+                .show()
+            return
+        }
         try {
             preferences.edit()
                 .putBoolean("voice_background_enabled", true)
