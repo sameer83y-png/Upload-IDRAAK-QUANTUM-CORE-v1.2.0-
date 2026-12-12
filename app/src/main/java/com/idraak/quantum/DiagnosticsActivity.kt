@@ -1,9 +1,5 @@
 package com.idraak.quantum
 
-import android.widget.EditText
-import android.text.InputType
-import androidx.biometric.BiometricManager
-import androidx.biometric.BiometricPrompt
 import androidx.fragment.app.FragmentActivity
 import android.app.AlertDialog
 import android.content.Intent
@@ -52,112 +48,41 @@ class DiagnosticsActivity : FragmentActivity() {
         super.onStop()
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != AppLockGateView.REQUEST_DEVICE_CREDENTIAL) return
+        if (resultCode == RESULT_OK) {
+            diagnosticsAuthorized = true
+            reauthenticationRequired = false
+            renderDiagnostics()
+        } else {
+            showDiagnosticsUnlockScreen()
+        }
+    }
+
     private fun showDiagnosticsUnlockScreen() {
         diagnosticsAuthorized = false
-        val lockManager = com.idraak.quantum.core.AppLockManager(this)
-        if (!lockManager.isEnabled()) {
+        val manager = com.idraak.quantum.core.AppLockManager(this)
+        if (!manager.isEnabled()) {
             diagnosticsAuthorized = true
             renderDiagnostics()
             return
         }
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(28), dp(32), dp(28), dp(32))
-            setBackgroundColor(Color.rgb(5, 10, 23))
-        }
-        root.addView(TextView(this).apply {
-            text = "PRIVATE DIAGNOSTICS"
-            textSize = 22f
-            gravity = Gravity.CENTER
-            setTextColor(accent)
-        }, matchWrap())
-        root.addView(TextView(this).apply {
-            text = "نجی رپورٹس دیکھنے کے لیے شناخت کی تصدیق کریں"
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            setPadding(dp(0), dp(14), dp(0), dp(18))
-        }, matchWrap())
-        val password = EditText(this).apply {
-            hint = "App password"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setSingleLine(true)
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            setBackgroundColor(Color.rgb(18, 28, 45))
-        }
-        root.addView(password, matchWrap())
-        val status = TextView(this).apply {
-            setTextColor(Color.rgb(255, 130, 130))
-            gravity = Gravity.CENTER
-            setPadding(dp(0), dp(10), dp(0), dp(4))
-        }
-        root.addView(status, matchWrap())
-        root.addView(Button(this).apply {
-            text = "UNLOCK DIAGNOSTICS"
-            setOnClickListener {
-                val entered = password.text.toString().toCharArray()
-                val valid = try { lockManager.verify(entered) }
-                finally { entered.fill('\u0000') }
-                if (valid) {
+        setContentView(
+            AppLockGateView(
+                this,
+                "PRIVATE DIAGNOSTICS",
+                onUnlocked = {
                     diagnosticsAuthorized = true
+                    reauthenticationRequired = false
                     renderDiagnostics()
-                } else {
-                    password.text.clear()
-                    status.text = "پاس ورڈ درست نہیں۔ دوبارہ کوشش کریں۔"
+                },
+                onDeviceCredentialRequested = { intent ->
+                    startActivityForResult(intent, AppLockGateView.REQUEST_DEVICE_CREDENTIAL)
                 }
-            }
-        }, matchWrap().apply { topMargin = dp(12) })
-        if (getSharedPreferences("idraak_settings", MODE_PRIVATE)
-                .getBoolean("face_unlock_enabled", false)
-        ) {
-            root.addView(Button(this).apply {
-                text = "UNLOCK WITH DEVICE BIOMETRIC"
-                setOnClickListener {
-                    val available = BiometricManager.from(this@DiagnosticsActivity)
-                        .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK)
-                    if (available != BiometricManager.BIOMETRIC_SUCCESS) {
-                        status.text = "Biometric دستیاب نہیں۔ App password استعمال کریں۔"
-                    } else {
-                        val prompt = BiometricPrompt(
-                            this@DiagnosticsActivity,
-                            mainExecutor,
-                            object : BiometricPrompt.AuthenticationCallback() {
-                                override fun onAuthenticationSucceeded(
-                                    result: BiometricPrompt.AuthenticationResult
-                                ) {
-                                    diagnosticsAuthorized = true
-                                    renderDiagnostics()
-                                }
-                                override fun onAuthenticationError(
-                                    errorCode: Int,
-                                    errString: CharSequence
-                                ) {
-                                    status.text = errString.toString()
-                                }
-                                override fun onAuthenticationFailed() {
-                                    status.text = "Biometric match نہیں ہوا۔ دوبارہ کوشش کریں۔"
-                                }
-                            }
-                        )
-                        prompt.authenticate(
-                            BiometricPrompt.PromptInfo.Builder()
-                                .setTitle("Unlock Idraak Diagnostics")
-                                .setSubtitle("Use the biometric enrolled on this phone")
-                                .setNegativeButtonText("USE PASSWORD")
-                                .build()
-                        )
-                    }
-                }
-            }, matchWrap().apply { topMargin = dp(8) })
-        }
-        root.addView(Button(this).apply {
-            text = "BACK"
-            setOnClickListener { finish() }
-        }, matchWrap().apply { topMargin = dp(14) })
-        setContentView(root)
+            )
+        )
     }
 
     private fun renderDiagnostics() {

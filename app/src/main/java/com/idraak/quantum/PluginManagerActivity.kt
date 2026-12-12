@@ -9,8 +9,6 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
-import android.widget.EditText
-import android.text.InputType
 import androidx.fragment.app.FragmentActivity
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -51,6 +49,19 @@ class PluginManagerActivity : FragmentActivity() {
         super.onStop()
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != AppLockGateView.REQUEST_DEVICE_CREDENTIAL) return
+        if (resultCode == RESULT_OK) {
+            screenAuthorized = true
+            reauthenticationRequired = false
+            render()
+        } else {
+            showUnlockScreen()
+        }
+    }
+
     private fun showUnlockScreen() {
         screenAuthorized = false
         val manager = com.idraak.quantum.core.AppLockManager(this)
@@ -59,62 +70,22 @@ class PluginManagerActivity : FragmentActivity() {
             render()
             return
         }
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(28), dp(32), dp(28), dp(32))
-            setBackgroundColor(getSharedPreferences("idraak_settings", MODE_PRIVATE)
-                .getInt("background", Color.rgb(5, 10, 23)))
-        }
-        root.addView(TextView(this).apply {
-            text = "PRIVATE APP CONNECTORS"
-            textSize = 22f
-            gravity = Gravity.CENTER
-            setTextColor(getSharedPreferences("idraak_settings", MODE_PRIVATE)
-                .getInt("accent", Color.rgb(67, 218, 255)))
-        }, matchWrap())
-        root.addView(TextView(this).apply {
-            text = "نجی ایپ کنیکٹرز کھولنے کے لیے اپنا ایپ پاس ورڈ درج کریں"
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            setPadding(dp(0), dp(14), dp(0), dp(18))
-        }, matchWrap())
-        val password = EditText(this).apply {
-            hint = "App password"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setSingleLine(true)
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
-        }
-        root.addView(password, matchWrap())
-        val status = TextView(this).apply {
-            setTextColor(Color.rgb(255, 130, 130))
-            gravity = Gravity.CENTER
-            setPadding(dp(0), dp(10), dp(0), dp(4))
-        }
-        root.addView(status, matchWrap())
-        root.addView(Button(this).apply {
-            text = "UNLOCK"
-            setOnClickListener {
-                val entered = password.text.toString().toCharArray()
-                val valid = try { manager.verify(entered) }
-                finally { entered.fill(0.toChar()) }
-                if (valid) {
+        setContentView(
+            AppLockGateView(
+                this,
+                "PRIVATE APP CONNECTORS",
+                onUnlocked = {
                     screenAuthorized = true
+                    reauthenticationRequired = false
                     render()
-                } else {
-                    password.text.clear()
-                    status.text = "پاس ورڈ درست نہیں۔ دوبارہ کوشش کریں۔"
+                },
+                onDeviceCredentialRequested = { intent ->
+                    startActivityForResult(intent, AppLockGateView.REQUEST_DEVICE_CREDENTIAL)
                 }
-            }
-        }, matchWrap().apply { topMargin = dp(12) })
-        root.addView(Button(this).apply {
-            text = "BACK"
-            setOnClickListener { finish() }
-        }, matchWrap().apply { topMargin = dp(10) })
-        setContentView(root)
+            )
+        )
     }
+
     private val connectedPackages: Set<String>
         get() = AppPluginRegistry.connectedPackages(this)
 

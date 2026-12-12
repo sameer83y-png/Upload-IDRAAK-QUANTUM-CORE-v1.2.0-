@@ -1,8 +1,6 @@
 package com.idraak.quantum
 
 import androidx.fragment.app.FragmentActivity
-import android.widget.EditText
-import android.text.InputType
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
@@ -54,6 +52,19 @@ class OfflineUrduNeuralVoiceActivity : FragmentActivity() {
         super.onStop()
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != AppLockGateView.REQUEST_DEVICE_CREDENTIAL) return
+        if (resultCode == RESULT_OK) {
+            screenAuthorized = true
+            reauthenticationRequired = false
+            renderVoiceScreen()
+        } else {
+            showUnlockScreen()
+        }
+    }
+
     private fun showUnlockScreen() {
         screenAuthorized = false
         val manager = com.idraak.quantum.core.AppLockManager(this)
@@ -62,60 +73,20 @@ class OfflineUrduNeuralVoiceActivity : FragmentActivity() {
             renderVoiceScreen()
             return
         }
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(28), dp(32), dp(28), dp(32))
-            setBackgroundColor(getSharedPreferences("idraak_settings", MODE_PRIVATE)
-                .getInt("background", 0xFF050A17.toInt()))
-        }
-        root.addView(TextView(this).apply {
-            text = "PRIVATE VOICE SETTINGS"
-            textSize = 22f
-            gravity = Gravity.CENTER
-            setTextColor(0xFF43DAFF.toInt())
-        }, match())
-        root.addView(TextView(this).apply {
-            text = "آف لائن آواز کی نجی سیٹنگز کے لیے اپنا ایپ پاس ورڈ درج کریں"
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setTextColor(0xFFFFFFFF.toInt())
-            setPadding(dp(0), dp(14), dp(0), dp(18))
-        }, match())
-        val password = EditText(this).apply {
-            hint = "App password"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setSingleLine(true)
-            setTextColor(0xFFFFFFFF.toInt())
-            setHintTextColor(0xFF888888.toInt())
-        }
-        root.addView(password, match())
-        val status = TextView(this).apply {
-            setTextColor(0xFFFF8282.toInt())
-            gravity = Gravity.CENTER
-            setPadding(dp(0), dp(10), dp(0), dp(4))
-        }
-        root.addView(status, match())
-        root.addView(Button(this).apply {
-            text = "UNLOCK"
-            setOnClickListener {
-                val entered = password.text.toString().toCharArray()
-                val valid = try { manager.verify(entered) }
-                finally { entered.fill(0.toChar()) }
-                if (valid) {
+        setContentView(
+            AppLockGateView(
+                this,
+                "PRIVATE VOICE SETTINGS",
+                onUnlocked = {
                     screenAuthorized = true
+                    reauthenticationRequired = false
                     renderVoiceScreen()
-                } else {
-                    password.text.clear()
-                    status.text = "پاس ورڈ درست نہیں۔ دوبارہ کوشش کریں۔"
+                },
+                onDeviceCredentialRequested = { intent ->
+                    startActivityForResult(intent, AppLockGateView.REQUEST_DEVICE_CREDENTIAL)
                 }
-            }
-        }, match().apply { topMargin = dp(12) })
-        root.addView(Button(this).apply {
-            text = "BACK"
-            setOnClickListener { finish() }
-        }, match().apply { topMargin = dp(10) })
-        setScrollableContent(root)
+            )
+        )
     }
 
     private fun renderVoiceScreen() {
