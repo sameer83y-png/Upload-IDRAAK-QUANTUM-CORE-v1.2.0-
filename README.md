@@ -5,6 +5,7 @@ An offline-first Android assistant foundation with Urdu-first command handling, 
 ## App capabilities
 - Futuristic, text-free Idraak home launcher with eight saved color themes, draggable Settings and App Drawer shortcuts, and user-pinned app shortcuts.
 - Opens common installed apps: YouTube, Chrome, ChatGPT, Gemini, WhatsApp, Instagram, Facebook, Telegram, Maps, and Gmail.
+- Background wake-word listening is opt-in and can be stopped from its persistent notification. App Lock pauses it while the UI is locked so Owner Voice can use the microphone, then it resumes after Owner unlocks unless the user explicitly stopped listening.
 - Opens phone, Wi-Fi, Bluetooth, display, sound, and battery settings.
 - Searches YouTube and Google from Urdu or English commands.
 - Opens the dialer for a supplied number; the user reviews and places the call.

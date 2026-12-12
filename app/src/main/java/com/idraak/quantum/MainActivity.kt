@@ -139,8 +139,9 @@ class MainActivity : FragmentActivity() {
             speechOutput?.shutdown()
             speechOutput = null
             speechOutputReady = false
-            // App Lock must stop the independent wake-word foreground service too;
-            // otherwise its microphone could remain active behind the locked UI.
+            // Pause the wake-word service while the UI is locked so Owner Voice can
+            // use the microphone. Service teardown preserves the user's opt-in; it
+            // resumes after Owner unlocks unless the user manually stopped listening.
             stopService(Intent(this, com.idraak.quantum.core.IdraakWakeWordService::class.java))
         }
     }

@@ -899,8 +899,9 @@ class IdraakWakeWordService : Service() {
     private fun stopAssistant(clearPreference: Boolean = true) {
         if (!stopping.compareAndSet(false, true)) return
         active = false
-        // The service is no longer available after this path (user stop, startup failure,
-        // worker failure, or destruction). Keep Settings status aligned with reality.
+        // Clear the opt-in only for an explicit user stop or a fatal startup/worker
+        // failure. onDestroy passes false so App Lock/system teardown can pause the
+        // microphone without silently changing the user's background-listening choice.
         if (clearPreference) {
             getSharedPreferences("idraak_settings", MODE_PRIVATE)
                 .edit().putBoolean("voice_background_enabled", false).apply()
