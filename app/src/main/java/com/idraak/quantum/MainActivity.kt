@@ -256,7 +256,7 @@ class MainActivity : FragmentActivity() {
         val biometricManager = BiometricManager.from(this)
         val availability = biometricManager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK)
         if (availability != BiometricManager.BIOMETRIC_SUCCESS) {
-            onError("इस फोन में compatible biometric उपलब्ध/enrolled नहीं है। Password से unlock करें या फोन की biometric settings जाँचें।")
+            onError("इस फोन में biometric उपलब्ध नहीं۔ Device PIN، Pattern یا Password سے unlock کریں۔")
             return
         }
         val executor: Executor = mainExecutor

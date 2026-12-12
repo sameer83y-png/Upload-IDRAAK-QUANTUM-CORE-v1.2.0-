@@ -238,7 +238,8 @@ class FamilyVoiceEnrollmentActivity : Activity() {
         busy = true
         recordButton.isEnabled = false
         saveButton.isEnabled = false
-        status.text = "Encrypted family voice profile محفوظ ہو رہا ہے…"
+        verifyOwnerButton.isEnabled = false
+        status.text = "Family profile محفوظ کرنے سے پہلے Owner کی آواز دوبارہ چیک ہوگی۔"
         worker.execute {
             try {
                 val active = verifier ?: OwnerVoiceVerifier(this).also { verifier = it }
@@ -288,8 +289,9 @@ class FamilyVoiceEnrollmentActivity : Activity() {
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     busy = false
-                    recordButton.isEnabled = true
+                    recordButton.isEnabled = samples.size < OwnerVoiceVerifier.REQUIRED_ENROLLMENT_SAMPLES
                     saveButton.isEnabled = true
+                    verifyOwnerButton.isEnabled = true
                     status.text = error.message ?: "Family profile محفوظ نہیں ہو سکا۔"
                 }
             }

@@ -36,7 +36,9 @@ class OwnerVoiceEnrollmentActivity : androidx.fragment.app.FragmentActivity() {
         getSharedPreferences("idraak_settings", MODE_PRIVATE)
             .edit().putBoolean("voice_background_enabled", false).apply()
 
-        if (com.idraak.quantum.core.OwnerVoiceProfileStore(this).hasProfile()) {
+        if (com.idraak.quantum.core.OwnerVoiceProfileStore(this).hasProfile() ||
+            com.idraak.quantum.core.AppLockManager(this).isEnabled()
+        ) {
             setContentView(
                 AppLockGateView(
                     this,
