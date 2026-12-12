@@ -335,9 +335,9 @@ class IdraakWakeWordService : Service() {
                         activeSpotter.release()
                         kws = null
 
-                        // A wake phrase alone never authorizes a command. Capture a short
-                        // voice sample, compare it with the encrypted owner profile, and
-                        // fail closed if the speaker is unknown or the sample is unclear.
+                        // Keep speech immediately following the wake phrase as pre-roll.
+                        // The complete command audio is checked against the encrypted owner
+                        // profile before Whisper transcription or command execution.
                         val verificationAudio = try {
                             OwnerVoiceVerifier.captureVerificationSample(this)
                         } catch (error: Exception) {
