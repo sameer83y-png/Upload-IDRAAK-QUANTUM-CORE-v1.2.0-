@@ -44,6 +44,9 @@ internal class OwnerVoiceVerifier(context: Context) {
         require(samples.size >= REQUIRED_ENROLLMENT_SAMPLES) {
             "Record all three voice samples before saving."
         }
+        require(samples.all { it.size >= MIN_VERIFICATION_SAMPLES && hasSufficientSpeech(it) }) {
+            "Each enrollment sample must contain at least half a second of clear speech."
+        }
         prepare()
         val vectors = samples.map { computeEmbedding(it) }
         val averaged = FloatArray(OwnerVoiceProfileStore.EMBEDDING_DIMENSION)
