@@ -47,6 +47,7 @@ class IdraakWakeWordService : Service() {
     @Volatile private var voiceController: OnDeviceVoiceController? = null
     @Volatile private var ownerVoiceVerifier: OwnerVoiceVerifier? = null
     @Volatile private var activeFamilySpeakerName: String? = null
+    private val greetedFamilyNames = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     @Volatile private var conversationalCapture = false
     @Volatile private var commandDetectedInCapture = false
     private var tts: TextToSpeech? = null
@@ -598,7 +599,9 @@ class IdraakWakeWordService : Service() {
             )
         }
 
-        val reply = processed.response
+        val reply = if (!speakerName.isNullOrBlank() && greetedFamilyNames.add(speakerName)) {
+            "جی $speakerName، Idraak حاضر ہے۔ ${processed.response}" .replace("${", "$")
+        } else processed.response
         try {
             if (!processed.handled) processor.recordExchange(text, reply)
         } catch (error: Exception) {

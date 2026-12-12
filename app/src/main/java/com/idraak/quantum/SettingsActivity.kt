@@ -2,6 +2,7 @@ package com.idraak.quantum
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -35,6 +36,7 @@ import com.idraak.quantum.core.IdraakAccessibilityService
 import com.idraak.quantum.core.ReminderPermissionRecovery
 import com.idraak.quantum.core.NotificationEventStore
 import com.idraak.quantum.core.NotificationAppAllowlist
+import com.idraak.quantum.core.OwnerVoiceVerifier
 
 class SettingsActivity : androidx.fragment.app.FragmentActivity() {
     private val preferences by lazy { getSharedPreferences("idraak_settings", MODE_PRIVATE) }
@@ -197,6 +199,58 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         setContentView(root)
     }
 
+
+    private fun showFamilyVoiceManager() {
+        if (!settingsAuthorized) return
+        val verifier = OwnerVoiceVerifier(applicationContext)
+        val members = try {
+            verifier.familyMembers()
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "settings.family_voice_list", error)
+            android.widget.Toast.makeText(this, "Family voice profiles نہیں کھل سکے۔", android.widget.Toast.LENGTH_LONG).show()
+            return
+        } finally {
+            verifier.release()
+        }
+        if (members.isEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("Family Voice Profiles")
+                .setMessage("ابھی کوئی Family Member محفوظ نہیں ہے۔")
+                .setPositiveButton("OK", null)
+                .show()
+            return
+        }
+        val labels = members.map { "${it.displayName} — ${it.relationship}" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Family Voice Profiles")
+            .setItems(labels) { _, index ->
+                val selected = members[index]
+                AlertDialog.Builder(this)
+                    .setTitle("Remove ${selected.displayName}?")
+                    .setMessage("اس Family Member کی encrypted voice profile فون سے حذف ہو جائے گی۔")
+                    .setNegativeButton("CANCEL", null)
+                    .setPositiveButton("REMOVE") { _, _ ->
+                        val manager = OwnerVoiceVerifier(applicationContext)
+                        val removed = try {
+                            manager.removeFamilyMember(selected.id)
+                        } catch (error: Exception) {
+                            IdraakDiagnostics.recordNonFatal(applicationContext, "settings.family_voice_remove", error)
+                            false
+                        } finally {
+                            manager.release()
+                        }
+                        android.widget.Toast.makeText(
+                            this,
+                            if (removed) "Family voice profile ہٹا دی گئی۔" else "Profile نہیں ہٹ سکی۔",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    .show()
+            }
+            .setNegativeButton("CLOSE", null)
+            .show()
+    }
+
     private fun render() {
         // Theme changes and unlock flows rebuild this screen. Release the prior
         // voice-discovery engine first so repeated renders do not leak TTS services.
@@ -240,6 +294,10 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         addThemeButton(root, "OBSIDIAN LIME", Color.rgb(190, 240, 92), Color.rgb(10, 15, 5))
         addBackgroundVoiceControlSection(root)
         addVoiceControlSection(root)
+        root.addView(Button(this).apply {
+            text = "MANAGE FAMILY VOICES"
+            setOnClickListener { showFamilyVoiceManager() }
+        }, matchWrap().apply { topMargin = dp(10) })
         root.addView(Button(this).apply {
             text = "ADD FAMILY VOICE MEMBER"
             setOnClickListener {
