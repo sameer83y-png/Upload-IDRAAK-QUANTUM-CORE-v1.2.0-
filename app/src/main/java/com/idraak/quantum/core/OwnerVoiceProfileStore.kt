@@ -38,7 +38,7 @@ internal class OwnerVoiceProfileStore(context: Context) {
             .order(ByteOrder.LITTLE_ENDIAN)
             .putInt(PROFILE_VERSION)
             .putInt(embedding.size)
-            .apply { embedding.forEach(::putFloat) }
+            .apply { embedding.forEach { putFloat(it) } }
             .array()
 
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
