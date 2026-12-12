@@ -162,6 +162,12 @@ class OnDeviceVoiceController(
     }
 
     private fun recordUntilSilence(initialSamples: FloatArray?): FloatArray {
+        // Validate wake-word pre-roll before allocating native microphone resources.
+        // A malformed/oversized seed must not leak AudioRecord or attached AudioFX handles.
+        val seed = initialSamples.orEmpty()
+        require(seed.size <= SAMPLE_RATE * MAX_RECORD_SECONDS) {
+            "Initial wake-word verification audio is too long."
+        }
         val minBuffer = AudioRecord.getMinBufferSize(
             SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
@@ -192,10 +198,6 @@ class OnDeviceVoiceController(
         // Android 9 devices. One extra read-buffer allows the final read to cross the
         // nominal duration boundary without writing beyond this array.
         val collected = FloatArray(SAMPLE_RATE * MAX_RECORD_SECONDS + buffer.size)
-        val seed = initialSamples.orEmpty()
-        require(seed.size <= SAMPLE_RATE * MAX_RECORD_SECONDS) {
-            "Initial wake-word verification audio is too long."
-        }
         seed.copyInto(collected)
         var speechDetected = false
         var quietSamples = 0
