@@ -22,7 +22,8 @@ class OnDeviceVoiceController(
     private val onText: (String) -> Unit,
     private val onStatus: (String) -> Unit,
     private val onComplete: (() -> Unit)? = null,
-    private val initialAudio: FloatArray? = null
+    private val initialAudio: FloatArray? = null,
+    private val onAudioCaptured: ((FloatArray) -> Boolean)? = null
 ) {
     private val appContext = context.applicationContext
     private val running = AtomicBoolean(false)
@@ -71,6 +72,19 @@ class OnDeviceVoiceController(
                 )
                 if (samples.size < MIN_SAMPLES) {
                     onStatus("آواز واضح نہیں ملی۔ دوبارہ کوشش کریں۔")
+                    return@Thread
+                }
+
+                // Background conversational turns must pass the owner-speaker gate
+                // before Whisper sees the audio or any command can be executed.
+                val audioAccepted = try {
+                    onAudioCaptured?.invoke(samples) ?: true
+                } catch (error: Exception) {
+                    IdraakDiagnostics.recordNonFatal(appContext, "voice.owner_verification", error)
+                    false
+                }
+                if (!audioAccepted) {
+                    IdraakDiagnostics.recordEvent(appContext, "offline_voice_owner_verification_rejected")
                     return@Thread
                 }
 
