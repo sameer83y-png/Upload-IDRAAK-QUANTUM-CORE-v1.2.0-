@@ -31,10 +31,14 @@ class IdraakCommandProcessor(
 
     fun process(rawCommand: String): IdraakProcessingResult {
         val command = rawCommand.trim()
-        if (!familyMemberName.isNullOrBlank()) {
+        // Treat a partial speaker identity as a family speaker too. If either the
+        // stable ID or display name is missing, fail closed instead of granting Owner access.
+        if (!familyMemberId.isNullOrBlank() || !familyMemberName.isNullOrBlank()) {
             val permissions = try {
-                familyMemberId?.let {
-                    FamilyVoiceProfileStore(appContext).permissionsForMemberId(it)
+                if (familyMemberId.isNullOrBlank() || familyMemberName.isNullOrBlank()) {
+                    null
+                } else {
+                    FamilyVoiceProfileStore(appContext).permissionsForMemberId(familyMemberId)
                 }
             } catch (error: Exception) {
                 recordDiagnostic("processor.family_permissions", error)
@@ -43,7 +47,7 @@ class IdraakCommandProcessor(
             if (permissions == null || !FamilyVoiceCommandPolicy.isAllowed(command, permissions)) {
                 return IdraakProcessingResult(
                     true,
-                    "${familyMemberName} کے لیے یہ کام اجازت میں شامل نہیں۔ Owner سے اجازت لیں۔"
+                    "${familyMemberName ?: "Family Member"} کے لیے یہ کام اجازت میں شامل نہیں۔ Owner سے اجازت لیں۔"
                 )
             }
         }
