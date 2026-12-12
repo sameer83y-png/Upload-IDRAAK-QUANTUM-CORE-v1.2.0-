@@ -105,6 +105,9 @@
             android:name=".OwnerVoiceEnrollmentActivity"
             android:exported="false" />
         <activity
+            android:name=".FamilyVoiceEnrollmentActivity"
+            android:exported="false" />
+        <activity
             android:name=".MainActivity"
             android:exported="true">
             <intent-filter>

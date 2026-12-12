@@ -26,6 +26,7 @@ internal class OwnerVoiceVerifier(context: Context) {
     private val appContext = context.applicationContext
     private val modelManager = OwnerVoiceModelManager(appContext)
     private val profileStore = OwnerVoiceProfileStore(appContext)
+    private val familyProfileStore = FamilyVoiceProfileStore(appContext)
     @Volatile private var extractor: SpeakerEmbeddingExtractor? = null
     @Volatile private var released = false
 
@@ -48,6 +49,65 @@ internal class OwnerVoiceVerifier(context: Context) {
     }
 
     fun isEnrolled(): Boolean = profileStore.hasProfile()
+
+    /** Save a consenting family member's voice embedding; original audio is discarded. */
+    @Synchronized
+    fun enrollFamilyMember(
+        memberId: String,
+        displayName: String,
+        relationship: String,
+        samples: List<FloatArray>
+    ) {
+        check(!released) { "Owner voice verifier has been released." }
+        require(memberId.isNotBlank() && memberId.length <= 64)
+        require(displayName.trim().length in 1..48)
+        require(relationship.trim().length in 1..32)
+        require(samples.size >= REQUIRED_ENROLLMENT_SAMPLES) {
+            "Record all three family voice samples before saving."
+        }
+        require(samples.all { it.size >= MIN_VERIFICATION_SAMPLES && hasSufficientSpeech(it) }) {
+            "Each family enrollment sample must contain clear speech."
+        }
+        prepare()
+        val vectors = samples.map { computeEmbedding(it) }
+        val averaged = FloatArray(OwnerVoiceProfileStore.EMBEDDING_DIMENSION)
+        vectors.forEach { vector ->
+            for (i in averaged.indices) averaged[i] += vector[i] / vectors.size
+        }
+        familyProfileStore.save(
+            FamilyVoiceMember(memberId, displayName.trim(), relationship.trim(), normalize(averaged))
+        )
+    }
+
+    /** Identify a registered family speaker without exposing or storing the captured audio. */
+    @Synchronized
+    fun identifyFamilyMember(samples: FloatArray): FamilyVoiceMember? {
+        if (released || samples.size < MIN_VERIFICATION_SAMPLES || !hasSufficientSpeech(samples)) return null
+        val members = try { familyProfileStore.loadAll() } catch (error: Exception) {
+            com.idraak.quantum.IdraakDiagnostics.recordNonFatal(appContext, "voice.family_profile_read", error)
+            return null
+        }
+        if (members.isEmpty()) return null
+        return try {
+            prepare()
+            val candidate = computeEmbedding(samples)
+            val ranked = members.map { it to cosineSimilarity(it.embedding, candidate) }
+                .sortedByDescending { it.second }
+            val best = ranked.firstOrNull() ?: return null
+            val runnerUp = ranked.getOrNull(1)?.second ?: -1f
+            if (best.second >= MATCH_THRESHOLD && best.second - runnerUp >= FAMILY_MATCH_MARGIN) {
+                best.first.copy(embedding = FloatArray(0))
+            } else null
+        } catch (error: Exception) {
+            com.idraak.quantum.IdraakDiagnostics.recordNonFatal(appContext, "voice.family_verification", error)
+            null
+        }
+    }
+
+    fun familyMembers(): List<FamilyVoiceMember> =
+        familyProfileStore.loadAll().map { it.copy(embedding = FloatArray(0)) }
+
+    fun removeFamilyMember(memberId: String): Boolean = familyProfileStore.remove(memberId)
 
     @Synchronized
     fun enroll(samples: List<FloatArray>) {
@@ -154,6 +214,7 @@ internal class OwnerVoiceVerifier(context: Context) {
         private const val VERIFICATION_DURATION_MS = 2_500
         private const val MIN_VERIFICATION_SAMPLES = SAMPLE_RATE * 2
         private const val MATCH_THRESHOLD = 0.6f
+        private const val FAMILY_MATCH_MARGIN = 0.05f
         private const val SPEECH_RMS_THRESHOLD = 0.012
 
         fun captureEnrollmentSample(context: Context): FloatArray =

@@ -241,6 +241,12 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         addBackgroundVoiceControlSection(root)
         addVoiceControlSection(root)
         root.addView(Button(this).apply {
+            text = "ADD FAMILY VOICE MEMBER"
+            setOnClickListener {
+                startActivity(Intent(this@SettingsActivity, FamilyVoiceEnrollmentActivity::class.java))
+            }
+        }, matchWrap().apply { topMargin = dp(10) })
+        root.addView(Button(this).apply {
             text = "ENROLL / UPDATE OWNER VOICE"
             setOnClickListener {
                 startActivity(Intent(this@SettingsActivity, OwnerVoiceEnrollmentActivity::class.java))

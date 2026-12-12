@@ -1,0 +1,171 @@
+package com.idraak.quantum.core
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/** A local family voice profile. Raw enrollment audio is never stored. */
+internal data class FamilyVoiceMember(
+    val id: String,
+    val displayName: String,
+    val relationship: String,
+    val embedding: FloatArray
+)
+
+internal class FamilyVoiceProfileStore(context: Context) {
+    private val profileFile = File(
+        File(context.applicationContext.filesDir, "family_voice"),
+        "family_profiles.bin"
+    )
+
+    @Synchronized
+    fun loadAll(): List<FamilyVoiceMember> {
+        if (!profileFile.isFile) return emptyList()
+        val bytes = profileFile.readBytes()
+        require(bytes.size in MIN_FILE_SIZE..MAX_FILE_SIZE) { "Family voice profile file size is invalid." }
+        val ivLength = bytes[0].toInt() and 0xff
+        require(ivLength in 12..16 && bytes.size > 1 + ivLength + GCM_TAG_SIZE) {
+            "Family voice profile header is invalid."
+        }
+        val iv = bytes.copyOfRange(1, 1 + ivLength)
+        val encrypted = bytes.copyOfRange(1 + ivLength, bytes.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
+        val payload = cipher.doFinal(encrypted)
+        DataInputStream(ByteArrayInputStream(payload)).use { input ->
+            require(input.readInt() == MAGIC && input.readInt() == VERSION) {
+                "Family voice profile format is unsupported."
+            }
+            val count = input.readInt()
+            require(count in 0..MAX_MEMBERS) { "Family voice member count is invalid." }
+            val members = ArrayList<FamilyVoiceMember>(count)
+            repeat(count) {
+                val id = input.readUTF()
+                val name = input.readUTF()
+                val relationship = input.readUTF()
+                require(id.length in 1..64 && name.length in 1..48 && relationship.length in 1..32) {
+                    "Family voice member details are invalid."
+                }
+                val embedding = FloatArray(EMBEDDING_DIMENSION) { input.readFloat() }
+                require(embedding.all { it.isFinite() }) { "Family voice embedding is invalid." }
+                members.add(FamilyVoiceMember(id, name, relationship, embedding))
+            }
+            require(input.available() == 0) { "Family voice profile contains trailing data." }
+            return members
+        }
+    }
+
+    @Synchronized
+    fun save(member: FamilyVoiceMember) {
+        require(member.id.length in 1..64)
+        require(member.displayName.trim().length in 1..48)
+        require(member.relationship.trim().length in 1..32)
+        require(member.embedding.size == EMBEDDING_DIMENSION && member.embedding.all { it.isFinite() })
+        val members = loadAll().toMutableList()
+        val existingIndex = members.indexOfFirst { it.id == member.id }
+        if (existingIndex >= 0) members[existingIndex] = member
+        else {
+            require(members.size < MAX_MEMBERS) { "Idraak supports up to $MAX_MEMBERS family voice profiles." }
+            members.add(member)
+        }
+        writeAll(members)
+    }
+
+    @Synchronized
+    fun remove(memberId: String): Boolean {
+        val members = loadAll().toMutableList()
+        val removed = members.removeAll { it.id == memberId }
+        if (removed) writeAll(members)
+        return removed
+    }
+
+    private fun writeAll(members: List<FamilyVoiceMember>) {
+        require(members.size <= MAX_MEMBERS)
+        val payloadBytes = ByteArrayOutputStream().use { bytes ->
+            DataOutputStream(bytes).use { output ->
+                output.writeInt(MAGIC)
+                output.writeInt(VERSION)
+                output.writeInt(members.size)
+                members.forEach { member ->
+                    output.writeUTF(member.id)
+                    output.writeUTF(member.displayName.trim())
+                    output.writeUTF(member.relationship.trim())
+                    member.embedding.forEach(output::writeFloat)
+                }
+            }
+            bytes.toByteArray()
+        }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val encrypted = cipher.doFinal(payloadBytes)
+        val iv = cipher.iv
+        require(iv.size in 12..16)
+        val parent = profileFile.parentFile ?: error("Family voice directory unavailable.")
+        if (!parent.exists() && !parent.mkdirs()) error("Could not create family voice directory.")
+        val temporary = File(parent, "family_profiles.bin.part")
+        val backup = File(parent, "family_profiles.bin.backup")
+        if (temporary.exists() && !temporary.delete()) error("Could not clear temporary family profile.")
+        if (backup.exists() && !backup.delete()) error("Could not clear family profile backup.")
+        try {
+            FileOutputStream(temporary).use { output ->
+                output.write(byteArrayOf(iv.size.toByte()))
+                output.write(iv)
+                output.write(encrypted)
+                output.fd.sync()
+            }
+            if (profileFile.exists() && !profileFile.renameTo(backup)) {
+                error("Could not preserve previous family profiles.")
+            }
+            if (!temporary.renameTo(profileFile)) {
+                if (backup.exists()) backup.renameTo(profileFile)
+                error("Could not save family voice profiles.")
+            }
+            if (backup.exists()) backup.delete()
+        } catch (error: Exception) {
+            temporary.delete()
+            if (!profileFile.exists() && backup.exists()) backup.renameTo(profileFile)
+            throw error
+        }
+    }
+
+    private fun getOrCreateKey(): SecretKey {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    companion object {
+        private const val KEY_ALIAS = "idraak_family_voice_profiles_v1"
+        private const val MAGIC = 0x49444656
+        private const val VERSION = 1
+        private const val GCM_TAG_SIZE = 16
+        private const val MIN_FILE_SIZE = 1 + 12 + 16 + 12
+        private const val MAX_FILE_SIZE = 1 + 16 + 16 + 8 + MAX_MEMBERS * (64 + 48 + 32 + EMBEDDING_DIMENSION * 4)
+        private const val MAX_MEMBERS = 8
+        private const val EMBEDDING_DIMENSION = 512
+    }
+}
