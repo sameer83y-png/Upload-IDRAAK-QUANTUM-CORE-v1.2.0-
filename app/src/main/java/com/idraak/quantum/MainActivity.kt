@@ -81,6 +81,7 @@ class MainActivity : FragmentActivity() {
     private var isLocked = false
     private var appLockStatusView: TextView? = null
     private var lockOnReturn = false
+    private var deviceCredentialInProgress = false
     @Volatile private var pendingNotificationAnnouncementIds: List<Long> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -131,7 +132,10 @@ class MainActivity : FragmentActivity() {
         voiceController?.destroy()
         voiceController = null
 
-        if (!isFinishing && com.idraak.quantum.core.AppLockManager(this).isEnabled()) {
+        if (!isFinishing &&
+            !deviceCredentialInProgress &&
+            com.idraak.quantum.core.AppLockManager(this).isEnabled()
+        ) {
             // Lock the command surface immediately before the unlock screen is shown on return.
             lockOnReturn = true
             isLocked = true
@@ -258,8 +262,10 @@ class MainActivity : FragmentActivity() {
             return
         }
         try {
+            deviceCredentialInProgress = true
             startActivityForResult(credentialIntent, REQUEST_DEVICE_CREDENTIAL)
         } catch (error: Exception) {
+            deviceCredentialInProgress = false
             IdraakDiagnostics.recordNonFatal(applicationContext, "app_lock.device_credential", error)
             status.text = "فون کا Device Lock تصدیق صفحہ نہیں کھل سکا۔"
         }
@@ -269,6 +275,8 @@ class MainActivity : FragmentActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQUEST_DEVICE_CREDENTIAL) return
+        deviceCredentialInProgress = false
+        lockOnReturn = false
         if (resultCode == RESULT_OK) {
             appLockStatusView = null
             initializeIdraak()

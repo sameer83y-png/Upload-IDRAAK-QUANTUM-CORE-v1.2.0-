@@ -55,6 +55,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
     private var reauthenticationRequired = false
     private var settingsLockStatusView: TextView? = null
     private var pendingFamilyManagerUnlock = false
+    private var deviceCredentialInProgress = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -82,6 +83,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
 
     override fun onStop() {
         if (settingsAuthorized &&
+            !deviceCredentialInProgress &&
             !isFinishing &&
             com.idraak.quantum.core.AppLockManager(this).isEnabled()
         ) {
@@ -228,8 +230,10 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             return
         }
         try {
+            deviceCredentialInProgress = true
             startActivityForResult(credentialIntent, REQUEST_DEVICE_CREDENTIAL)
         } catch (error: Exception) {
+            deviceCredentialInProgress = false
             IdraakDiagnostics.recordNonFatal(applicationContext, "settings_lock.device_credential", error)
             status.text = "فون کا Device Lock تصدیق صفحہ نہیں کھل سکا۔"
         }
@@ -239,6 +243,8 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQUEST_DEVICE_CREDENTIAL) return
+        deviceCredentialInProgress = false
+        reauthenticationRequired = false
         if (resultCode == Activity.RESULT_OK) {
             settingsLockStatusView = null
             settingsAuthorized = true
