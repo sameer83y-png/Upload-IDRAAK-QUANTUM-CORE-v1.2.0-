@@ -17,6 +17,7 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
@@ -58,6 +59,7 @@ class IdraakWakeWordService : Service() {
     @Volatile private var neuralTrack: AudioTrack? = null
     @Volatile private var neuralFailedForSession = false
     @Volatile private var progressSpeechLatch: CountDownLatch? = null
+    @Volatile private var lastOwnerNoticeAt = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -499,7 +501,7 @@ class IdraakWakeWordService : Service() {
                         applicationContext,
                         "wake_phrase_rejected_owner_voice_mismatch"
                     )
-                    updateNotification("Unknown voice. Command ignored.")
+                    notifyOwnerVoiceMismatch()
                 } else if (verified) {
                     IdraakDiagnostics.recordEvent(applicationContext, "wake_word_owner_verified")
                 }
@@ -929,6 +931,48 @@ class IdraakWakeWordService : Service() {
             .build()
     }
 
+    /** Shows a separate notice so the wake-listening status cannot overwrite it immediately. */
+    @Synchronized
+    private fun notifyOwnerVoiceMismatch() {
+        if (stopping.get()) return
+        val now = SystemClock.elapsedRealtime()
+        // Avoid repeatedly alerting when several nearby voices are rejected in succession.
+        if (now - lastOwnerNoticeAt < OWNER_NOTICE_COOLDOWN_MS) return
+        lastOwnerNoticeAt = now
+
+        if (Build.VERSION.SDK_INT >= 26) {
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    OWNER_NOTICE_CHANNEL_ID,
+                    "Idraak owner verification",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                )
+            )
+        }
+
+        val open = PendingIntent.getActivity(
+            this,
+            2,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
+        )
+        val message = "یہ آواز رجسٹرڈ آنر سے میچ نہیں ہوئی۔ Idraak نے کمانڈ نہیں چلائی۔ آنر صاف آواز میں دوبارہ کوشش کریں۔"
+        val notice = NotificationCompat.Builder(this, OWNER_NOTICE_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("Idraak: آواز کی شناخت نہیں ہوئی")
+            .setContentText("آواز رجسٹرڈ آنر سے میچ نہیں ہوئی۔ کمانڈ نہیں چلائی گئی۔")
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        getSystemService(NotificationManager::class.java)
+            .notify(OWNER_NOTICE_NOTIFICATION_ID, notice)
+    }
+
     private fun updateNotification(message: String) {
         if (stopping.get()) return
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
@@ -958,6 +1002,9 @@ class IdraakWakeWordService : Service() {
         const val ACTION_STOP = "com.idraak.quantum.action.STOP_WAKE_WORD"
         private const val CHANNEL_ID = "idraak_background_voice"
         private const val NOTIFICATION_ID = 7301
+        private const val OWNER_NOTICE_NOTIFICATION_ID = 7302
+        private const val OWNER_NOTICE_CHANNEL_ID = "idraak_owner_voice_notice"
+        private const val OWNER_NOTICE_COOLDOWN_MS = 15_000L
         private const val SAMPLE_RATE = 16000
     }
 }
