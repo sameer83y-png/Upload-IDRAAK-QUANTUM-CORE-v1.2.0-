@@ -1,5 +1,6 @@
 package com.idraak.quantum.core
 
+import android.app.KeyguardManager
 import android.content.Context
 
 /**
@@ -17,11 +18,26 @@ class AppLockManager(context: Context) {
         preferences.getBoolean(KEY_OWNER_VOICE_LOCK_ENABLED, false)
 
     /**
+     * Android's PIN, pattern, or password is the recovery path when voice
+     * verification or biometrics are unavailable. Supported on this app's API 26+.
+     */
+    fun hasDeviceCredentialFallback(): Boolean {
+        val keyguard = appContext.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+            ?: return false
+        if (!keyguard.isDeviceSecure) return false
+        return keyguard.createConfirmDeviceCredentialIntent(
+            "Unlock Idraak",
+            "Confirm your device screen lock"
+        ) != null
+    }
+
+    /**
      * Enable only after an Owner voice profile already exists on this device.
      * The profile itself remains encrypted by OwnerVoiceProfileStore.
      */
     fun enableOwnerVoiceLock(): Boolean {
         if (!OwnerVoiceProfileStore(appContext).hasProfile()) return false
+        if (!hasDeviceCredentialFallback()) return false
         return preferences.edit()
             .putBoolean(KEY_OWNER_VOICE_LOCK_ENABLED, true)
             .commit()
@@ -32,11 +48,6 @@ class AppLockManager(context: Context) {
             .putBoolean(KEY_OWNER_VOICE_LOCK_ENABLED, false)
             .commit()
     }
-
-    // Retained for compatibility with older screen code. Password unlock is
-    // intentionally not advertised or enabled by this voice-first lock.
-    fun setPassword(password: CharArray): Boolean = false
-    fun verify(password: CharArray): Boolean = false
 
     companion object {
         private const val KEY_OWNER_VOICE_LOCK_ENABLED = "owner_voice_lock_enabled"

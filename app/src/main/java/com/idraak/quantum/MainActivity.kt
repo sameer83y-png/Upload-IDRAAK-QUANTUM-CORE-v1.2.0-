@@ -1,6 +1,7 @@
 package com.idraak.quantum
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.os.Build
 import androidx.fragment.app.FragmentActivity
 import androidx.biometric.BiometricManager
@@ -53,6 +54,7 @@ class MainActivity : FragmentActivity() {
     companion object {
         private const val REQUEST_MICROPHONE = 4201
         private const val REQUEST_CONTACTS = 4203
+        private const val REQUEST_DEVICE_CREDENTIAL = 4204
     }
 
     private val commandEngine = OfflineCommandEngine()
@@ -76,6 +78,7 @@ class MainActivity : FragmentActivity() {
     private var startBackgroundAfterPermission = false
     private var pendingContactCommand: String? = null
     private var isLocked = false
+    private var appLockStatusView: TextView? = null
     private var lockOnReturn = false
     @Volatile private var pendingNotificationAnnouncementIds: List<Long> = emptyList()
 
@@ -161,6 +164,7 @@ class MainActivity : FragmentActivity() {
             setPadding(dp(0), dp(10), dp(0), dp(4))
         }
         root.addView(status, matchWrap())
+        appLockStatusView = status
         root.addView(Button(this).apply {
             text = "UNLOCK WITH OWNER VOICE"
             setOnClickListener {
@@ -204,7 +208,43 @@ class MainActivity : FragmentActivity() {
                 }
             }, matchWrap().apply { topMargin = dp(8) })
         }
+        if (com.idraak.quantum.core.AppLockManager(this).hasDeviceCredentialFallback()) {
+            root.addView(Button(this).apply {
+                text = "UNLOCK WITH DEVICE PIN / PATTERN"
+                setOnClickListener { requestDeviceCredentialUnlock(status) }
+            }, matchWrap().apply { topMargin = dp(8) })
+        }
         setContentView(root)
+    }
+
+    private fun requestDeviceCredentialUnlock(status: TextView) {
+        val keyguard = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager
+        val credentialIntent = keyguard?.createConfirmDeviceCredentialIntent(
+            "Unlock Idraak",
+            "Confirm your device PIN, pattern, or password"
+        )
+        if (credentialIntent == null) {
+            status.text = "اس فون کا محفوظ PIN، Pattern یا Password دستیاب نہیں۔"
+            return
+        }
+        try {
+            startActivityForResult(credentialIntent, REQUEST_DEVICE_CREDENTIAL)
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "app_lock.device_credential", error)
+            status.text = "فون کا Device Lock تصدیق صفحہ نہیں کھل سکا۔"
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_DEVICE_CREDENTIAL) return
+        if (resultCode == RESULT_OK) {
+            appLockStatusView = null
+            initializeIdraak()
+        } else {
+            appLockStatusView?.text = "Device Lock تصدیق مکمل نہیں ہوئی۔ Idraak لاک ہے۔"
+        }
     }
 
     private fun authenticateBiometric(
@@ -234,54 +274,9 @@ class MainActivity : FragmentActivity() {
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
             .setTitle(title)
             .setSubtitle(subtitle)
-            .setNegativeButtonText("USE PASSWORD")
+            .setNegativeButtonText("CANCEL")
             .build()
         prompt.authenticate(promptInfo)
-    }
-
-    private fun showPasswordResetDialog() {
-        val manager = com.idraak.quantum.core.AppLockManager(this)
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(12), dp(24), dp(4))
-        }
-        val first = EditText(this).apply {
-            hint = "New password (6–64 characters)"
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        val second = EditText(this).apply {
-            hint = "Confirm new password"
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        layout.addView(first, matchWrap())
-        layout.addView(second, matchWrap().apply { topMargin = dp(8) })
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("RESET IDRAAK PASSWORD")
-            .setMessage("Biometric verified. Your old password cannot be recovered or displayed. Set a new one.")
-            .setView(layout)
-            .setNegativeButton("CANCEL", null)
-            .setPositiveButton("SAVE NEW PASSWORD", null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val one = first.text.toString()
-                val two = second.text.toString()
-                when {
-                    one.length !in 6..64 -> first.error = "Use 6–64 characters"
-                    one != two -> second.error = "Passwords do not match"
-                    else -> {
-                        val chars = one.toCharArray()
-                        val saved = manager.setPassword(chars)
-                        chars.fill('\u0000')
-                        if (saved) {
-                            dialog.dismiss()
-                            initializeIdraak()
-                        } else first.error = "Could not save password"
-                    }
-                }
-            }
-        }
-        dialog.show()
     }
 
     private fun createVoiceController(): OnDeviceVoiceController {

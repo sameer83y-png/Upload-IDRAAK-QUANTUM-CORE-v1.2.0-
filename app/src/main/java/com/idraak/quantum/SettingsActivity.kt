@@ -1,6 +1,7 @@
 package com.idraak.quantum
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ComponentName
@@ -40,6 +41,7 @@ import com.idraak.quantum.core.OwnerVoiceVerifier
 import com.idraak.quantum.core.FamilyVoicePermissions
 
 class SettingsActivity : androidx.fragment.app.FragmentActivity() {
+    companion object { private const val REQUEST_DEVICE_CREDENTIAL = 6101 }
     private val preferences by lazy { getSharedPreferences("idraak_settings", MODE_PRIVATE) }
     private lateinit var permissionStatus: TextView
     private lateinit var geminiKeyInput: EditText
@@ -50,6 +52,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
 
     private var settingsAuthorized = false
     private var reauthenticationRequired = false
+    private var settingsLockStatusView: TextView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -122,6 +125,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             setPadding(dp(0), dp(10), dp(0), dp(4))
         }
         root.addView(status, matchWrap())
+        settingsLockStatusView = status
         root.addView(Button(this).apply {
             text = "VERIFY OWNER VOICE"
             setOnClickListener {
@@ -193,11 +197,48 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                 }
             }, matchWrap().apply { topMargin = dp(8) })
         }
+        if (lockManager.hasDeviceCredentialFallback()) {
+            root.addView(Button(this).apply {
+                text = "UNLOCK WITH DEVICE PIN / PATTERN"
+                setOnClickListener { requestSettingsDeviceCredential(status) }
+            }, matchWrap().apply { topMargin = dp(8) })
+        }
         root.addView(Button(this).apply {
             text = "BACK TO IDRAAK"
             setOnClickListener { finish() }
         }, matchWrap().apply { topMargin = dp(16) })
         setContentView(root)
+    }
+
+    private fun requestSettingsDeviceCredential(status: TextView) {
+        val keyguard = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager
+        val credentialIntent = keyguard?.createConfirmDeviceCredentialIntent(
+            "Unlock Idraak Settings",
+            "Confirm your device PIN, pattern, or password"
+        )
+        if (credentialIntent == null) {
+            status.text = "اس فون کا محفوظ PIN، Pattern یا Password دستیاب نہیں۔"
+            return
+        }
+        try {
+            startActivityForResult(credentialIntent, REQUEST_DEVICE_CREDENTIAL)
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "settings_lock.device_credential", error)
+            status.text = "فون کا Device Lock تصدیق صفحہ نہیں کھل سکا۔"
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_DEVICE_CREDENTIAL) return
+        if (resultCode == Activity.RESULT_OK) {
+            settingsLockStatusView = null
+            settingsAuthorized = true
+            render()
+        } else {
+            settingsLockStatusView?.text = "Device Lock تصدیق مکمل نہیں ہوئی۔ Settings لاک ہیں۔"
+        }
     }
 
 
@@ -620,9 +661,9 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         val manager = com.idraak.quantum.core.AppLockManager(this)
         val status = TextView(this).apply {
             text = if (manager.isEnabled()) {
-                "Idraak App Lock is enabled. Owner Voice is required when reopening Idraak."
+                "Idraak App Lock is enabled. Owner Voice is required when reopening Idraak; Android device lock is the recovery option."
             } else {
-                "Idraak App Lock is off. Enable it after Owner Voice enrollment to protect the app separately from Android's phone lock."
+                "Idraak App Lock is off. Enroll Owner Voice and enable Android PIN, pattern, or password so a reliable recovery path is available."
             }
             textSize = 12f
             setTextColor(Color.LTGRAY)
@@ -638,8 +679,10 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                     status.text = "Idraak App Lock is disabled. Android device security is unchanged."
                     text = "ENABLE OWNER VOICE APP LOCK"
                 } else if (manager.enableOwnerVoiceLock()) {
-                    status.text = "Idraak App Lock enabled. Owner Voice is required to reopen Idraak. Keep Android device security enabled."
+                    status.text = "Idraak App Lock enabled. Owner Voice opens Idraak; Android device PIN, pattern, or password is the recovery option."
                     text = "DISABLE IDRAAK APP LOCK"
+                } else if (!manager.hasDeviceCredentialFallback()) {
+                    status.text = "पहले Android फोन में सुरक्षित PIN, Pattern या Password lock चालू करें। इसके बिना App Lock की सुरक्षित recovery उपलब्ध नहीं होगी।"
                 } else {
                     status.text = "पहले Settings में Owner Voice Profile enroll करें। बिना Owner profile के App Lock चालू नहीं होगा।"
                 }
