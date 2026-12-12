@@ -14,6 +14,13 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import java.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 
 class ReminderReceiver : BroadcastReceiver() {
     companion object {
@@ -23,6 +30,7 @@ class ReminderReceiver : BroadcastReceiver() {
         private const val PREFS = "idraak_reminders"
         private const val RECORDS = "scheduled"
         private const val MAX_REMINDER_LENGTH = 500
+        private const val REMINDER_KEY_ALIAS = "idraak_reminder_messages_v1"
 
         @Synchronized
         fun schedule(context: Context, triggerAtMillis: Long, message: String) {
@@ -43,9 +51,8 @@ class ReminderReceiver : BroadcastReceiver() {
                 val id = ReminderIdPolicy.nextId(records) {
                     java.util.UUID.randomUUID().hashCode() and Int.MAX_VALUE
                 }
-                val encoded = Base64.getUrlEncoder().withoutPadding()
-                    .encodeToString(cleanMessage.toByteArray(Charsets.UTF_8))
-                records.add("$id|$triggerAtMillis|$encoded")
+                val encryptedMessage = encryptStoredMessage(cleanMessage)
+                records.add("$id|$triggerAtMillis|$encryptedMessage")
                 prefs.edit().putStringSet(RECORDS, records).apply()
                 scheduleStored(appContext, id, triggerAtMillis, cleanMessage)
             } catch (error: Exception) {
@@ -75,6 +82,7 @@ class ReminderReceiver : BroadcastReceiver() {
             val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val records = prefs.getStringSet(RECORDS, emptySet()).orEmpty().toList()
             val invalidRecords = mutableSetOf<String>()
+            val migratedRecords = mutableMapOf<String, String>()
 
             for (record in records) {
                 val parts = record.split("|", limit = 3)
@@ -95,12 +103,22 @@ class ReminderReceiver : BroadcastReceiver() {
                     IdraakDiagnostics.recordNonFatal(appContext, "reminders.restore_record", IllegalArgumentException("Invalid reminder time."))
                     continue
                 }
-                val message = try {
-                    String(Base64.getUrlDecoder().decode(parts[2]), Charsets.UTF_8)
+                val decoded = try {
+                    decodeStoredMessage(parts[2])
                 } catch (error: Exception) {
                     invalidRecords += record
                     IdraakDiagnostics.recordNonFatal(appContext, "reminders.restore_decode", error)
                     continue
+                }
+                val message = decoded.first
+                if (decoded.second) {
+                    // Migrate legacy Base64-only records to Android Keystore AES-GCM.
+                    try {
+                        migratedRecords[record] = "$id|$trigger|${encryptStoredMessage(message)}"
+                    } catch (error: Exception) {
+                        IdraakDiagnostics.recordNonFatal(appContext, "reminders.migrate_encryption", error)
+                        continue
+                    }
                 }
                 if (message.isBlank() ||
                     message.length > MAX_REMINDER_LENGTH ||
@@ -118,18 +136,70 @@ class ReminderReceiver : BroadcastReceiver() {
                 }
             }
 
-            if (invalidRecords.isNotEmpty()) {
+            if (invalidRecords.isNotEmpty() || migratedRecords.isNotEmpty()) {
                 try {
-                    // Re-read before writing so reminders added while recovery was
-                    // running are preserved; remove only records proven malformed.
+                    // Re-read before writing so reminders added during recovery are preserved.
                     val latest = prefs.getStringSet(RECORDS, emptySet()).orEmpty()
-                    val remaining = latest.filterNot { it in invalidRecords }.toSet()
+                    val remaining = latest.filterNot { it in invalidRecords }
+                        .map { migratedRecords[it] ?: it }
+                        .toSet()
                     prefs.edit().putStringSet(RECORDS, remaining).apply()
-                    IdraakDiagnostics.recordEvent(appContext, "reminders.invalid_records_pruned")
+                    if (invalidRecords.isNotEmpty()) {
+                        IdraakDiagnostics.recordEvent(appContext, "reminders.invalid_records_pruned")
+                    }
+                    if (migratedRecords.isNotEmpty()) {
+                        IdraakDiagnostics.recordEvent(appContext, "reminders.legacy_records_encrypted")
+                    }
                 } catch (error: Exception) {
-                    IdraakDiagnostics.recordNonFatal(appContext, "reminders.prune_invalid_records", error)
+                    IdraakDiagnostics.recordNonFatal(appContext, "reminders.prune_or_migrate_records", error)
                 }
             }
+        }
+
+        private fun encryptStoredMessage(message: String): String {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, reminderEncryptionKey())
+            val iv = cipher.iv
+            require(iv.size in 12..16) { "Unexpected reminder encryption nonce." }
+            val encrypted = cipher.doFinal(message.toByteArray(Charsets.UTF_8))
+            val payload = byteArrayOf(iv.size.toByte()) + iv + encrypted
+            return "enc:" + Base64.getUrlEncoder().withoutPadding().encodeToString(payload)
+        }
+
+        /** Returns the message and whether the record used the legacy plaintext encoding. */
+        private fun decodeStoredMessage(value: String): Pair<String, Boolean> {
+            if (!value.startsWith("enc:")) {
+                val legacy = String(Base64.getUrlDecoder().decode(value), Charsets.UTF_8)
+                return legacy to true
+            }
+            val payload = Base64.getUrlDecoder().decode(value.removePrefix("enc:"))
+            require(payload.isNotEmpty()) { "Reminder encrypted record is empty." }
+            val ivLength = payload[0].toInt() and 0xff
+            require(ivLength in 12..16 && payload.size > 1 + ivLength + 16) {
+                "Reminder encrypted record header is invalid."
+            }
+            val iv = payload.copyOfRange(1, 1 + ivLength)
+            val encrypted = payload.copyOfRange(1 + ivLength, payload.size)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, reminderEncryptionKey(), GCMParameterSpec(128, iv))
+            return String(cipher.doFinal(encrypted), Charsets.UTF_8) to false
+        }
+
+        private fun reminderEncryptionKey(): SecretKey {
+            val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            (keyStore.getKey(REMINDER_KEY_ALIAS, null) as? SecretKey)?.let { return it }
+            val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+            generator.init(
+                KeyGenParameterSpec.Builder(
+                    REMINDER_KEY_ALIAS,
+                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+                )
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setRandomizedEncryptionRequired(true)
+                    .build()
+            )
+            return generator.generateKey()
         }
 
         private fun removeStored(context: Context, id: Int) {
@@ -195,7 +265,9 @@ class ReminderReceiver : BroadcastReceiver() {
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Idraak reminders", NotificationManager.IMPORTANCE_HIGH)
+            NotificationChannel(CHANNEL_ID, "Idraak reminders", NotificationManager.IMPORTANCE_HIGH).apply {
+                lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+            }
         )
         // Android may silently drop notifications when app notifications or this
         // channel are disabled. Keep the reminder persisted so it can be re-armed
@@ -221,6 +293,15 @@ class ReminderReceiver : BroadcastReceiver() {
             .setContentTitle("Idraak Reminder")
             .setContentText(message)
             .setStyle(Notification.BigTextStyle().bigText(message))
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(
+                Notification.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentTitle("Idraak Reminder")
+                    .setContentText("آپ کی ایک یاد دہانی ہے۔")
+                    .setVisibility(Notification.VISIBILITY_PUBLIC)
+                    .build()
+            )
             .setAutoCancel(true)
         if (contentIntent != null) builder.setContentIntent(contentIntent)
         try {
