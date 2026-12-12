@@ -348,23 +348,12 @@ class IdraakWakeWordService : Service() {
                             null
                         }
                         if (stopping.get()) return
-                        val ownerVerified = verificationAudio != null &&
-                            activeOwnerVerifier.verify(verificationAudio)
-                        if (!ownerVerified) {
-                            IdraakDiagnostics.recordEvent(
-                                applicationContext,
-                                "wake_phrase_rejected_owner_voice_mismatch"
-                            )
-                            updateNotification("Voice not verified. Idraak stayed silent.")
-                            commandHandoffStarted = true
-                            restartRequested.set(true)
-                            restartWakeWordListening()
-                            return
-                        }
-
+                        // Preserve any command words spoken immediately after the wake phrase.
+                        // The full utterance is checked against the owner profile inside
+                        // OnDeviceVoiceController before Whisper receives it.
                         commandHandoffStarted = true
                         conversationalCapture = true
-                        IdraakDiagnostics.recordEvent(applicationContext, "wake_word_owner_verified")
+                        IdraakDiagnostics.recordEvent(applicationContext, "wake_word_owner_check_pending")
                         IdraakDiagnostics.recordEvent(applicationContext, "wake_word_command_handoff_started")
                         try {
                             captureCommand(verificationAudio)
@@ -500,7 +489,21 @@ class IdraakWakeWordService : Service() {
                     }
                 }
             },
-            initialAudio = initialAudio
+            initialAudio = initialAudio,
+            onAudioCaptured = { samples ->
+                val verified = !stopping.get() &&
+                    (ownerVoiceVerifier?.verify(samples) ?: false)
+                if (!verified && !stopping.get()) {
+                    IdraakDiagnostics.recordEvent(
+                        applicationContext,
+                        "wake_phrase_rejected_owner_voice_mismatch"
+                    )
+                    updateNotification("Unknown voice. Command ignored.")
+                } else if (verified) {
+                    IdraakDiagnostics.recordEvent(applicationContext, "wake_word_owner_verified")
+                }
+                verified
+            }
         )
         voiceController = controller
         IdraakDiagnostics.recordEvent(applicationContext, "voice_command_capture_started")
