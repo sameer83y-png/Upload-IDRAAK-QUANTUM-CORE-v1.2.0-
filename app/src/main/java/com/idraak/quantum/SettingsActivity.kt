@@ -279,7 +279,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             if (openFamilyManager) showFamilyVoiceManagerDialog()
         } else if (pendingFamilyManagerUnlock) {
             pendingFamilyManagerUnlock = false
-            if (com.idraak.quantum.core.AppLockManager(this).isEnabled()) {
+            if (com.idraak.quantum.core.AppLockManager(this).requiresOwnerAuthentication()) {
                 settingsAuthorized = false
                 showSettingsUnlockScreen()
             } else {
