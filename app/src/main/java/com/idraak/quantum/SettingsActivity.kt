@@ -53,6 +53,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
     private var settingsAuthorized = false
     private var reauthenticationRequired = false
     private var settingsLockStatusView: TextView? = null
+    private var pendingFamilyManagerUnlock = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -235,7 +236,19 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         if (resultCode == Activity.RESULT_OK) {
             settingsLockStatusView = null
             settingsAuthorized = true
+            val openFamilyManager = pendingFamilyManagerUnlock
+            pendingFamilyManagerUnlock = false
             render()
+            if (openFamilyManager) showFamilyVoiceManagerDialog()
+        } else if (pendingFamilyManagerUnlock) {
+            pendingFamilyManagerUnlock = false
+            if (com.idraak.quantum.core.AppLockManager(this).isEnabled()) {
+                settingsAuthorized = false
+                showSettingsUnlockScreen()
+            } else {
+                settingsAuthorized = true
+                render()
+            }
         } else {
             settingsLockStatusView?.text = "Device Lock تصدیق مکمل نہیں ہوئی۔ Settings لاک ہیں۔"
         }
@@ -243,6 +256,36 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
 
 
     private fun showFamilyVoiceManager() {
+        pendingFamilyManagerUnlock = true
+        setContentView(
+            AppLockGateView(
+                this,
+                "VERIFY OWNER TO MANAGE FAMILY",
+                onUnlocked = {
+                    pendingFamilyManagerUnlock = false
+                    settingsAuthorized = true
+                    reauthenticationRequired = false
+                    render()
+                    showFamilyVoiceManagerDialog()
+                },
+                onDeviceCredentialRequested = { intent ->
+                    pendingFamilyManagerUnlock = true
+                    try {
+                        startActivityForResult(intent, REQUEST_DEVICE_CREDENTIAL)
+                    } catch (error: Exception) {
+                        pendingFamilyManagerUnlock = false
+                        throw error
+                    }
+                },
+                onBack = {
+                    pendingFamilyManagerUnlock = false
+                    render()
+                }
+            )
+        )
+    }
+
+    private fun showFamilyVoiceManagerDialog() {
         if (!settingsAuthorized) return
         val verifier = OwnerVoiceVerifier(applicationContext)
         val members = try {

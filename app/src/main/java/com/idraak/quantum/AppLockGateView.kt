@@ -23,7 +23,8 @@ class AppLockGateView(
     private val activity: FragmentActivity,
     heading: String,
     private val onUnlocked: () -> Unit,
-    private val onDeviceCredentialRequested: (Intent) -> Unit
+    private val onDeviceCredentialRequested: (Intent) -> Unit,
+    private val onBack: (() -> Unit)? = null
 ) : LinearLayout(activity) {
     private val status = TextView(activity)
     private val voiceButton = Button(activity)
@@ -88,7 +89,7 @@ class AppLockGateView(
 
         addView(Button(activity).apply {
             text = "BACK"
-            setOnClickListener { activity.finish() }
+            setOnClickListener { onBack?.invoke() ?: activity.finish() }
         }, match().apply { topMargin = dp(16) })
     }
 
