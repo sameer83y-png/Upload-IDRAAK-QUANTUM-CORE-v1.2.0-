@@ -40,6 +40,19 @@ class AccessibilityActionPolicyTest {
     }
 
     @Test
+    fun genericProceedAndAcceptButtonsRequireConfirmation() {
+        listOf("Continue", "Next", "Done", "OK", "Okay", "Yes", "Agree", "Sign in", "Proceed").forEach {
+            assertTrue("$it should require confirmation", AccessibilityActionPolicy.requiresConfirmation(it))
+        }
+        listOf("آگے", "جاری رکھو", "ہاں", "قبول کرو").forEach {
+            assertTrue("$it should require confirmation", AccessibilityActionPolicy.requiresConfirmation(it))
+        }
+        listOf("आगे", "जारी रखो", "हाँ", "स्वीकार करो").forEach {
+            assertTrue("$it should require confirmation", AccessibilityActionPolicy.requiresConfirmation(it))
+        }
+    }
+
+    @Test
     fun blankTargetDoesNotRequireConfirmation() {
         assertFalse(AccessibilityActionPolicy.requiresConfirmation("   "))
     }
