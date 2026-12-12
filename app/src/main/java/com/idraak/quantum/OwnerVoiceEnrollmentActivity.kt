@@ -1,7 +1,6 @@
 package com.idraak.quantum
 
 import android.Manifest
-import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -16,7 +15,7 @@ import com.idraak.quantum.core.IdraakWakeWordService
 import com.idraak.quantum.core.OwnerVoiceVerifier
 import java.util.concurrent.Executors
 
-class OwnerVoiceEnrollmentActivity : Activity() {
+class OwnerVoiceEnrollmentActivity : androidx.fragment.app.FragmentActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private lateinit var status: TextView
     private lateinit var recordButton: Button
@@ -26,6 +25,7 @@ class OwnerVoiceEnrollmentActivity : Activity() {
     private var wasBackgroundVoiceEnabled = false
     private var backgroundRestarted = false
     private var modelReady = false
+    private var ownerAuthorized = false
     @Volatile private var busy = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -36,6 +36,51 @@ class OwnerVoiceEnrollmentActivity : Activity() {
         getSharedPreferences("idraak_settings", MODE_PRIVATE)
             .edit().putBoolean("voice_background_enabled", false).apply()
 
+        if (com.idraak.quantum.core.OwnerVoiceProfileStore(this).hasProfile()) {
+            setContentView(
+                AppLockGateView(
+                    this,
+                    "VERIFY OWNER BEFORE VOICE UPDATE",
+                    onUnlocked = {
+                        ownerAuthorized = true
+                        renderEnrollmentScreen()
+                    },
+                    onDeviceCredentialRequested = { intent ->
+                        startActivityForResult(intent, AppLockGateView.REQUEST_DEVICE_CREDENTIAL)
+                    }
+                )
+            )
+        } else {
+            ownerAuthorized = true
+            renderEnrollmentScreen()
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != AppLockGateView.REQUEST_DEVICE_CREDENTIAL) return
+        if (resultCode == RESULT_OK) {
+            ownerAuthorized = true
+            renderEnrollmentScreen()
+        } else {
+            setContentView(
+                AppLockGateView(
+                    this,
+                    "VERIFY OWNER BEFORE VOICE UPDATE",
+                    onUnlocked = {
+                        ownerAuthorized = true
+                        renderEnrollmentScreen()
+                    },
+                    onDeviceCredentialRequested = { intent ->
+                        startActivityForResult(intent, AppLockGateView.REQUEST_DEVICE_CREDENTIAL)
+                    }
+                )
+            )
+        }
+    }
+
+    private fun renderEnrollmentScreen() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -92,6 +137,10 @@ class OwnerVoiceEnrollmentActivity : Activity() {
     }
 
     private fun recordNextSample() {
+        if (!ownerAuthorized) {
+            status.text = "Voice profile update سے پہلے Owner کی تصدیق ضروری ہے۔"
+            return
+        }
         if (busy || samples.size >= OwnerVoiceVerifier.REQUIRED_ENROLLMENT_SAMPLES) return
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED
@@ -159,7 +208,7 @@ class OwnerVoiceEnrollmentActivity : Activity() {
     }
 
     private fun saveProfile() {
-        if (busy || samples.size != OwnerVoiceVerifier.REQUIRED_ENROLLMENT_SAMPLES) return
+        if (!ownerAuthorized || busy || samples.size != OwnerVoiceVerifier.REQUIRED_ENROLLMENT_SAMPLES) return
         busy = true
         recordButton.isEnabled = false
         saveButton.isEnabled = false

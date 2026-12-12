@@ -242,6 +242,36 @@ class FamilyVoiceEnrollmentActivity : Activity() {
         worker.execute {
             try {
                 val active = verifier ?: OwnerVoiceVerifier(this).also { verifier = it }
+                val ownerCheck = try {
+                    active.verifyDetailed(
+                        OwnerVoiceVerifier.captureVerificationSample(applicationContext)
+                    )
+                } catch (error: Exception) {
+                    com.idraak.quantum.IdraakDiagnostics.recordNonFatal(
+                        applicationContext, "family_enrollment.final_owner_check", error
+                    )
+                    OwnerVoiceVerificationResult.UNAVAILABLE
+                }
+                if (ownerCheck != OwnerVoiceVerificationResult.MATCH) {
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        ownerAuthorized = false
+                        busy = false
+                        recordButton.isEnabled = false
+                        saveButton.isEnabled = true
+                        verifyOwnerButton.isEnabled = true
+                        status.text = when (ownerCheck) {
+                            OwnerVoiceVerificationResult.MISMATCH ->
+                                "Family profile محفوظ کرنے سے پہلے Owner کی دوبارہ تصدیق ضروری ہے۔ آواز میچ نہیں ہوئی۔"
+                            OwnerVoiceVerificationResult.INSUFFICIENT_AUDIO ->
+                                "Owner کی آواز واضح نہیں ملی۔ دوبارہ تصدیق کریں۔"
+                            OwnerVoiceVerificationResult.UNAVAILABLE ->
+                                "Owner verification دستیاب نہیں۔ Family profile محفوظ نہیں کیا گیا۔"
+                            OwnerVoiceVerificationResult.MATCH -> "Owner تصدیق ہو گیا۔"
+                        }
+                    }
+                    return@execute
+                }
                 active.enrollFamilyMember(
                     memberId,
                     displayName,
