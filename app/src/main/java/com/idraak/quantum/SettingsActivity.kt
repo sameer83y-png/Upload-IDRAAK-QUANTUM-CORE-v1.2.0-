@@ -156,10 +156,12 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                         verifier.release()
                     }
                     runOnUiThread {
-                        if (isFinishing || isDestroyed ||
-                            !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
-                        ) return@runOnUiThread
+                        if (isFinishing || isDestroyed) return@runOnUiThread
                         isEnabled = true
+                        if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                            status.text = "Settings پس منظر میں چلی گئی تھیں۔ واپس آ کر دوبارہ تصدیق کریں۔"
+                            return@runOnUiThread
+                        }
                         when (verification) {
                             com.idraak.quantum.core.OwnerVoiceVerificationResult.MATCH -> {
                                 settingsAuthorized = true

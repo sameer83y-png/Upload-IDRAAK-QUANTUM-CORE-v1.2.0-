@@ -128,10 +128,12 @@ class AppLockGateView(
                 verifier.release()
             }
             activity.runOnUiThread {
-                if (abandoned || activity.isFinishing || activity.isDestroyed ||
-                    !activity.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
-                ) return@runOnUiThread
+                if (abandoned || activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                 voiceButton.isEnabled = true
+                if (!activity.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                    status.text = "Idraak پس منظر میں چلا گیا تھا۔ واپس آ کر دوبارہ تصدیق کریں۔"
+                    return@runOnUiThread
+                }
                 when (result) {
                     OwnerVoiceVerificationResult.MATCH -> onUnlocked()
                     OwnerVoiceVerificationResult.MISMATCH ->

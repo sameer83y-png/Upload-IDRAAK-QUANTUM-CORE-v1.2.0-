@@ -219,10 +219,12 @@ class MainActivity : FragmentActivity() {
                         OwnerVoiceVerificationResult.UNAVAILABLE
                     }
                     runOnUiThread {
-                        if (isFinishing || isDestroyed ||
-                            !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
-                        ) return@runOnUiThread
+                        if (isFinishing || isDestroyed) return@runOnUiThread
                         isEnabled = true
+                        if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                            status.text = "Idraak پس منظر میں چلا گیا تھا۔ واپس آ کر دوبارہ تصدیق کریں۔"
+                            return@runOnUiThread
+                        }
                         when (verification) {
                             OwnerVoiceVerificationResult.MATCH -> initializeIdraak()
                             OwnerVoiceVerificationResult.MISMATCH -> status.text = "آواز Owner سے میچ نہیں ہوئی۔ Idraak لاک ہے۔"
