@@ -28,6 +28,8 @@ class OnDeviceVoiceController(
     private val workerActive = AtomicBoolean(false)
     private val destroyRequested = AtomicBoolean(false)
     private val recognizerLock = Any()
+    // Serializes AudioRecord start/stop/release so destroy() cannot race a late startRecording().
+    private val recorderLock = Any()
     private val modelManager = OfflineWhisperModelManager(appContext)
     @Volatile private var audioRecord: AudioRecord? = null
     @Volatile private var recognizer: OfflineRecognizer? = null
@@ -161,7 +163,7 @@ class OnDeviceVoiceController(
         )
         audioRecord = recorder
         if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-            releaseRecorder()
+            try { recorder.release() } catch (_: Exception) { }
             throw IllegalStateException("مائیکروفون شروع نہیں ہو سکا۔")
         }
         val audioEffects = VoiceAudioEffects.attach(
@@ -182,9 +184,18 @@ class OnDeviceVoiceController(
         val silenceLimit = SAMPLE_RATE * SILENCE_SECONDS
 
         try {
-            // Include startRecording() in the guarded section: some Android 9 audio
-            // drivers throw here, and the finally block must still release the recorder.
-            recorder.startRecording()
+            // Serialize start with destroy(). If the Activity/service was stopped while
+            // AudioRecord was being constructed, never start a microphone after that stop.
+            val started = synchronized(recorderLock) {
+                if (!running.get() || destroyRequested.get()) {
+                    false
+                } else {
+                    audioRecord = recorder
+                    recorder.startRecording()
+                    true
+                }
+            }
+            if (!started) return FloatArray(0)
             IdraakDiagnostics.recordEvent(appContext, "offline_voice_microphone_started")
             while (running.get() && totalSamples < SAMPLE_RATE * MAX_RECORD_SECONDS) {
                 // After a wake phrase, give the user a short window to begin speaking.
@@ -227,11 +238,12 @@ class OnDeviceVoiceController(
             }
         } finally {
             audioEffects.release()
-            try { recorder.stop() } catch (_: Exception) { }
-            try { recorder.release() } catch (error: Exception) {
-                IdraakDiagnostics.recordNonFatal(appContext, "voice.audio_recorder_cleanup", error)
-            } finally {
+            synchronized(recorderLock) {
                 if (audioRecord === recorder) audioRecord = null
+                try { recorder.stop() } catch (_: Exception) { }
+                try { recorder.release() } catch (error: Exception) {
+                    IdraakDiagnostics.recordNonFatal(appContext, "voice.audio_recorder_cleanup", error)
+                }
             }
         }
 
@@ -239,11 +251,13 @@ class OnDeviceVoiceController(
     }
 
     private fun releaseRecorder() {
-        val recorder = audioRecord
-        audioRecord = null
-        if (recorder != null) {
-            try { recorder.stop() } catch (_: Exception) { }
-            try { recorder.release() } catch (_: Exception) { }
+        synchronized(recorderLock) {
+            val recorder = audioRecord
+            audioRecord = null
+            if (recorder != null) {
+                try { recorder.stop() } catch (_: Exception) { }
+                try { recorder.release() } catch (_: Exception) { }
+            }
         }
     }
 
@@ -257,8 +271,12 @@ class OnDeviceVoiceController(
             // Native recognizer memory must not be released while the worker is using it.
             if (!workerActive.get()) releaseRecognizerLocked()
         }
-        // Wake a blocking read; the worker's finally block remains the sole owner of recorder release().
-        try { audioRecord?.stop() } catch (_: Exception) { }
+        // Wake a blocking read while holding the same lock used by startRecording().
+        // This prevents a stop that lands during AudioRecord construction from being
+        // followed by a late microphone start.
+        synchronized(recorderLock) {
+            try { audioRecord?.stop() } catch (_: Exception) { }
+        }
     }
 
     /** Must be called while holding recognizerLock. */
