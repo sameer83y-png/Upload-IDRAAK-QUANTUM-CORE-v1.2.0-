@@ -11,6 +11,21 @@ internal object VoiceBackgroundPolicy {
     /** A sticky Android service restart must not override an explicit user stop. */
     fun shouldAcceptServiceStart(enabled: Boolean): Boolean = enabled
 
+    /** Android 14+ forbids microphone foreground-service starts from BOOT_COMPLETED. */
+    fun shouldResumeAfterBoot(
+        apiLevel: Int,
+        enabled: Boolean,
+        microphoneGranted: Boolean,
+        ownerProfileAvailable: Boolean,
+        notificationPermissionRequired: Boolean,
+        notificationGranted: Boolean
+    ): Boolean =
+        apiLevel < 34 &&
+            enabled &&
+            microphoneGranted &&
+            ownerProfileAvailable &&
+            (!notificationPermissionRequired || notificationGranted)
+
     fun shouldAutoStart(
         enabled: Boolean,
         unlocked: Boolean,

@@ -156,7 +156,19 @@ class ReminderReceiver : BroadcastReceiver() {
             val voiceEnabled = preferences.getBoolean("voice_background_enabled", false)
             val microphoneGranted =
                 context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P && voiceEnabled && microphoneGranted) {
+            val ownerProfileAvailable = OwnerVoiceProfileStore(context).hasProfile()
+            val notificationPermissionRequired = Build.VERSION.SDK_INT >= 33
+            val notificationGranted = !notificationPermissionRequired ||
+                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            if (VoiceBackgroundPolicy.shouldResumeAfterBoot(
+                    apiLevel = Build.VERSION.SDK_INT,
+                    enabled = voiceEnabled,
+                    microphoneGranted = microphoneGranted,
+                    ownerProfileAvailable = ownerProfileAvailable,
+                    notificationPermissionRequired = notificationPermissionRequired,
+                    notificationGranted = notificationGranted
+                )
+            ) {
                 try {
                     val serviceIntent = Intent(context, IdraakWakeWordService::class.java)
                         .setAction(IdraakWakeWordService.ACTION_START)

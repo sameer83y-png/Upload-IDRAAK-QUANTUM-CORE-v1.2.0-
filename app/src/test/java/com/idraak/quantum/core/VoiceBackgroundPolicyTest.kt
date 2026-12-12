@@ -140,6 +140,50 @@ class VoiceBackgroundPolicyTest {
     }
 
     @Test
+    fun bootResumeRequiresOptInProfilePermissionsAndPreAndroid14() {
+        assertTrue(
+            VoiceBackgroundPolicy.shouldResumeAfterBoot(
+                apiLevel = 28,
+                enabled = true,
+                microphoneGranted = true,
+                ownerProfileAvailable = true,
+                notificationPermissionRequired = false,
+                notificationGranted = false
+            )
+        )
+        assertFalse(
+            VoiceBackgroundPolicy.shouldResumeAfterBoot(
+                apiLevel = 34,
+                enabled = true,
+                microphoneGranted = true,
+                ownerProfileAvailable = true,
+                notificationPermissionRequired = false,
+                notificationGranted = false
+            )
+        )
+        assertFalse(
+            VoiceBackgroundPolicy.shouldResumeAfterBoot(
+                apiLevel = 28,
+                enabled = true,
+                microphoneGranted = true,
+                ownerProfileAvailable = false,
+                notificationPermissionRequired = false,
+                notificationGranted = false
+            )
+        )
+        assertFalse(
+            VoiceBackgroundPolicy.shouldResumeAfterBoot(
+                apiLevel = 33,
+                enabled = true,
+                microphoneGranted = true,
+                ownerProfileAvailable = true,
+                notificationPermissionRequired = true,
+                notificationGranted = false
+            )
+        )
+    }
+
+    @Test
     fun missingAndroid13NotificationPermissionBlocksOnlyWhenRequired() {
         assertFalse(
             VoiceBackgroundPolicy.shouldAutoStart(
