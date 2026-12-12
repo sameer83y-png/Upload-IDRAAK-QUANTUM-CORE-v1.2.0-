@@ -66,6 +66,7 @@ class MainActivity : FragmentActivity() {
     private lateinit var commandInput: EditText
     private var voiceController: OnDeviceVoiceController? = null
     private val ownerVoiceVerifier by lazy { OwnerVoiceVerifier(applicationContext) }
+    @Volatile private var activeVoiceFamilyMemberName: String? = null
     private var launcherSurface: HomeLauncherView? = null
     private var speechOutput: TextToSpeech? = null
     private var speechOutputReady = false
@@ -328,19 +329,36 @@ class MainActivity : FragmentActivity() {
             // Whisper receives manual-capture audio or any command can execute.
             onAudioCaptured = { samples ->
                 when (ownerVoiceVerifier.verifyDetailed(samples)) {
-                    OwnerVoiceVerificationResult.MATCH -> true
+                    OwnerVoiceVerificationResult.MATCH -> {
+                        activeVoiceFamilyMemberName = null
+                        true
+                    }
                     OwnerVoiceVerificationResult.MISMATCH -> {
-                        showManualVoiceGateStatus("آواز آنر سے میچ نہیں ہوئی۔ کمانڈ نہیں چلایا گیا۔")
-                        IdraakDiagnostics.recordEvent(applicationContext, "manual_voice_owner_mismatch")
-                        false
+                        val familyMember = try { ownerVoiceVerifier.identifyFamilyMember(samples) }
+                        catch (error: Exception) {
+                            IdraakDiagnostics.recordNonFatal(applicationContext, "manual_voice.family_identification", error)
+                            null
+                        }
+                        if (familyMember != null) {
+                            activeVoiceFamilyMemberName = familyMember.displayName
+                            IdraakDiagnostics.recordEvent(applicationContext, "manual_voice_family_member_verified")
+                            true
+                        } else {
+                            activeVoiceFamilyMemberName = null
+                            showManualVoiceGateStatus("آواز Owner یا رجسٹرڈ Family Member سے میچ نہیں ہوئی۔")
+                            IdraakDiagnostics.recordEvent(applicationContext, "manual_voice_unknown_speaker")
+                            false
+                        }
                     }
                     OwnerVoiceVerificationResult.INSUFFICIENT_AUDIO -> {
+                        activeVoiceFamilyMemberName = null
                         showManualVoiceGateStatus("آواز واضح نہیں تھی۔ دوبارہ صاف بولیں۔")
                         IdraakDiagnostics.recordEvent(applicationContext, "manual_voice_owner_audio_insufficient")
                         false
                     }
                     OwnerVoiceVerificationResult.UNAVAILABLE -> {
-                        showManualVoiceGateStatus("Owner Voice सेट नहीं है या जाँच उपलब्ध नहीं। पहले Settings में Owner Voice दर्ज करें।")
+                        activeVoiceFamilyMemberName = null
+                        showManualVoiceGateStatus("Voice verification دستیاب نہیں۔ پہلے Owner Voice درج کریں۔")
                         IdraakDiagnostics.recordEvent(applicationContext, "manual_voice_owner_verification_unavailable")
                         false
                     }
@@ -1300,14 +1318,16 @@ class MainActivity : FragmentActivity() {
             return
         }
 
-        val processor = IdraakCommandProcessor(applicationContext) { state, detail ->
+        val speakerName = activeVoiceFamilyMemberName
+        activeVoiceFamilyMemberName = null
+        val processor = IdraakCommandProcessor(applicationContext, { state, detail ->
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) {
                     responseHudState = state
                     launcherSurface?.setState(state, detail)
                 }
             }
-        }
+        }, speakerName)
         val processed = try {
             processor.process(command)
         } catch (error: Exception) {

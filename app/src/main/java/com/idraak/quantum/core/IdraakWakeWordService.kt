@@ -46,6 +46,7 @@ class IdraakWakeWordService : Service() {
     @Volatile private var wakeStream: com.k2fsa.sherpa.onnx.OnlineStream? = null
     @Volatile private var voiceController: OnDeviceVoiceController? = null
     @Volatile private var ownerVoiceVerifier: OwnerVoiceVerifier? = null
+    @Volatile private var activeFamilySpeakerName: String? = null
     @Volatile private var conversationalCapture = false
     @Volatile private var commandDetectedInCapture = false
     private var tts: TextToSpeech? = null
@@ -502,31 +503,42 @@ class IdraakWakeWordService : Service() {
                 }
                 when (verification) {
                     OwnerVoiceVerificationResult.MATCH -> {
+                        activeFamilySpeakerName = null
                         IdraakDiagnostics.recordEvent(applicationContext, "wake_word_owner_verified")
+                        true
                     }
                     OwnerVoiceVerificationResult.MISMATCH -> {
-                        IdraakDiagnostics.recordEvent(
-                            applicationContext,
-                            "wake_phrase_rejected_owner_voice_mismatch"
-                        )
-                        notifyOwnerVoiceMismatch()
+                        val familyMember = try {
+                            ownerVoiceVerifier?.identifyFamilyMember(samples)
+                        } catch (error: Exception) {
+                            IdraakDiagnostics.recordNonFatal(applicationContext, "voice.family_identification", error)
+                            null
+                        }
+                        if (familyMember != null) {
+                            activeFamilySpeakerName = familyMember.displayName
+                            IdraakDiagnostics.recordEvent(applicationContext, "wake_word_family_member_verified")
+                            updateNotification("Family member recognized: ${familyMember.displayName}.")
+                            true
+                        } else {
+                            activeFamilySpeakerName = null
+                            IdraakDiagnostics.recordEvent(applicationContext, "wake_phrase_rejected_unknown_speaker")
+                            updateNotification("Unknown speaker. Voice command blocked.")
+                            false
+                        }
                     }
                     OwnerVoiceVerificationResult.INSUFFICIENT_AUDIO -> {
-                        IdraakDiagnostics.recordEvent(
-                            applicationContext,
-                            "wake_phrase_owner_check_insufficient_audio"
-                        )
+                        activeFamilySpeakerName = null
+                        IdraakDiagnostics.recordEvent(applicationContext, "wake_phrase_owner_check_insufficient_audio")
                         updateNotification("آواز واضح نہیں ملی۔ دوبارہ بولیں۔")
+                        false
                     }
                     OwnerVoiceVerificationResult.UNAVAILABLE -> {
-                        IdraakDiagnostics.recordEvent(
-                            applicationContext,
-                            "wake_phrase_owner_check_unavailable"
-                        )
-                        updateNotification("Owner voice check unavailable. Command blocked.")
+                        activeFamilySpeakerName = null
+                        IdraakDiagnostics.recordEvent(applicationContext, "wake_phrase_owner_check_unavailable")
+                        updateNotification("Voice verification unavailable. Command blocked.")
+                        false
                     }
                 }
-                verification == OwnerVoiceVerificationResult.MATCH
             }
         )
         voiceController = controller
@@ -557,10 +569,14 @@ class IdraakWakeWordService : Service() {
     private fun processRecognizedCommand(text: String) {
         if (text.isBlank() || stopping.get()) return
 
+        val speakerName = activeFamilySpeakerName
+        activeFamilySpeakerName = null
         val processor = try {
-            IdraakCommandProcessor(applicationContext) { state, _ ->
-                if (state == "executing") announceExecutionProgress()
-            }
+            IdraakCommandProcessor(
+                applicationContext,
+                { state, _ -> if (state == "executing") announceExecutionProgress() },
+                speakerName
+            )
         } catch (error: Exception) {
             IdraakDiagnostics.recordNonFatal(applicationContext, "voice.processor_initialization", error)
             if (!stopping.get()) {

@@ -31,7 +31,7 @@ class FamilyVoiceEnrollmentActivity : Activity() {
     private val samples = mutableListOf<FloatArray>()
     private var verifier: OwnerVoiceVerifier? = null
     private var modelReady = false
-    private var busy = false
+    @Volatile private var busy = false
     private var wasBackgroundVoiceEnabled = false
     private var backgroundRestarted = false
     private val memberId = UUID.randomUUID().toString()

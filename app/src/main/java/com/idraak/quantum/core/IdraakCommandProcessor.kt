@@ -16,7 +16,8 @@ data class IdraakProcessingResult(
  */
 class IdraakCommandProcessor(
     context: Context,
-    private val onExecutionState: ((String, String) -> Unit)? = null
+    private val onExecutionState: ((String, String) -> Unit)? = null,
+    private val familyMemberName: String? = null
 ) {
     private val appContext = context.applicationContext
     private val commandEngine = OfflineCommandEngine()
@@ -29,6 +30,12 @@ class IdraakCommandProcessor(
 
     fun process(rawCommand: String): IdraakProcessingResult {
         val command = rawCommand.trim()
+        if (!familyMemberName.isNullOrBlank() && !FamilyVoiceCommandPolicy.isAllowed(command)) {
+            return IdraakProcessingResult(
+                true,
+                "${familyMemberName} کے لیے یہ کام اجازت میں شامل نہیں۔ Owner سے اجازت لیں۔"
+            )
+        }
         val sequence = CommandSequenceParser.parse(command)
         if (sequence != null && sequence.all { step ->
                 commandEngine.process(step).action != CommandAction.None
