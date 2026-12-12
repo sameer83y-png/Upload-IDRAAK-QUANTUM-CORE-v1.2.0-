@@ -3,29 +3,42 @@ package com.idraak.quantum.core
 import android.content.Context
 
 /**
- * Compatibility shim for older screen code.
- *
- * The separate Idraak app-password gate is intentionally disabled: the user
- * needs voice-first access and cannot reliably type on the damaged display.
- * Android's own lock screen and runtime permission prompts are unaffected.
+ * Idraak's in-app access gate. This is separate from Android's device lock.
+ * Owner voice enrollment is required before the gate can be enabled.
  */
 class AppLockManager(context: Context) {
-    private val preferences = context.applicationContext
-        .getSharedPreferences("idraak_app_lock", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val preferences = appContext.getSharedPreferences(
+        "idraak_app_lock",
+        Context.MODE_PRIVATE
+    )
 
-    init {
-        // Remove any previously saved app-password verifier so it cannot
-        // unexpectedly lock the user out after updating the app.
-        preferences.edit().clear().apply()
+    fun isEnabled(): Boolean =
+        preferences.getBoolean(KEY_OWNER_VOICE_LOCK_ENABLED, false)
+
+    /**
+     * Enable only after an Owner voice profile already exists on this device.
+     * The profile itself remains encrypted by OwnerVoiceProfileStore.
+     */
+    fun enableOwnerVoiceLock(): Boolean {
+        if (!OwnerVoiceProfileStore(appContext).hasProfile()) return false
+        return preferences.edit()
+            .putBoolean(KEY_OWNER_VOICE_LOCK_ENABLED, true)
+            .commit()
     }
 
-    fun isEnabled(): Boolean = false
+    fun disable() {
+        preferences.edit()
+            .putBoolean(KEY_OWNER_VOICE_LOCK_ENABLED, false)
+            .commit()
+    }
 
+    // Retained for compatibility with older screen code. Password unlock is
+    // intentionally not advertised or enabled by this voice-first lock.
     fun setPassword(password: CharArray): Boolean = false
-
     fun verify(password: CharArray): Boolean = false
 
-    fun disable() {
-        preferences.edit().clear().apply()
+    companion object {
+        private const val KEY_OWNER_VOICE_LOCK_ENABLED = "owner_voice_lock_enabled"
     }
 }

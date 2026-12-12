@@ -134,12 +134,11 @@ class MainActivity : FragmentActivity() {
         val preferences = getSharedPreferences("idraak_settings", MODE_PRIVATE)
         val background = preferences.getInt("background", Color.rgb(5, 10, 23))
         val accent = preferences.getInt("accent", Color.rgb(67, 218, 255))
-        val lockManager = com.idraak.quantum.core.AppLockManager(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(28), dp(32), dp(28), dp(32))
-            setBackgroundColor(Color.TRANSPARENT)
+            setBackgroundColor(background)
         }
         root.addView(TextView(this).apply {
             text = "IDRAAK LOCKED"
@@ -148,47 +147,52 @@ class MainActivity : FragmentActivity() {
             setTextColor(accent)
         }, matchWrap())
         root.addView(TextView(this).apply {
-            text = "اپنا ایپ پاس ورڈ درج کریں"
+            text = "Owner کی آواز سے Idraak کھولیں"
             textSize = 16f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             setPadding(dp(0), dp(16), dp(0), dp(18))
         }, matchWrap())
-        val passwordInput = EditText(this).apply {
-            hint = "App password"
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setSingleLine(true)
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            setBackgroundColor(Color.rgb(22, 34, 54))
-        }
-        root.addView(passwordInput, matchWrap())
         val status = TextView(this).apply {
-            text = ""
-            setTextColor(Color.rgb(255, 130, 130))
+            text = "واضح آواز میں دو سیکنڈ سے زیادہ بولیں۔"
+            setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
             setPadding(dp(0), dp(10), dp(0), dp(4))
         }
         root.addView(status, matchWrap())
         root.addView(Button(this).apply {
-            text = "UNLOCK WITH PASSWORD"
+            text = "UNLOCK WITH OWNER VOICE"
             setOnClickListener {
-                val entered = passwordInput.text.toString().toCharArray()
-                val valid = try { lockManager.verify(entered) }
-                finally { entered.fill('\u0000') }
-                if (valid) initializeIdraak()
-                else {
-                    passwordInput.text.clear()
-                    status.text = "پاس ورڈ درست نہیں۔ دوبارہ کوشش کریں۔"
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    status.text = "Owner Voice Unlock کے لیے Microphone permission درکار ہے۔"
+                    return@setOnClickListener
                 }
+                isEnabled = false
+                status.text = "Owner کی آواز چیک ہو رہی ہے…"
+                Thread({
+                    val verification = try {
+                        val audio = OwnerVoiceVerifier.captureVerificationSample(applicationContext)
+                        ownerVoiceVerifier.verifyDetailed(audio)
+                    } catch (error: Exception) {
+                        IdraakDiagnostics.recordNonFatal(applicationContext, "app_lock.owner_voice_capture", error)
+                        OwnerVoiceVerificationResult.UNAVAILABLE
+                    }
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        isEnabled = true
+                        when (verification) {
+                            OwnerVoiceVerificationResult.MATCH -> initializeIdraak()
+                            OwnerVoiceVerificationResult.MISMATCH -> status.text = "آواز Owner سے میچ نہیں ہوئی۔ Idraak لاک ہے۔"
+                            OwnerVoiceVerificationResult.INSUFFICIENT_AUDIO -> status.text = "آواز واضح نہیں ملی۔ دوبارہ کوشش کریں۔"
+                            OwnerVoiceVerificationResult.UNAVAILABLE -> status.text = "Voice verification دستیاب نہیں۔ Device biometric یا Owner profile چیک کریں۔"
+                        }
+                    }
+                }, "idraak-app-lock-voice").start()
             }
         }, matchWrap().apply { topMargin = dp(12) })
-
         if (preferences.getBoolean("face_unlock_enabled", false)) {
             root.addView(Button(this).apply {
-                text = "UNLOCK WITH FACE / DEVICE BIOMETRIC"
+                text = "UNLOCK WITH DEVICE BIOMETRIC"
                 setOnClickListener {
                     authenticateBiometric(
                         title = "Unlock Idraak",
@@ -199,22 +203,6 @@ class MainActivity : FragmentActivity() {
                 }
             }, matchWrap().apply { topMargin = dp(8) })
         }
-
-        root.addView(Button(this).apply {
-            text = "FORGOT PASSWORD? VERIFY & RESET"
-            setOnClickListener {
-                if (!preferences.getBoolean("face_unlock_enabled", false)) {
-                    status.text = "پہلے Settings میں Face / Biometric Unlock فعال کریں۔"
-                } else {
-                    authenticateBiometric(
-                        title = "Verify to reset password",
-                        subtitle = "After successful biometric verification, create a new password",
-                        onSuccess = { showPasswordResetDialog() },
-                        onError = { message -> status.text = message }
-                    )
-                }
-            }
-        }, matchWrap().apply { topMargin = dp(8) })
         setContentView(root)
     }
 

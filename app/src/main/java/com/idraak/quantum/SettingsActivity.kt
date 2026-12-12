@@ -106,45 +106,55 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             setTextColor(accent)
         }, matchWrap())
         root.addView(TextView(this).apply {
-            text = "نجی سیٹنگز کھولنے کے لیے اپنی شناخت کی تصدیق کریں"
+            text = "Owner کی آواز سے اپنی شناخت کی تصدیق کریں"
             textSize = 15f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             setPadding(dp(0), dp(16), dp(0), dp(18))
         }, matchWrap())
-        val passwordInput = EditText(this).apply {
-            hint = "App password"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setSingleLine(true)
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            setBackgroundColor(Color.rgb(22, 34, 54))
-        }
-        root.addView(passwordInput, matchWrap())
         val status = TextView(this).apply {
-            text = ""
-            setTextColor(Color.rgb(255, 130, 130))
+            text = "واضح آواز میں دو سیکنڈ سے زیادہ بولیں۔"
+            setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
             setPadding(dp(0), dp(10), dp(0), dp(4))
         }
         root.addView(status, matchWrap())
         root.addView(Button(this).apply {
-            text = "UNLOCK SETTINGS"
+            text = "VERIFY OWNER VOICE"
             setOnClickListener {
-                val entered = passwordInput.text.toString().toCharArray()
-                val valid = try { lockManager.verify(entered) }
-                finally { entered.fill('\u0000') }
-                if (valid) {
-                    settingsAuthorized = true
-                    render()
-                } else {
-                    passwordInput.text.clear()
-                    status.text = "پاس ورڈ درست نہیں۔ دوبارہ کوشش کریں۔"
+                if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    status.text = "Owner Voice کے لیے Microphone permission درکار ہے۔"
+                    return@setOnClickListener
                 }
+                isEnabled = false
+                status.text = "Owner کی آواز چیک ہو رہی ہے…"
+                Thread({
+                    val verifier = com.idraak.quantum.core.OwnerVoiceVerifier(applicationContext)
+                    val verification = try {
+                        val audio = com.idraak.quantum.core.OwnerVoiceVerifier.captureVerificationSample(applicationContext)
+                        verifier.verifyDetailed(audio)
+                    } catch (error: Exception) {
+                        com.idraak.quantum.IdraakDiagnostics.recordNonFatal(applicationContext, "settings_lock.owner_voice_capture", error)
+                        com.idraak.quantum.core.OwnerVoiceVerificationResult.UNAVAILABLE
+                    } finally {
+                        verifier.release()
+                    }
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        isEnabled = true
+                        when (verification) {
+                            com.idraak.quantum.core.OwnerVoiceVerificationResult.MATCH -> {
+                                settingsAuthorized = true
+                                render()
+                            }
+                            com.idraak.quantum.core.OwnerVoiceVerificationResult.MISMATCH -> status.text = "آواز Owner سے میچ نہیں ہوئی۔"
+                            com.idraak.quantum.core.OwnerVoiceVerificationResult.INSUFFICIENT_AUDIO -> status.text = "آواز واضح نہیں ملی۔ دوبارہ کوشش کریں۔"
+                            com.idraak.quantum.core.OwnerVoiceVerificationResult.UNAVAILABLE -> status.text = "Voice verification دستیاب نہیں۔ Device biometric یا Owner profile چیک کریں۔"
+                        }
+                    }
+                }, "idraak-settings-lock-voice").start()
             }
         }, matchWrap().apply { topMargin = dp(12) })
-
         if (preferences.getBoolean("face_unlock_enabled", false)) {
             root.addView(Button(this).apply {
                 text = "UNLOCK WITH DEVICE BIOMETRIC"
@@ -152,22 +162,17 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                     val availability = BiometricManager.from(this@SettingsActivity)
                         .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK)
                     if (availability != BiometricManager.BIOMETRIC_SUCCESS) {
-                        status.text = "اس فون میں biometric دستیاب نہیں۔ App password استعمال کریں۔"
+                        status.text = "اس فون میں biometric دستیاب نہیں۔"
                     } else {
                         val prompt = BiometricPrompt(
                             this@SettingsActivity,
                             mainExecutor,
                             object : BiometricPrompt.AuthenticationCallback() {
-                                override fun onAuthenticationSucceeded(
-                                    result: BiometricPrompt.AuthenticationResult
-                                ) {
+                                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                                     settingsAuthorized = true
                                     render()
                                 }
-                                override fun onAuthenticationError(
-                                    errorCode: Int,
-                                    errString: CharSequence
-                                ) {
+                                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                                     status.text = errString.toString()
                                 }
                                 override fun onAuthenticationFailed() {
@@ -178,7 +183,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                         val promptInfo = BiometricPrompt.PromptInfo.Builder()
                             .setTitle("Unlock Idraak Settings")
                             .setSubtitle("Use the biometric enrolled on this phone")
-                            .setNegativeButtonText("USE PASSWORD")
+                            .setNegativeButtonText("CANCEL")
                             .build()
                         prompt.authenticate(promptInfo)
                     }
@@ -535,12 +540,39 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             setTextColor(preferences.getInt("accent", Color.rgb(67, 218, 255)))
             setPadding(dp(0), dp(28), dp(0), dp(8))
         }, matchWrap())
-        root.addView(TextView(this).apply {
-            text = "Idraak's separate in-app password has been removed so you do not need to type it repeatedly. Android device security and Android permission approvals remain controlled by you."
+        val manager = com.idraak.quantum.core.AppLockManager(this)
+        val status = TextView(this).apply {
+            text = if (manager.isEnabled()) {
+                "Idraak App Lock is enabled. Owner Voice is required when reopening Idraak."
+            } else {
+                "Idraak App Lock is off. Enable it after Owner Voice enrollment to protect the app separately from Android's phone lock."
+            }
             textSize = 12f
             setTextColor(Color.LTGRAY)
             setPadding(dp(12), dp(10), dp(12), dp(12))
             setBackgroundColor(Color.rgb(22, 34, 54))
+        }
+        root.addView(status, matchWrap())
+        root.addView(Button(this).apply {
+            text = if (manager.isEnabled()) "DISABLE IDRAAK APP LOCK" else "ENABLE OWNER VOICE APP LOCK"
+            setOnClickListener {
+                if (manager.isEnabled()) {
+                    manager.disable()
+                    status.text = "Idraak App Lock is disabled. Android device security is unchanged."
+                    text = "ENABLE OWNER VOICE APP LOCK"
+                } else if (manager.enableOwnerVoiceLock()) {
+                    status.text = "Idraak App Lock enabled. Owner Voice is required to reopen Idraak. Keep Android device security enabled."
+                    text = "DISABLE IDRAAK APP LOCK"
+                } else {
+                    status.text = "पहले Settings में Owner Voice Profile enroll करें। बिना Owner profile के App Lock चालू नहीं होगा।"
+                }
+            }
+        }, matchWrap().apply { topMargin = dp(10) })
+        root.addView(TextView(this).apply {
+            text = "This lock protects Idraak only; it does not unlock or replace Android's device lock. Voice matching can be spoofed and is not strong authentication. Keep Android PIN/biometric protection enabled; sensitive device actions still require Android-approved confirmation."
+            textSize = 10f
+            setTextColor(Color.LTGRAY)
+            setPadding(dp(4), dp(8), dp(4), dp(10))
         }, matchWrap())
     }
 
