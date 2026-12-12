@@ -236,7 +236,9 @@ class OnDeviceVoiceController(
             }
             if (!started) return FloatArray(0)
             IdraakDiagnostics.recordEvent(appContext, "offline_voice_microphone_started")
-            while (running.get() && totalSamples < SAMPLE_RATE * MAX_RECORD_SECONDS &&\n                (!speechDetected || quietSamples < silenceLimit)\n            ) {
+            while (running.get() && totalSamples < SAMPLE_RATE * MAX_RECORD_SECONDS &&
+                (!speechDetected || quietSamples < silenceLimit)
+            ) {
                 // After a wake phrase, give the user a short window to begin speaking.
                 // If no speech starts, release the microphone and return to wake-word mode.
                 if (!speechDetected && totalSamples >= SAMPLE_RATE * NO_SPEECH_TIMEOUT_SECONDS) break
