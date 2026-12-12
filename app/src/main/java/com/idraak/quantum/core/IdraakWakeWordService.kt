@@ -44,6 +44,7 @@ class IdraakWakeWordService : Service() {
     @Volatile private var spotter: KeywordSpotter? = null
     @Volatile private var wakeStream: com.k2fsa.sherpa.onnx.OnlineStream? = null
     @Volatile private var voiceController: OnDeviceVoiceController? = null
+    @Volatile private var ownerVoiceVerifier: OwnerVoiceVerifier? = null
     @Volatile private var conversationalCapture = false
     @Volatile private var commandDetectedInCapture = false
     private var tts: TextToSpeech? = null
@@ -158,6 +159,13 @@ class IdraakWakeWordService : Service() {
             return START_NOT_STICKY
         }
         if (active) return START_STICKY
+        if (!OwnerVoiceProfileStore(this).hasProfile()) {
+            getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                .edit().putBoolean("voice_background_enabled", false).apply()
+            IdraakDiagnostics.recordEvent(applicationContext, "voice_service_start_blocked_owner_profile_missing")
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             getSharedPreferences("idraak_settings", MODE_PRIVATE)
                 .edit().putBoolean("voice_background_enabled", false).apply()
@@ -201,6 +209,13 @@ class IdraakWakeWordService : Service() {
         // owns the next listener restart. The old worker must not stop the service.
         var commandHandoffStarted = false
         try {
+            val activeOwnerVerifier = synchronized(this) {
+                ownerVoiceVerifier ?: OwnerVoiceVerifier(this).also { ownerVoiceVerifier = it }
+            }
+            activeOwnerVerifier.prepare()
+            if (!activeOwnerVerifier.isEnrolled()) {
+                throw IllegalStateException("Owner voice profile is not enrolled.")
+            }
             val modelManager = WakeWordModelManager(this)
             wakeWordModelManager = modelManager
             if (stopping.get()) {
@@ -318,11 +333,41 @@ class IdraakWakeWordService : Service() {
                         spotter = null
                         activeSpotter.release()
                         kws = null
+
+                        // A wake phrase alone never authorizes a command. Capture a short
+                        // voice sample, compare it with the encrypted owner profile, and
+                        // fail closed if the speaker is unknown or the sample is unclear.
+                        val verificationAudio = try {
+                            OwnerVoiceVerifier.captureVerificationSample(this)
+                        } catch (error: Exception) {
+                            IdraakDiagnostics.recordNonFatal(
+                                applicationContext,
+                                "voice.owner_verification_capture",
+                                error
+                            )
+                            null
+                        }
+                        if (stopping.get()) return
+                        val ownerVerified = verificationAudio != null &&
+                            activeOwnerVerifier.verify(verificationAudio)
+                        if (!ownerVerified) {
+                            IdraakDiagnostics.recordEvent(
+                                applicationContext,
+                                "wake_phrase_rejected_owner_voice_mismatch"
+                            )
+                            updateNotification("Voice not verified. Idraak stayed silent.")
+                            commandHandoffStarted = true
+                            restartRequested.set(true)
+                            restartWakeWordListening()
+                            return
+                        }
+
                         commandHandoffStarted = true
                         conversationalCapture = true
+                        IdraakDiagnostics.recordEvent(applicationContext, "wake_word_owner_verified")
                         IdraakDiagnostics.recordEvent(applicationContext, "wake_word_command_handoff_started")
                         try {
-                            captureCommand()
+                            captureCommand(verificationAudio)
                         } catch (error: Exception) {
                             commandHandoffStarted = false
                             throw error
@@ -428,7 +473,7 @@ class IdraakWakeWordService : Service() {
         try { stream.release() } catch (_: Exception) { }
     }
 
-    private fun captureCommand() {
+    private fun captureCommand(initialAudio: FloatArray? = null) {
         if (stopping.get()) return
         commandDetectedInCapture = false
         val controller = OnDeviceVoiceController(
@@ -454,7 +499,8 @@ class IdraakWakeWordService : Service() {
                         else restartWakeWordListening()
                     }
                 }
-            }
+            },
+            initialAudio = initialAudio
         )
         voiceController = controller
         IdraakDiagnostics.recordEvent(applicationContext, "voice_command_capture_started")
@@ -830,6 +876,9 @@ class IdraakWakeWordService : Service() {
         try { neuralTrack?.stop() } catch (_: Exception) { }
         neuralWorker.shutdownNow()
         if (neuralWorker.isTerminated) releaseNeuralEngine()
+        val verifier = ownerVoiceVerifier
+        ownerVoiceVerifier = null
+        verifier?.release()
         stopForeground(true)
         stopSelf()
     }
