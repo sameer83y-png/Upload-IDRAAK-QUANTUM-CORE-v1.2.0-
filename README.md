@@ -54,4 +54,4 @@ Crash, non-fatal component, suspected UI-stall, and supported Android process-ex
 Android controls app visibility, microphone access, notifications, background execution, and third-party UI access. Idraak uses supported Android intents and permissions; it does not silently send messages, place calls, or bypass system security. Reminder delivery can be delayed by Android battery-management policies, and notifications must be allowed.
 
 ## Build and verification
-The GitHub Actions workflow uses JDK 17 and Gradle 8.9. A manual workflow dispatch assembles the debug APK, runs JVM command tests, and uploads the APK artifact; a version tag starts the signed-release workflow.
+The GitHub Actions workflow uses JDK 17 and Gradle 8.9. It runs only after a manual workflow dispatch, assembles the debug APK, runs JVM command tests, and uploads the debug APK artifact. Tag pushes do not create signed builds or publish GitHub Releases.
