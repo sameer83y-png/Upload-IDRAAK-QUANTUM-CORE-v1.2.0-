@@ -25,14 +25,14 @@ internal class OwnerVoiceVerifier(context: Context) {
     fun prepare() {
         if (extractor != null) return
         val model = modelManager.prepare()
-        val config = SpeakerEmbeddingExtractorConfig.builder()
-            .setModel(model.absolutePath)
-            .setNumThreads(2)
-            .setDebug(false)
-            .setProvider("cpu")
-            .build()
-        extractor = SpeakerEmbeddingExtractor(config)
-        require(extractor?.getDim() == OwnerVoiceProfileStore.EMBEDDING_DIMENSION) {
+        val config = SpeakerEmbeddingExtractorConfig(
+            model = model.absolutePath,
+            numThreads = 2,
+            debug = false,
+            provider = "cpu"
+        )
+        extractor = SpeakerEmbeddingExtractor(config = config)
+        require(extractor?.dim() == OwnerVoiceProfileStore.EMBEDDING_DIMENSION) {
             "Owner voice model returned an unexpected embedding size."
         }
     }
