@@ -20,11 +20,14 @@ internal class OwnerVoiceVerifier(context: Context) {
     private val modelManager = OwnerVoiceModelManager(appContext)
     private val profileStore = OwnerVoiceProfileStore(appContext)
     @Volatile private var extractor: SpeakerEmbeddingExtractor? = null
+    @Volatile private var released = false
 
     @Synchronized
     fun prepare() {
+        check(!released) { "Owner voice verifier has been released." }
         if (extractor != null) return
         val model = modelManager.prepare()
+        check(!released) { "Owner voice verifier has been released." }
         val config = SpeakerEmbeddingExtractorConfig(
             model = model.absolutePath,
             numThreads = 2,
@@ -41,6 +44,7 @@ internal class OwnerVoiceVerifier(context: Context) {
 
     @Synchronized
     fun enroll(samples: List<FloatArray>) {
+        check(!released) { "Owner voice verifier has been released." }
         require(samples.size >= REQUIRED_ENROLLMENT_SAMPLES) {
             "Record all three voice samples before saving."
         }
@@ -58,6 +62,7 @@ internal class OwnerVoiceVerifier(context: Context) {
 
     @Synchronized
     fun verify(samples: FloatArray): Boolean {
+        if (released) return false
         val saved = try { profileStore.load() } catch (_: Exception) { null } ?: return false
         if (samples.size < MIN_VERIFICATION_SAMPLES || !hasSufficientSpeech(samples)) return false
         return try {
@@ -69,11 +74,13 @@ internal class OwnerVoiceVerifier(context: Context) {
         }
     }
 
-    @Synchronized
     fun release() {
-        val active = extractor
-        extractor = null
-        try { active?.release() } catch (_: Exception) { }
+        released = true
+        synchronized(this) {
+            val active = extractor
+            extractor = null
+            try { active?.release() } catch (_: Exception) { }
+        }
     }
 
     private fun computeEmbedding(samples: FloatArray): FloatArray {
