@@ -219,7 +219,9 @@ class MainActivity : FragmentActivity() {
                         OwnerVoiceVerificationResult.UNAVAILABLE
                     }
                     runOnUiThread {
-                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        if (isFinishing || isDestroyed ||
+                            !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+                        ) return@runOnUiThread
                         isEnabled = true
                         when (verification) {
                             OwnerVoiceVerificationResult.MATCH -> initializeIdraak()
@@ -308,8 +310,12 @@ class MainActivity : FragmentActivity() {
         val prompt = BiometricPrompt(this, executor, object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                 biometricPromptInProgress = false
-                lockOnReturn = false
-                onSuccess()
+                if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                    lockOnReturn = false
+                    onSuccess()
+                } else {
+                    onError("Unlock مکمل نہیں ہوا کیونکہ Idraak پس منظر میں چلا گیا تھا۔ دوبارہ تصدیق کریں۔")
+                }
             }
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                 biometricPromptInProgress = false

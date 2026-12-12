@@ -156,7 +156,9 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                         verifier.release()
                     }
                     runOnUiThread {
-                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        if (isFinishing || isDestroyed ||
+                            !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+                        ) return@runOnUiThread
                         isEnabled = true
                         when (verification) {
                             com.idraak.quantum.core.OwnerVoiceVerificationResult.MATCH -> {
@@ -190,6 +192,10 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                             mainExecutor,
                             object : BiometricPrompt.AuthenticationCallback() {
                                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                                    if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                                        status.text = "Unlock مکمل نہیں ہوا کیونکہ Settings پس منظر میں چلی گئی تھیں۔ دوبارہ تصدیق کریں۔"
+                                        return
+                                    }
                                     reauthenticationRequired = false
                                     settingsAuthorized = true
                                     render()

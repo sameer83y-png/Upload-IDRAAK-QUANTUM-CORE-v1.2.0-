@@ -128,7 +128,9 @@ class AppLockGateView(
                 verifier.release()
             }
             activity.runOnUiThread {
-                if (abandoned || activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                if (abandoned || activity.isFinishing || activity.isDestroyed ||
+                    !activity.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+                ) return@runOnUiThread
                 voiceButton.isEnabled = true
                 when (result) {
                     OwnerVoiceVerificationResult.MATCH -> onUnlocked()
@@ -149,8 +151,12 @@ class AppLockGateView(
             ContextCompat.getMainExecutor(activity),
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    if (!abandoned && !activity.isFinishing && !activity.isDestroyed) {
+                    if (!abandoned && !activity.isFinishing && !activity.isDestroyed &&
+                        activity.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+                    ) {
                         onUnlocked()
+                    } else {
+                        status.text = "Unlock مکمل نہیں ہوا کیونکہ Idraak پس منظر میں چلا گیا تھا۔ دوبارہ تصدیق کریں۔"
                     }
                 }
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
