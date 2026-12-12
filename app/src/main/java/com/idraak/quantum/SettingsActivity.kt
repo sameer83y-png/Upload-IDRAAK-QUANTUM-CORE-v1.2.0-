@@ -185,6 +185,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                             mainExecutor,
                             object : BiometricPrompt.AuthenticationCallback() {
                                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                                    reauthenticationRequired = false
                                     settingsAuthorized = true
                                     render()
                                 }
