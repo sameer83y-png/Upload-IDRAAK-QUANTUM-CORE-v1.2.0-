@@ -125,6 +125,21 @@ class VoiceBackgroundPolicyTest {
     }
 
     @Test
+    fun backgroundListeningRequiresAnEnrolledOwnerProfile() {
+        assertFalse(
+            VoiceBackgroundPolicy.shouldAutoStart(
+                enabled = true,
+                unlocked = true,
+                microphoneGranted = true,
+                microphonePrompted = true,
+                notificationPermissionRequired = false,
+                notificationGranted = false,
+                ownerProfileAvailable = false
+            )
+        )
+    }
+
+    @Test
     fun missingAndroid13NotificationPermissionBlocksOnlyWhenRequired() {
         assertFalse(
             VoiceBackgroundPolicy.shouldAutoStart(

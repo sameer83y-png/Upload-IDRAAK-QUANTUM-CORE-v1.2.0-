@@ -890,9 +890,9 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
 
         preferences.edit()
             .putBoolean("controller_setup_pending", false)
-            .putBoolean("voice_background_enabled", true)
-            .putBoolean("voice_microphone_prompted", true)
             .apply()
+        // Reuse the normal start path so Owner enrollment and all runtime checks
+        // are enforced consistently for both manual and guided setup.
         startBackgroundVoiceFromSettings()
         refreshControllerSetupStatus()
     }

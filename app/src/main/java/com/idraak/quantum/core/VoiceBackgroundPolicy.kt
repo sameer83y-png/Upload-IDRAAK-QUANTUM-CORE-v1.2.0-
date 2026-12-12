@@ -17,9 +17,11 @@ internal object VoiceBackgroundPolicy {
         microphoneGranted: Boolean,
         microphonePrompted: Boolean,
         notificationPermissionRequired: Boolean,
-        notificationGranted: Boolean
+        notificationGranted: Boolean,
+        ownerProfileAvailable: Boolean = true
     ): Boolean =
         enabled &&
+            ownerProfileAvailable &&
             unlocked &&
             (microphoneGranted || !microphonePrompted) &&
             (!notificationPermissionRequired || notificationGranted)

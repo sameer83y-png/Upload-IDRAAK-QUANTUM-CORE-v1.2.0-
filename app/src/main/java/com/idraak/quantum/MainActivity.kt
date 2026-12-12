@@ -1267,10 +1267,25 @@ class MainActivity : FragmentActivity() {
             notificationPermissionRequired = Build.VERSION.SDK_INT >= 33,
             notificationGranted = Build.VERSION.SDK_INT < 33 ||
                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
-                PackageManager.PERMISSION_GRANTED
+                PackageManager.PERMISSION_GRANTED,
+            ownerProfileAvailable = com.idraak.quantum.core.OwnerVoiceProfileStore(this).hasProfile()
         )
 
     private fun startBackgroundVoice() {
+        if (!com.idraak.quantum.core.OwnerVoiceProfileStore(this).hasProfile()) {
+            getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                .edit().putBoolean("voice_background_enabled", false).apply()
+            startBackgroundAfterPermission = false
+            AlertDialog.Builder(this)
+                .setTitle("OWNER VOICE REQUIRED")
+                .setMessage("Background voice commands stay disabled until your Owner Voice profile is enrolled.")
+                .setNegativeButton("CANCEL", null)
+                .setPositiveButton("ENROLL OWNER VOICE") { _, _ ->
+                    startActivity(Intent(this, OwnerVoiceEnrollmentActivity::class.java))
+                }
+                .show()
+            return
+        }
         // This method is called only by an explicit start request or an enabled auto-start path.
         // Persist intent before requesting permission so the grant callback can verify it.
         getSharedPreferences("idraak_settings", MODE_PRIVATE)
