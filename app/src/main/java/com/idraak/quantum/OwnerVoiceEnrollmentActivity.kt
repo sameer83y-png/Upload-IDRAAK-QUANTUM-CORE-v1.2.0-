@@ -208,9 +208,17 @@ class OwnerVoiceEnrollmentActivity : Activity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQUEST_MICROPHONE) {
-            recordButton.isEnabled =
-                grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
-            if (!recordButton.isEnabled) status.text = "Microphone permission ضروری ہے۔"
+            val granted = grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            // Keep the button available after denial so the user can retry the
+            // Android permission request instead of being trapped on this screen.
+            recordButton.isEnabled = !busy &&
+                samples.size < OwnerVoiceVerifier.REQUIRED_ENROLLMENT_SAMPLES
+            if (granted) {
+                status.text = "Microphone permission مل گئی۔ اب ریکارڈ بٹن دبائیں۔"
+            } else {
+                status.text = "Microphone permission ضروری ہے۔ دوبارہ کوشش کریں؛ اگر اجازت کا پیغام نہ آئے تو فون کی App Info میں Microphone اجازت آن کریں۔"
+            }
         }
     }
 
