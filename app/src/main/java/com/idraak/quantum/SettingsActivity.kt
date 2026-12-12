@@ -87,6 +87,9 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         ) {
             reauthenticationRequired = true
             settingsAuthorized = false
+            // Do not keep a background microphone owner alive while the locked
+            // Settings surface is away or an Owner verification screen is shown.
+            stopService(Intent(this, IdraakWakeWordService::class.java))
         }
         super.onStop()
     }
@@ -99,6 +102,8 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             render()
             return
         }
+        // Owner Voice must have exclusive microphone access on the lock screen.
+        stopService(Intent(this, IdraakWakeWordService::class.java))
         val background = preferences.getInt("background", Color.rgb(5, 10, 23))
         val accent = preferences.getInt("accent", Color.rgb(67, 218, 255))
         val root = LinearLayout(this).apply {
