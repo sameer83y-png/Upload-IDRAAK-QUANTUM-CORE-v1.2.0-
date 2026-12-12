@@ -42,6 +42,8 @@ jobs:
           curl --fail --location --retry 3 \
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/$MODEL_DIR.tar.bz2" \
             --output "$MODEL_ARCHIVE"
+          test "$(stat -c%s "$MODEL_ARCHIVE")" = "17626723"
+          echo "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a  $MODEL_ARCHIVE" | sha256sum --check --status
           tar -xjf "$MODEL_ARCHIVE" -C "$RUNNER_TEMP" "$MODEL_DIR/bpe.model" "$MODEL_DIR/tokens.txt"
           python -m unittest discover -s tools -p 'test_*.py' -v
           python tools/generate_wake_keywords.py \
