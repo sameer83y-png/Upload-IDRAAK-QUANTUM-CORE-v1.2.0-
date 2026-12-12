@@ -43,6 +43,8 @@ import com.idraak.quantum.core.ReminderPermissionRecovery
 import com.idraak.quantum.core.IdraakCommandProcessor
 import com.idraak.quantum.core.LauncherShortcutPolicy
 import com.idraak.quantum.core.VoiceBackgroundPolicy
+import com.idraak.quantum.core.OwnerVoiceVerifier
+import com.idraak.quantum.core.OwnerVoiceVerificationResult
 import java.util.concurrent.Executors
 import java.util.Locale
 import java.util.Calendar
@@ -63,6 +65,7 @@ class MainActivity : FragmentActivity() {
     private lateinit var responseView: TextView
     private lateinit var commandInput: EditText
     private var voiceController: OnDeviceVoiceController? = null
+    private val ownerVoiceVerifier by lazy { OwnerVoiceVerifier(applicationContext) }
     private var launcherSurface: HomeLauncherView? = null
     private var speechOutput: TextToSpeech? = null
     private var speechOutputReady = false
@@ -332,9 +335,40 @@ class MainActivity : FragmentActivity() {
                         launcherSurface?.setState(hudState, status)
                     }
                 }
+            },
+            // Apply the same owner-speaker gate used by background conversations before
+            // Whisper receives manual-capture audio or any command can execute.
+            onAudioCaptured = { samples ->
+                when (ownerVoiceVerifier.verifyDetailed(samples)) {
+                    OwnerVoiceVerificationResult.MATCH -> true
+                    OwnerVoiceVerificationResult.MISMATCH -> {
+                        showManualVoiceGateStatus("آواز آنر سے میچ نہیں ہوئی۔ کمانڈ نہیں چلایا گیا۔")
+                        IdraakDiagnostics.recordEvent(applicationContext, "manual_voice_owner_mismatch")
+                        false
+                    }
+                    OwnerVoiceVerificationResult.INSUFFICIENT_AUDIO -> {
+                        showManualVoiceGateStatus("آواز واضح نہیں تھی۔ دوبارہ صاف بولیں۔")
+                        IdraakDiagnostics.recordEvent(applicationContext, "manual_voice_owner_audio_insufficient")
+                        false
+                    }
+                    OwnerVoiceVerificationResult.UNAVAILABLE -> {
+                        showManualVoiceGateStatus("Owner Voice सेट नहीं है या जाँच उपलब्ध नहीं। पहले Settings में Owner Voice दर्ज करें।")
+                        IdraakDiagnostics.recordEvent(applicationContext, "manual_voice_owner_verification_unavailable")
+                        false
+                    }
+                }
             }
         )
         return controller
+    }
+
+    private fun showManualVoiceGateStatus(message: String) {
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed && !isLocked && ::responseView.isInitialized) {
+                responseView.text = message
+                launcherSurface?.setState("error", message)
+            }
+        }
     }
 
     private fun initializeIdraak() {
@@ -1665,6 +1699,7 @@ class MainActivity : FragmentActivity() {
     override fun onDestroy() {
         geminiExecutor.shutdownNow()
         voiceController?.destroy()
+        ownerVoiceVerifier.release()
         speechOutput?.stop()
         speechOutput?.shutdown()
         if (::responseView.isInitialized) {
