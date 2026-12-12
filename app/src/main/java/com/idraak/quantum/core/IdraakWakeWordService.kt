@@ -896,13 +896,15 @@ class IdraakWakeWordService : Service() {
         }
     }
 
-    private fun stopAssistant() {
+    private fun stopAssistant(clearPreference: Boolean = true) {
         if (!stopping.compareAndSet(false, true)) return
         active = false
         // The service is no longer available after this path (user stop, startup failure,
         // worker failure, or destruction). Keep Settings status aligned with reality.
-        getSharedPreferences("idraak_settings", MODE_PRIVATE)
-            .edit().putBoolean("voice_background_enabled", false).apply()
+        if (clearPreference) {
+            getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                .edit().putBoolean("voice_background_enabled", false).apply()
+        }
         IdraakDiagnostics.recordEvent(applicationContext, "voice_service_stopped")
         voiceController?.destroy()
         voiceController = null
@@ -1025,7 +1027,9 @@ class IdraakWakeWordService : Service() {
     }
 
     override fun onDestroy() {
-        stopAssistant()
+        // A normal system stop (including App Lock pausing the microphone) is not
+        // an explicit opt-out. Keep the user's background-listening preference.
+        stopAssistant(clearPreference = false)
         tts?.shutdown()
         tts = null
         if (neuralWorker.isTerminated) releaseNeuralEngine()

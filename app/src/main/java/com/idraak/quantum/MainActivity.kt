@@ -117,6 +117,9 @@ class MainActivity : FragmentActivity() {
         if (!isLocked && ::commandInput.isInitialized && voiceController == null) {
             voiceController = createVoiceController()
         }
+        // Re-arm an explicitly enabled background listener after Settings or a
+        // temporary private-screen flow has released the microphone.
+        if (!isLocked && shouldStartBackgroundVoice()) startBackgroundVoice()
     }
 
     override fun onStop() {
@@ -152,6 +155,9 @@ class MainActivity : FragmentActivity() {
 
     private fun showAppUnlockScreen() {
         isLocked = true
+        if (isBackgroundVoiceEnabled()) {
+            stopService(Intent(this, com.idraak.quantum.core.IdraakWakeWordService::class.java))
+        }
         voiceController?.destroy()
         voiceController = null
         speechOutput?.stop()

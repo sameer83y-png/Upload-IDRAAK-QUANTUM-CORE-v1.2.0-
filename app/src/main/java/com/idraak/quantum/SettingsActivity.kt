@@ -38,6 +38,7 @@ import com.idraak.quantum.core.ReminderPermissionRecovery
 import com.idraak.quantum.core.NotificationEventStore
 import com.idraak.quantum.core.NotificationAppAllowlist
 import com.idraak.quantum.core.OwnerVoiceVerifier
+import com.idraak.quantum.core.IdraakWakeWordService
 import com.idraak.quantum.core.FamilyVoicePermissions
 
 class SettingsActivity : androidx.fragment.app.FragmentActivity() {
@@ -257,6 +258,9 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
 
     private fun showFamilyVoiceManager() {
         pendingFamilyManagerUnlock = true
+        // Owner Voice verification needs exclusive microphone access. Pause the
+        // opt-in wake-word service; MainActivity re-arms it when Settings closes.
+        stopService(Intent(this, IdraakWakeWordService::class.java))
         setContentView(
             AppLockGateView(
                 this,
@@ -732,7 +736,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             }
         }, matchWrap().apply { topMargin = dp(10) })
         root.addView(TextView(this).apply {
-            text = "This lock protects Idraak only; it does not unlock or replace Android's device lock. Voice matching can be spoofed and is not strong authentication. Keep Android PIN/biometric protection enabled; sensitive device actions still require Android-approved confirmation."
+            text = "This lock protects Idraak only; it does not unlock or replace Android's device lock. Voice matching can be spoofed and is not strong authentication. Keep Android PIN/biometric protection enabled. If background voice is enabled, it pauses while the app is locked and resumes after Owner unlocks. Sensitive device actions still require Android-approved confirmation."
             textSize = 10f
             setTextColor(Color.LTGRAY)
             setPadding(dp(4), dp(8), dp(4), dp(10))
