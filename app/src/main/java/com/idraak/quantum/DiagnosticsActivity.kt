@@ -40,6 +40,7 @@ class DiagnosticsActivity : FragmentActivity() {
 
     override fun onStop() {
         if (diagnosticsAuthorized &&
+            !deviceCredentialInProgress &&
             !isFinishing &&
             com.idraak.quantum.core.AppLockManager(this).requiresOwnerAuthentication()
         ) {

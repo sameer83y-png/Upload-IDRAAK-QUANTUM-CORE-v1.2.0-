@@ -46,7 +46,8 @@ class OfflineUrduNeuralVoiceActivity : FragmentActivity() {
     }
 
     override fun onStop() {
-        if (screenAuthorized && !isFinishing && com.idraak.quantum.core.AppLockManager(this).requiresOwnerAuthentication()) {
+        if (screenAuthorized && !deviceCredentialInProgress && !isFinishing &&
+            com.idraak.quantum.core.AppLockManager(this).requiresOwnerAuthentication()) {
             reauthenticationRequired = true
             screenAuthorized = false
         }
