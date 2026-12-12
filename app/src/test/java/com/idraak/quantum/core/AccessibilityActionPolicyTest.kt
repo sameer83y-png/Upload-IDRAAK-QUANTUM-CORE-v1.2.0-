@@ -7,20 +7,20 @@ import org.junit.Test
 class AccessibilityActionPolicyTest {
     @Test
     fun consequentialEnglishActionsRequireConfirmation() {
-        listOf("Subscribe", "Send message", "Post", "Delete", "Remove", "Block", "Report", "Buy", "Purchase", "Unsubscribe")
+        listOf("Subscribe", "Send message", "Post", "Delete", "Remove", "Block", "Report", "Buy", "Purchase", "Unsubscribe", "Submit", "Confirm", "Approve", "Transfer", "Checkout", "Save")
             .forEach { assertTrue("$it should require confirmation", AccessibilityActionPolicy.requiresConfirmation(it)) }
     }
 
     @Test
     fun consequentialUrduActionsRequireConfirmation() {
-        listOf("سبسکرائب کرو", "پیغام بھیج", "شائع کرو", "حذف کرو", "مٹاؤ", "خرید", "ادائیگی", "بلاک", "رپورٹ").forEach {
+        listOf("سبسکرائب کرو", "پیغام بھیج", "شائع کرو", "حذف کرو", "مٹاؤ", "خرید", "ادائیگی", "بلاک", "رپورٹ", "رقم منتقل", "تصدیق", "محفوظ کرو").forEach {
             assertTrue("$it should require confirmation", AccessibilityActionPolicy.requiresConfirmation(it))
         }
     }
 
     @Test
     fun consequentialHindiActionsRequireConfirmation() {
-        listOf("सब्सक्राइब करो", "भेजो", "पोस्ट", "हटाओ", "डिलीट", "खरीद", "भुगतान", "ब्लॉक", "रिपोर्ट").forEach {
+        listOf("सब्सक्राइब करो", "भेजो", "पोस्ट", "हटाओ", "डिलीट", "खरीद", "भुगतान", "ब्लॉक", "रिपोर्ट", "पुष्टि", "मंजूर", "रकम जमा").forEach {
             assertTrue("$it should require confirmation", AccessibilityActionPolicy.requiresConfirmation(it))
         }
     }
