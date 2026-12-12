@@ -246,7 +246,7 @@ class WakeWordModelManager(context: Context) {
             .use { it.readText() }
         val generated = WakePhraseTokenPolicy.normalizeKeywordLine(generatedAsset)
             ?: throw IllegalStateException(
-                "Idraak wake phrase must contain exactly one non-empty line of BPE tokens."
+                "Idraak wake phrase list must contain at least one valid BPE keyword line."
             )
 
         val tokensFile = File(modelDir, "tokens.txt")
@@ -302,27 +302,30 @@ class WakeWordModelManager(context: Context) {
 
 internal object WakePhraseTokenPolicy {
     /**
-     * Sherpa expects one non-empty line of space-separated BPE tokens.
-     * Reject empty or multi-line input before it reaches native stream creation.
+     * Sherpa accepts one BPE keyword per line. Normalize all non-empty lines
+     * while rejecting malformed tokens before native stream creation.
      */
     fun normalizeKeywordLine(content: String): String? {
         val lines = content.lineSequence()
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .toList()
-        if (lines.size != 1) return null
-        val tokens = lines.single().split(Regex("\\s+"))
-        if (tokens.isEmpty() || tokens.any { it.isBlank() || it.contains('/') }) return null
-        return tokens.joinToString(" ")
+        if (lines.isEmpty()) return null
+        val normalized = lines.map { line ->
+            val tokens = line.split(Regex("\\s+"))
+            if (tokens.isEmpty() || tokens.any { it.isBlank() || it.contains('/') }) return null
+            tokens.joinToString(" ")
+        }.distinct()
+        return normalized.joinToString("\n")
     }
 
     fun missingTokens(keywordLine: String, vocabulary: Set<String>): List<String> =
-        keywordLine.trim()
-            .split(Regex("\\s+"))
+        keywordLine.lineSequence()
+            .flatMap { it.trim().split(Regex("\\s+")).asSequence() }
             .filter { it.isNotBlank() && it !in vocabulary }
             .distinct()
+            .toList()
 }
-
 
 /** Native Sherpa handles must be non-zero before their Kotlin wrappers are used. */
 internal object WakeWordNativeHandlePolicy {
