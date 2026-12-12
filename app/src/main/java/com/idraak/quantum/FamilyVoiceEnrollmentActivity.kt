@@ -226,6 +226,15 @@ class FamilyVoiceEnrollmentActivity : Activity() {
 
     private fun saveProfile() {
         if (busy || !ownerAuthorized || !consent.isChecked || samples.size != OwnerVoiceVerifier.REQUIRED_ENROLLMENT_SAMPLES) return
+        // Read Android views on the main thread. The worker must receive immutable
+        // values rather than touching EditText from a background thread.
+        val displayName = nameInput.text.toString().trim()
+        val relationship = relationInput.text.toString().trim()
+        if (displayName.isBlank() || relationship.isBlank()) {
+            status.text = "Family member کا نام اور رشتہ درج کریں۔"
+            return
+        }
+        val enrollmentSamples = samples.toList()
         busy = true
         recordButton.isEnabled = false
         saveButton.isEnabled = false
@@ -235,9 +244,9 @@ class FamilyVoiceEnrollmentActivity : Activity() {
                 val active = verifier ?: OwnerVoiceVerifier(this).also { verifier = it }
                 active.enrollFamilyMember(
                     memberId,
-                    nameInput.text.toString(),
-                    relationInput.text.toString(),
-                    samples.toList()
+                    displayName,
+                    relationship,
+                    enrollmentSamples
                 )
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
@@ -275,8 +284,10 @@ class FamilyVoiceEnrollmentActivity : Activity() {
             } else {
                 "Microphone permission ضروری ہے۔ فون کی App Info میں اجازت فعال کریں۔"
             }
-            recordButton.isEnabled = ownerAuthorized && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
-            verifyOwnerButton.isEnabled = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+            // Keep both controls retryable after denial. Their handlers re-check
+            // permission and request it again instead of trapping the user on this screen.
+            recordButton.isEnabled = ownerAuthorized && !busy
+            verifyOwnerButton.isEnabled = !busy
         }
     }
 
