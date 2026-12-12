@@ -213,6 +213,7 @@ class IdraakWakeWordService : Service() {
                 ownerVoiceVerifier ?: OwnerVoiceVerifier(this).also { ownerVoiceVerifier = it }
             }
             activeOwnerVerifier.prepare()
+            if (stopping.get()) return
             if (!activeOwnerVerifier.isEnrolled()) {
                 throw IllegalStateException("Owner voice profile is not enrolled.")
             }
@@ -881,7 +882,9 @@ class IdraakWakeWordService : Service() {
         if (neuralWorker.isTerminated) releaseNeuralEngine()
         val verifier = ownerVoiceVerifier
         ownerVoiceVerifier = null
-        verifier?.release()
+        if (verifier != null) {
+            Thread({ verifier.release() }, "idraak-owner-voice-release").start()
+        }
         stopForeground(true)
         stopSelf()
     }
