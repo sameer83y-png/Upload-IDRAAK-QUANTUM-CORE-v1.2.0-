@@ -79,7 +79,7 @@ class IdraakCommandProcessor(
                 val summary = buildString {
                     append("مرحلہ ").append(index + 1)
                     append(" پر اجازت ختم ہو گئی؛ باقی مراحل نہیں چلائے گئے۔")
-                    append("\\n").append(denial)
+                    append("\n").append(denial)
                 }
                 return IdraakProcessingResult(true, summary)
             }
