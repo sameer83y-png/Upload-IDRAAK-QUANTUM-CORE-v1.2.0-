@@ -267,15 +267,14 @@ class OnDeviceVoiceController(
         IdraakDiagnostics.recordEvent(appContext, "offline_voice_controller_destroy_requested")
         synchronized(recognizerLock) {
             destroyRequested.set(true)
-            running.set(false)
+            // Share the start/stop lock so a microphone cannot pass its start check
+            // concurrently with this explicit stop request.
+            synchronized(recorderLock) {
+                running.set(false)
+                try { audioRecord?.stop() } catch (_: Exception) { }
+            }
             // Native recognizer memory must not be released while the worker is using it.
             if (!workerActive.get()) releaseRecognizerLocked()
-        }
-        // Wake a blocking read while holding the same lock used by startRecording().
-        // This prevents a stop that lands during AudioRecord construction from being
-        // followed by a late microphone start.
-        synchronized(recorderLock) {
-            try { audioRecord?.stop() } catch (_: Exception) { }
         }
     }
 
