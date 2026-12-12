@@ -1,10 +1,7 @@
 name: Android Build
 
 on:
-  # Keep builds manual during the file-by-file audit. Restore branch/PR triggers
-  # only when the user explicitly asks to run the final build.
-  push:
-    tags: [ "v*" ]
+  # Manual dispatch only. Tag pushes must not build signed releases or publish releases.
   workflow_dispatch:
 
 permissions:
@@ -54,72 +51,14 @@ jobs:
           test -s app/src/main/assets/idraak_wake_keywords.txt
 
       - name: Assemble debug APK
-        if: "!startsWith(github.ref, 'refs/tags/')"
         run: gradle --no-daemon clean :app:assembleDebug
 
       - name: Run offline command tests
         run: gradle --no-daemon :app:testDebugUnitTest
 
       - name: Upload debug APK
-        if: "!startsWith(github.ref, 'refs/tags/')"
         uses: actions/upload-artifact@v4
         with:
           name: idraak-quantum-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-
-      - name: Check release signing secrets
-        if: startsWith(github.ref, 'refs/tags/')
-        env:
-          IDRAAK_KEYSTORE_BASE64: ${{ secrets.IDRAAK_KEYSTORE_BASE64 }}
-          IDRAAK_KEYSTORE_PASSWORD: ${{ secrets.IDRAAK_KEYSTORE_PASSWORD }}
-          IDRAAK_KEY_ALIAS: ${{ secrets.IDRAAK_KEY_ALIAS }}
-          IDRAAK_KEY_PASSWORD: ${{ secrets.IDRAAK_KEY_PASSWORD }}
-        run: |
-          test -n "$IDRAAK_KEYSTORE_BASE64" || (echo "Missing IDRAAK_KEYSTORE_BASE64 secret" && exit 1)
-          test -n "$IDRAAK_KEYSTORE_PASSWORD" || (echo "Missing IDRAAK_KEYSTORE_PASSWORD secret" && exit 1)
-          test -n "$IDRAAK_KEY_ALIAS" || (echo "Missing IDRAAK_KEY_ALIAS secret" && exit 1)
-          test -n "$IDRAAK_KEY_PASSWORD" || (echo "Missing IDRAAK_KEY_PASSWORD secret" && exit 1)
-
-      - name: Build signed release APK
-        if: startsWith(github.ref, 'refs/tags/')
-        env:
-          IDRAAK_KEYSTORE_BASE64: ${{ secrets.IDRAAK_KEYSTORE_BASE64 }}
-          IDRAAK_KEYSTORE_PASSWORD: ${{ secrets.IDRAAK_KEYSTORE_PASSWORD }}
-          IDRAAK_KEY_ALIAS: ${{ secrets.IDRAAK_KEY_ALIAS }}
-          IDRAAK_KEY_PASSWORD: ${{ secrets.IDRAAK_KEY_PASSWORD }}
-          IDRAAK_VERSION_NAME: ${{ github.ref_name }}
-          IDRAAK_VERSION_CODE: ${{ github.run_number }}
-        run: |
-          export IDRAAK_VERSION_NAME="${IDRAAK_VERSION_NAME#v}"
-          gradle --no-daemon clean :app:assembleRelease
-          test -s app/build/outputs/apk/release/app-release.apk
-          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/idraak-quantum-release.apk
-
-      - name: Upload signed release APK
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: actions/upload-artifact@v4
-        with:
-          name: idraak-quantum-release
-          path: app/build/outputs/apk/release/idraak-quantum-release.apk
-          if-no-files-found: error
-
-  publish-release:
-    name: Publish official GitHub Release
-    if: startsWith(github.ref, 'refs/tags/')
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Download signed release APK
-        uses: actions/download-artifact@v4
-        with:
-          name: idraak-quantum-release
-          path: release-assets
-
-      - name: Publish official GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          generate_release_notes: true
-          files: release-assets/idraak-quantum-release.apk
