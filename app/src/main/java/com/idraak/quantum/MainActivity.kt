@@ -298,7 +298,9 @@ class MainActivity : FragmentActivity() {
                         ::commandInput.isInitialized
                     ) {
                         commandInput.setText(spoken)
-                        executeCommand(spoken)
+                        val verifiedFamilySpeaker = activeVoiceFamilyMemberName
+                        activeVoiceFamilyMemberName = null
+                        executeCommand(spoken, verifiedFamilySpeaker)
                     }
                 }
             },
@@ -1308,7 +1310,7 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun executeCommand(rawCommand: String) {
+    private fun executeCommand(rawCommand: String, familySpeakerName: String? = null) {
         val command = rawCommand.trim()
         responseHudState = "idle"
         launcherSurface?.setState("processing", command)
@@ -1318,8 +1320,6 @@ class MainActivity : FragmentActivity() {
             return
         }
 
-        val speakerName = activeVoiceFamilyMemberName
-        activeVoiceFamilyMemberName = null
         val processor = IdraakCommandProcessor(applicationContext, { state, detail ->
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) {
@@ -1327,7 +1327,7 @@ class MainActivity : FragmentActivity() {
                     launcherSurface?.setState(state, detail)
                 }
             }
-        }, speakerName)
+        }, familySpeakerName)
         val processed = try {
             processor.process(command)
         } catch (error: Exception) {

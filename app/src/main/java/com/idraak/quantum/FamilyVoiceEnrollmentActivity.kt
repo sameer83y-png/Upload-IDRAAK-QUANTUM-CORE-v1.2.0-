@@ -16,6 +16,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.idraak.quantum.core.IdraakWakeWordService
 import com.idraak.quantum.core.OwnerVoiceVerifier
+import com.idraak.quantum.core.OwnerVoiceVerificationResult
 import java.util.UUID
 import java.util.concurrent.Executors
 
@@ -27,6 +28,8 @@ class FamilyVoiceEnrollmentActivity : Activity() {
     private lateinit var consent: CheckBox
     private lateinit var status: TextView
     private lateinit var recordButton: Button
+    private lateinit var verifyOwnerButton: Button
+    private var ownerAuthorized = false
     private lateinit var saveButton: Button
     private val samples = mutableListOf<FloatArray>()
     private var verifier: OwnerVoiceVerifier? = null
@@ -85,8 +88,14 @@ class FamilyVoiceEnrollmentActivity : Activity() {
             setPadding(0, 14, 0, 14)
         }
         root.addView(status, match())
+        verifyOwnerButton = Button(this).apply {
+            text = "VERIFY OWNER BEFORE ENROLLMENT"
+            setOnClickListener { verifyOwner() }
+        }
+        root.addView(verifyOwnerButton, match())
         recordButton = Button(this).apply {
             text = "PREPARE VOICE MODEL"
+            isEnabled = false
             setOnClickListener { recordNextSample() }
         }
         root.addView(recordButton, match())
@@ -110,7 +119,49 @@ class FamilyVoiceEnrollmentActivity : Activity() {
         }
     }
 
+    private fun verifyOwner() {
+        if (busy) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestMicrophoneIfNeeded()
+            return
+        }
+        busy = true
+        verifyOwnerButton.isEnabled = false
+        status.text = "Owner کی شناخت چیک ہو رہی ہے…"
+        worker.execute {
+            val result = try {
+                val active = verifier ?: OwnerVoiceVerifier(this).also { verifier = it }
+                active.verifyDetailed(OwnerVoiceVerifier.captureVerificationSample(this))
+            } catch (error: Exception) {
+                com.idraak.quantum.IdraakDiagnostics.recordNonFatal(applicationContext, "family_enrollment.owner_confirmation", error)
+                OwnerVoiceVerificationResult.UNAVAILABLE
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                busy = false
+                verifyOwnerButton.isEnabled = true
+                if (result == OwnerVoiceVerificationResult.MATCH) {
+                    ownerAuthorized = true
+                    recordButton.isEnabled = true
+                    status.text = "Owner تصدیق ہو گیا۔ اب Family Member کی رضامندی لے کر اس کے نمونے ریکارڈ کریں۔"
+                } else {
+                    recordButton.isEnabled = false
+                    status.text = when (result) {
+                        OwnerVoiceVerificationResult.MISMATCH -> "Owner کی آواز میچ نہیں ہوئی۔ Family enrollment بند ہے۔"
+                        OwnerVoiceVerificationResult.INSUFFICIENT_AUDIO -> "Owner کی آواز واضح نہیں تھی۔ دوبارہ کوشش کریں۔"
+                        OwnerVoiceVerificationResult.UNAVAILABLE -> "Owner verification دستیاب نہیں۔ Family enrollment نہیں ہو سکتا۔"
+                        OwnerVoiceVerificationResult.MATCH -> "Owner تصدیق ہو گیا۔"
+                    }
+                }
+            }
+        }
+    }
+
     private fun recordNextSample() {
+        if (!ownerAuthorized) {
+            status.text = "Family profile بنانے سے پہلے Owner کی تصدیق ضروری ہے۔"
+            return
+        }
         if (busy || samples.size >= OwnerVoiceVerifier.REQUIRED_ENROLLMENT_SAMPLES) return
         if (!consent.isChecked || nameInput.text.toString().trim().isBlank() ||
             relationInput.text.toString().trim().isBlank()
@@ -174,7 +225,7 @@ class FamilyVoiceEnrollmentActivity : Activity() {
     }
 
     private fun saveProfile() {
-        if (busy || !consent.isChecked || samples.size != OwnerVoiceVerifier.REQUIRED_ENROLLMENT_SAMPLES) return
+        if (busy || !ownerAuthorized || !consent.isChecked || samples.size != OwnerVoiceVerifier.REQUIRED_ENROLLMENT_SAMPLES) return
         busy = true
         recordButton.isEnabled = false
         saveButton.isEnabled = false
@@ -224,7 +275,8 @@ class FamilyVoiceEnrollmentActivity : Activity() {
             } else {
                 "Microphone permission ضروری ہے۔ فون کی App Info میں اجازت فعال کریں۔"
             }
-            recordButton.isEnabled = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+            recordButton.isEnabled = ownerAuthorized && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+            verifyOwnerButton.isEnabled = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
         }
     }
 

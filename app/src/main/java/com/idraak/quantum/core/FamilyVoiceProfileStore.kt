@@ -164,7 +164,7 @@ internal class FamilyVoiceProfileStore(context: Context) {
         private const val VERSION = 1
         private const val GCM_TAG_SIZE = 16
         private const val MIN_FILE_SIZE = 1 + 12 + 16 + 12
-        private const val MAX_FILE_SIZE = 1 + 16 + 16 + 12 + MAX_MEMBERS * (64 + 48 + 32 + EMBEDDING_DIMENSION * 4)
+        private const val MAX_FILE_SIZE = 1 + 16 + 16 + 12 + MAX_MEMBERS * (64 + 144 + 96 + EMBEDDING_DIMENSION * 4)
         private const val MAX_MEMBERS = 8
         private const val EMBEDDING_DIMENSION = 512
     }
