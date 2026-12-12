@@ -239,8 +239,11 @@ class IdraakAccessibilityService : AccessibilityService() {
                 )
             ) continue
             listOf(node.text, node.contentDescription, node.hintText).forEach { value ->
-                val label = value?.toString()?.trim().orEmpty()
-                if (label.isNotBlank()) output.add(label)
+                val rawLabel = value?.toString()?.trim().orEmpty()
+                // Do not read aloud or copy credential/financial notification-like
+                // content from foreground UI, even when the node is not a password field.
+                val label = NotificationPrivacyPolicy.sanitize(rawLabel)
+                if (!label.isNullOrBlank()) output.add(label)
             }
             if (output.sumOf { it.length } >= 4000) break
         }
