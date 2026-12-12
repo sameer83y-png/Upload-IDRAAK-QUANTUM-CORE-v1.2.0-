@@ -15,6 +15,13 @@ import kotlin.math.sqrt
  * Offline speaker verification. The model and encrypted owner profile stay on-device.
  * Voice matching is a probabilistic gate, not a replacement for device authentication.
  */
+internal enum class OwnerVoiceVerificationResult {
+    MATCH,
+    MISMATCH,
+    INSUFFICIENT_AUDIO,
+    UNAVAILABLE
+}
+
 internal class OwnerVoiceVerifier(context: Context) {
     private val appContext = context.applicationContext
     private val modelManager = OwnerVoiceModelManager(appContext)
@@ -61,16 +68,43 @@ internal class OwnerVoiceVerifier(context: Context) {
     }
 
     @Synchronized
-    fun verify(samples: FloatArray): Boolean {
-        if (released) return false
-        val saved = try { profileStore.load() } catch (_: Exception) { null } ?: return false
-        if (samples.size < MIN_VERIFICATION_SAMPLES || !hasSufficientSpeech(samples)) return false
+    fun verify(samples: FloatArray): Boolean =
+        verifyDetailed(samples) == OwnerVoiceVerificationResult.MATCH
+
+    /**
+     * Keep speaker mismatch separate from unusable audio and technical failures.
+     * Every result except MATCH must fail closed and must never authorize a command.
+     */
+    @Synchronized
+    fun verifyDetailed(samples: FloatArray): OwnerVoiceVerificationResult {
+        if (released) return OwnerVoiceVerificationResult.UNAVAILABLE
+
+        val saved = try {
+            profileStore.load()
+        } catch (error: Exception) {
+            com.idraak.quantum.IdraakDiagnostics.recordNonFatal(
+                appContext, "voice.owner_profile_read", error
+            )
+            return OwnerVoiceVerificationResult.UNAVAILABLE
+        } ?: return OwnerVoiceVerificationResult.UNAVAILABLE
+
+        if (samples.size < MIN_VERIFICATION_SAMPLES || !hasSufficientSpeech(samples)) {
+            return OwnerVoiceVerificationResult.INSUFFICIENT_AUDIO
+        }
+
         return try {
             prepare()
             val candidate = computeEmbedding(samples)
-            cosineSimilarity(saved, candidate) >= MATCH_THRESHOLD
-        } catch (_: Exception) {
-            false
+            if (cosineSimilarity(saved, candidate) >= MATCH_THRESHOLD) {
+                OwnerVoiceVerificationResult.MATCH
+            } else {
+                OwnerVoiceVerificationResult.MISMATCH
+            }
+        } catch (error: Exception) {
+            com.idraak.quantum.IdraakDiagnostics.recordNonFatal(
+                appContext, "voice.owner_model_verification", error
+            )
+            OwnerVoiceVerificationResult.UNAVAILABLE
         }
     }
 
