@@ -95,6 +95,22 @@ class MainActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         IdraakDiagnostics.recordEvent(applicationContext, "main_activity_visible")
+        val appLockEnabled = com.idraak.quantum.core.AppLockManager(this).isEnabled()
+
+        // Apply App Lock changes made in Settings as soon as this activity returns.
+        // This also releases any old UI/audio state before showing the locked surface.
+        if (appLockEnabled && !isLocked && ::commandInput.isInitialized) {
+            showAppUnlockScreen()
+            return
+        }
+        // If the user disabled App Lock in Settings, do not leave the main screen
+        // stranded on the old lock surface.
+        if (!appLockEnabled && isLocked) {
+            lockOnReturn = false
+            initializeIdraak()
+            return
+        }
+
         // onStop() destroys one-shot microphone capture when the app is backgrounded.
         // Recreate it when the activity becomes visible again so the voice button works
         // after returning from another app.
@@ -136,6 +152,12 @@ class MainActivity : FragmentActivity() {
 
     private fun showAppUnlockScreen() {
         isLocked = true
+        voiceController?.destroy()
+        voiceController = null
+        speechOutput?.stop()
+        speechOutput?.shutdown()
+        speechOutput = null
+        speechOutputReady = false
         val preferences = getSharedPreferences("idraak_settings", MODE_PRIVATE)
         val background = preferences.getInt("background", Color.rgb(5, 10, 23))
         val accent = preferences.getInt("accent", Color.rgb(67, 218, 255))
