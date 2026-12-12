@@ -10,6 +10,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -88,7 +89,13 @@ class OfflineWhisperModelManager(context: Context) {
 
     private fun downloadModel(onProgress: (Int) -> Unit) {
         checkNotCancelled()
-        if (archiveFile.exists() && archiveFile.length() > 1_000_000L) return
+        if (archiveFile.isFile &&
+            archiveFile.length() == EXPECTED_ARCHIVE_BYTES &&
+            sha256(archiveFile) == EXPECTED_ARCHIVE_SHA256
+        ) return
+        if (archiveFile.exists() && !archiveFile.delete()) {
+            throw IllegalStateException("Could not remove an invalid cached Whisper archive.")
+        }
         archiveTemp.delete()
 
         val connection = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
@@ -131,8 +138,10 @@ class OfflineWhisperModelManager(context: Context) {
                     }
                 }
             }
-            if (received < 10_000_000L) {
-                throw IllegalStateException("وائس ماڈل کی فائل نامکمل ہے۔")
+            if (received != EXPECTED_ARCHIVE_BYTES ||
+                sha256(archiveTemp) != EXPECTED_ARCHIVE_SHA256
+            ) {
+                throw IllegalStateException("Whisper archive size or SHA-256 verification failed.")
             }
             checkNotCancelled()
             if (!archiveTemp.renameTo(archiveFile)) {
@@ -238,6 +247,19 @@ class OfflineWhisperModelManager(context: Context) {
         }
     }
 
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
     private fun findModelFiles(base: File = modelDir): ModelFiles? {
         if (!base.exists()) return null
         // Use a matching encoder/decoder pair: never combine quantized and full-precision files.
@@ -256,6 +278,9 @@ class OfflineWhisperModelManager(context: Context) {
         private const val MODEL_URL =
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.tar.bz2"
         private const val MAX_ARCHIVE_BYTES = 150L * 1024L * 1024L
+        private const val EXPECTED_ARCHIVE_BYTES = 116_204_861L
+        private const val EXPECTED_ARCHIVE_SHA256 =
+            "c46116994e539aa165266d96b325252728429c12535eb9d8b6a2b10f129e66b1"
         private const val MAX_MODEL_BYTES = 350L * 1024L * 1024L
     }
 }

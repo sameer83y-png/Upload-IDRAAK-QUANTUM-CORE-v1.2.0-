@@ -9,6 +9,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -99,7 +100,10 @@ class WakeWordModelManager(context: Context) {
         checkNotCancelled()
         // A cancelled extraction deliberately keeps the complete archive. Reuse it
         // on the next attempt instead of downloading again or trying to rename over it.
-        if (archive.isFile && archive.length() in MIN_ARCHIVE..MAX_ARCHIVE) return
+        if (archive.isFile &&
+            archive.length() == EXPECTED_ARCHIVE_BYTES &&
+            sha256(archive) == EXPECTED_ARCHIVE_SHA256
+        ) return
         if (archive.exists() && !archive.delete()) {
             throw IllegalStateException("Could not remove an invalid cached wake-word archive.")
         }
@@ -138,7 +142,11 @@ class WakeWordModelManager(context: Context) {
                     }
                 }
             }
-            if (received < MIN_ARCHIVE) throw IllegalStateException("Wake-word download is incomplete.")
+            if (received != EXPECTED_ARCHIVE_BYTES ||
+                sha256(partial) != EXPECTED_ARCHIVE_SHA256
+            ) {
+                throw IllegalStateException("Wake-word archive size or SHA-256 verification failed.")
+            }
             checkNotCancelled()
             if (!partial.renameTo(archive)) throw IllegalStateException("Could not save wake-word model.")
         } catch (error: Exception) {
@@ -151,6 +159,19 @@ class WakeWordModelManager(context: Context) {
             connection.disconnect()
             partial.delete()
         }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun extract() {
