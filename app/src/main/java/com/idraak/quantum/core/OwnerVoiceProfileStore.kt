@@ -47,21 +47,44 @@ internal class OwnerVoiceProfileStore(context: Context) {
         val iv = cipher.iv
         require(iv.size in 12..16) { "Unexpected profile encryption nonce." }
 
-        profileFile.parentFile?.mkdirs()
-        val temporary = File(profileFile.parentFile, "owner_profile.bin.part")
-        FileOutputStream(temporary).use { output ->
-            output.write(byteArrayOf(iv.size.toByte()))
-            output.write(iv)
-            output.write(encrypted)
-            output.fd.sync()
+        val parent = profileFile.parentFile
+            ?: throw IllegalStateException("Owner voice profile directory is unavailable.")
+        if (!parent.exists() && !parent.mkdirs()) {
+            throw IllegalStateException("Could not create the owner voice profile directory.")
         }
-        if (profileFile.exists() && !profileFile.delete()) {
-            temporary.delete()
-            throw IllegalStateException("Could not replace the previous owner voice profile.")
+        val temporary = File(parent, "owner_profile.bin.part")
+        val backup = File(parent, "owner_profile.bin.backup")
+        if (temporary.exists() && !temporary.delete()) {
+            throw IllegalStateException("Could not clear the temporary owner voice profile.")
         }
-        if (!temporary.renameTo(profileFile)) {
+        if (backup.exists() && !backup.delete()) {
+            throw IllegalStateException("Could not clear the previous profile backup.")
+        }
+
+        try {
+            FileOutputStream(temporary).use { output ->
+                output.write(byteArrayOf(iv.size.toByte()))
+                output.write(iv)
+                output.write(encrypted)
+                output.fd.sync()
+            }
+
+            // Keep the existing enrolled profile recoverable until the new encrypted
+            // profile has been fully written and moved into place.
+            if (profileFile.exists() && !profileFile.renameTo(backup)) {
+                throw IllegalStateException("Could not preserve the previous owner voice profile.")
+            }
+            if (!temporary.renameTo(profileFile)) {
+                if (backup.exists() && !backup.renameTo(profileFile)) {
+                    throw IllegalStateException("New profile save failed and the previous profile could not be restored.")
+                }
+                throw IllegalStateException("Could not save the encrypted owner voice profile.")
+            }
+            if (backup.exists()) backup.delete()
+        } catch (error: Exception) {
             temporary.delete()
-            throw IllegalStateException("Could not save the encrypted owner voice profile.")
+            if (!profileFile.exists() && backup.exists()) backup.renameTo(profileFile)
+            throw error
         }
     }
 
@@ -69,9 +92,12 @@ internal class OwnerVoiceProfileStore(context: Context) {
     fun load(): FloatArray? {
         if (!profileFile.isFile) return null
         val bytes = profileFile.readBytes()
-        if (bytes.size < 1 + 12 + 16) return null
+        val encryptedPayloadSize = PROFILE_PAYLOAD_SIZE + GCM_TAG_SIZE
+        val minimumFileSize = 1 + 12 + encryptedPayloadSize
+        val maximumFileSize = 1 + 16 + encryptedPayloadSize
+        if (bytes.size !in minimumFileSize..maximumFileSize) return null
         val ivLength = bytes[0].toInt() and 0xff
-        if (ivLength !in 12..16 || bytes.size <= 1 + ivLength) return null
+        if (ivLength !in 12..16 || bytes.size != 1 + ivLength + encryptedPayloadSize) return null
         val iv = bytes.copyOfRange(1, 1 + ivLength)
         val encrypted = bytes.copyOfRange(1 + ivLength, bytes.size)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -112,6 +138,8 @@ internal class OwnerVoiceProfileStore(context: Context) {
     companion object {
         private const val KEY_ALIAS = "idraak_owner_voice_profile_v1"
         private const val PROFILE_VERSION = 1
+        private const val PROFILE_PAYLOAD_SIZE = 8 + EMBEDDING_DIMENSION * 4
+        private const val GCM_TAG_SIZE = 16
         const val EMBEDDING_DIMENSION = 512
     }
 }
