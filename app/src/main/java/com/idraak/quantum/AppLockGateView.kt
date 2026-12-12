@@ -142,7 +142,9 @@ class AppLockGateView(
             ContextCompat.getMainExecutor(activity),
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    onUnlocked()
+                    if (!abandoned && !activity.isFinishing && !activity.isDestroyed) {
+                        onUnlocked()
+                    }
                 }
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                     status.text = errString.toString()

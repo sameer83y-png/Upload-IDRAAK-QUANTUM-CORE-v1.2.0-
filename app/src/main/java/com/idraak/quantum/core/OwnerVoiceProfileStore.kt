@@ -23,6 +23,9 @@ internal class OwnerVoiceProfileStore(context: Context) {
         "owner_profile.bin"
     )
 
+    /** File presence is separate from successful decryption: corrupted profiles must fail closed. */
+    fun hasStoredProfile(): Boolean = profileFile.exists()
+
     fun hasProfile(): Boolean = try {
         load() != null
     } catch (_: Exception) {

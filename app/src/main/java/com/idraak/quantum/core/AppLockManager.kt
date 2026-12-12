@@ -22,7 +22,7 @@ class AppLockManager(context: Context) {
      * even when the optional main-screen App Lock is disabled.
      */
     fun requiresOwnerAuthentication(): Boolean =
-        isEnabled() || OwnerVoiceProfileStore(appContext).hasProfile()
+        isEnabled() || OwnerVoiceProfileStore(appContext).hasStoredProfile()
 
     /**
      * Android's PIN, pattern, or password is the recovery path when voice
