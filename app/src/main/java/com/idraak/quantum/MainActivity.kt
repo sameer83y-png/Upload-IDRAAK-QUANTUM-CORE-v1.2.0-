@@ -190,7 +190,7 @@ class MainActivity : FragmentActivity() {
                 }, "idraak-app-lock-voice").start()
             }
         }, matchWrap().apply { topMargin = dp(12) })
-        if (preferences.getBoolean("face_unlock_enabled", false)) {
+        if (BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS) {
             root.addView(Button(this).apply {
                 text = "UNLOCK WITH DEVICE BIOMETRIC"
                 setOnClickListener {
