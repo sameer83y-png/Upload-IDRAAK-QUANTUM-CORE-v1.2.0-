@@ -494,18 +494,39 @@ class IdraakWakeWordService : Service() {
             },
             initialAudio = initialAudio,
             onAudioCaptured = { samples ->
-                val verified = !stopping.get() &&
-                    (ownerVoiceVerifier?.verify(samples) ?: false)
-                if (!verified && !stopping.get()) {
-                    IdraakDiagnostics.recordEvent(
-                        applicationContext,
-                        "wake_phrase_rejected_owner_voice_mismatch"
-                    )
-                    notifyOwnerVoiceMismatch()
-                } else if (verified) {
-                    IdraakDiagnostics.recordEvent(applicationContext, "wake_word_owner_verified")
+                val verification = if (stopping.get()) {
+                    OwnerVoiceVerificationResult.UNAVAILABLE
+                } else {
+                    ownerVoiceVerifier?.verifyDetailed(samples)
+                        ?: OwnerVoiceVerificationResult.UNAVAILABLE
                 }
-                verified
+                when (verification) {
+                    OwnerVoiceVerificationResult.MATCH -> {
+                        IdraakDiagnostics.recordEvent(applicationContext, "wake_word_owner_verified")
+                    }
+                    OwnerVoiceVerificationResult.MISMATCH -> {
+                        IdraakDiagnostics.recordEvent(
+                            applicationContext,
+                            "wake_phrase_rejected_owner_voice_mismatch"
+                        )
+                        notifyOwnerVoiceMismatch()
+                    }
+                    OwnerVoiceVerificationResult.INSUFFICIENT_AUDIO -> {
+                        IdraakDiagnostics.recordEvent(
+                            applicationContext,
+                            "wake_phrase_owner_check_insufficient_audio"
+                        )
+                        updateNotification("آواز واضح نہیں ملی۔ دوبارہ بولیں۔")
+                    }
+                    OwnerVoiceVerificationResult.UNAVAILABLE -> {
+                        IdraakDiagnostics.recordEvent(
+                            applicationContext,
+                            "wake_phrase_owner_check_unavailable"
+                        )
+                        updateNotification("Owner voice check unavailable. Command blocked.")
+                    }
+                }
+                verification == OwnerVoiceVerificationResult.MATCH
             }
         )
         voiceController = controller
