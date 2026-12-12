@@ -17,6 +17,7 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -41,6 +42,7 @@ class IdraakWakeWordService : Service() {
     @Volatile private var active = false
     private val stopping = AtomicBoolean(false)
     @Volatile private var recorder: AudioRecord? = null
+    @Volatile private var cpuWakeLock: PowerManager.WakeLock? = null
     @Volatile private var wakeWordModelManager: WakeWordModelManager? = null
     @Volatile private var spotter: KeywordSpotter? = null
     @Volatile private var wakeStream: com.k2fsa.sherpa.onnx.OnlineStream? = null
@@ -185,7 +187,12 @@ class IdraakWakeWordService : Service() {
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
+            // Keep the local wake-word decoder scheduled while the screen is off.
+            // This is held only for the user's explicit foreground-listening opt-in.
+            acquireCpuWakeLock()
         } catch (error: Exception) {
+            releaseCpuWakeLock()
+            try { stopForeground(true) } catch (_: Exception) { }
             getSharedPreferences("idraak_settings", MODE_PRIVATE)
                 .edit().putBoolean("voice_background_enabled", false).apply()
             IdraakDiagnostics.recordNonFatal(applicationContext, "voice.foreground_start", error)
@@ -927,8 +934,33 @@ class IdraakWakeWordService : Service() {
         if (verifier != null) {
             Thread({ verifier.release() }, "idraak-owner-voice-release").start()
         }
+        releaseCpuWakeLock()
         stopForeground(true)
         stopSelf()
+    }
+
+    @Synchronized
+    private fun acquireCpuWakeLock() {
+        if (cpuWakeLock?.isHeld == true) return
+        val powerManager = getSystemService(POWER_SERVICE) as? PowerManager
+            ?: throw IllegalStateException("Power manager is unavailable.")
+        val wakeLock = powerManager.newWakeLock(
+            PowerManager.PARTIAL_WAKE_LOCK,
+            "$packageName:IdraakWakeWord"
+        ).apply { setReferenceCounted(false) }
+        wakeLock.acquire()
+        cpuWakeLock = wakeLock
+    }
+
+    @Synchronized
+    private fun releaseCpuWakeLock() {
+        val wakeLock = cpuWakeLock ?: return
+        cpuWakeLock = null
+        try {
+            if (wakeLock.isHeld) wakeLock.release()
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "voice.cpu_wake_lock_release", error)
+        }
     }
 
     @Synchronized

@@ -450,7 +450,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             }
         }, matchWrap().apply { topMargin = dp(10) })
         root.addView(TextView(this).apply {
-            text = "Background voice commands require an enrolled owner voice. Unknown or unclear speakers are ignored. Voice matching is probabilistic and is not a secure replacement for the phone lock."
+            text = "Background voice commands require an enrolled owner voice. Unknown or unclear speakers are ignored. Continuous wake-word listening keeps the CPU active while enabled and uses extra battery; stop it from the ongoing notification. Voice matching is probabilistic and is not a secure replacement for the phone lock."
             textSize = 10f
             setTextColor(Color.LTGRAY)
             setPadding(dp(4), dp(6), dp(4), dp(10))
