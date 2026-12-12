@@ -97,11 +97,18 @@ class AppLockGateView(
         }, match().apply { topMargin = dp(16) })
     }
 
+    private fun recoveryStatus(): String =
+        if (AppLockManager(activity).hasDeviceCredentialFallback()) {
+            "Device PIN، Pattern یا Password سے unlock کریں۔"
+        } else {
+            "Owner Voice دستیاب نہیں۔ Android Settings میں محفوظ فون PIN، Pattern یا Password بنائیں، پھر واپس آئیں۔"
+        }
+
     private fun verifyOwnerVoice() {
         if (activity.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
             android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
-            status.text = "Microphone permission دستیاب نہیں۔ فون کی App Info میں اجازت فعال کریں یا Device Lock استعمال کریں۔"
+            status.text = "Microphone permission دستیاب نہیں۔ App Info میں اجازت فعال کریں۔ ${recoveryStatus()}"
             return
         }
         voiceButton.isEnabled = false
@@ -130,7 +137,7 @@ class AppLockGateView(
                     OwnerVoiceVerificationResult.INSUFFICIENT_AUDIO ->
                         status.text = "آواز واضح نہیں ملی۔ دوبارہ کوشش کریں۔"
                     OwnerVoiceVerificationResult.UNAVAILABLE ->
-                        status.text = "Voice verification دستیاب نہیں۔ Device Lock سے unlock کریں۔"
+                        status.text = "Voice verification دستیاب نہیں۔ ${recoveryStatus()}"
                 }
             }
         }, "idraak-private-screen-voice").start()
@@ -165,7 +172,7 @@ class AppLockGateView(
             IdraakDiagnostics.recordNonFatal(
                 activity.applicationContext, "app_lock.biometric_prompt", error
             )
-            status.text = "Biometric prompt نہیں کھل سکا۔ Device PIN یا Pattern استعمال کریں۔"
+            status.text = "Biometric prompt نہیں کھل سکا۔ ${recoveryStatus()}"
         }
     }
 

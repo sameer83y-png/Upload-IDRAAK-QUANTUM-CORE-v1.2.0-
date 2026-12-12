@@ -165,7 +165,12 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                             }
                             com.idraak.quantum.core.OwnerVoiceVerificationResult.MISMATCH -> status.text = "آواز Owner سے میچ نہیں ہوئی۔"
                             com.idraak.quantum.core.OwnerVoiceVerificationResult.INSUFFICIENT_AUDIO -> status.text = "آواز واضح نہیں ملی۔ دوبارہ کوشش کریں۔"
-                            com.idraak.quantum.core.OwnerVoiceVerificationResult.UNAVAILABLE -> status.text = "Voice verification دستیاب نہیں۔ Device biometric یا Owner profile چیک کریں۔"
+                            com.idraak.quantum.core.OwnerVoiceVerificationResult.UNAVAILABLE -> status.text =
+                                if (lockManager.hasDeviceCredentialFallback()) {
+                                    "Voice verification دستیاب نہیں۔ Device PIN، Pattern یا Password استعمال کریں۔"
+                                } else {
+                                    "Owner Voice دستیاب نہیں۔ Android Settings میں محفوظ فون PIN، Pattern یا Password بنائیں، پھر واپس آئیں۔"
+                                }
                         }
                     }
                 }, "idraak-settings-lock-voice").start()
@@ -208,7 +213,11 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                             IdraakDiagnostics.recordNonFatal(
                                 applicationContext, "settings_lock.biometric_prompt", error
                             )
-                            status.text = "Biometric prompt نہیں کھل سکا۔ Device PIN یا Pattern استعمال کریں۔"
+                            status.text = if (lockManager.hasDeviceCredentialFallback()) {
+                                "Biometric prompt نہیں کھل سکا۔ Device PIN، Pattern یا Password استعمال کریں۔"
+                            } else {
+                                "Biometric prompt نہیں کھل سکا۔ Android Settings میں محفوظ فون PIN، Pattern یا Password بنائیں۔"
+                            }
                         }
                     }
                 }

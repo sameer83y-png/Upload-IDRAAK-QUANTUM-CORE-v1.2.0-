@@ -225,7 +225,12 @@ class MainActivity : FragmentActivity() {
                             OwnerVoiceVerificationResult.MATCH -> initializeIdraak()
                             OwnerVoiceVerificationResult.MISMATCH -> status.text = "آواز Owner سے میچ نہیں ہوئی۔ Idraak لاک ہے۔"
                             OwnerVoiceVerificationResult.INSUFFICIENT_AUDIO -> status.text = "آواز واضح نہیں ملی۔ دوبارہ کوشش کریں۔"
-                            OwnerVoiceVerificationResult.UNAVAILABLE -> status.text = "Voice verification دستیاب نہیں۔ Device biometric یا Owner profile چیک کریں۔"
+                            OwnerVoiceVerificationResult.UNAVAILABLE -> status.text =
+                                if (com.idraak.quantum.core.AppLockManager(this@MainActivity).hasDeviceCredentialFallback()) {
+                                    "Voice verification دستیاب نہیں۔ Device PIN، Pattern یا Password استعمال کریں۔"
+                                } else {
+                                    "Owner Voice دستیاب نہیں۔ Android Settings میں محفوظ فون PIN، Pattern یا Password بنائیں، پھر واپس آئیں۔"
+                                }
                         }
                     }
                 }, "idraak-app-lock-voice").start()
@@ -325,7 +330,13 @@ class MainActivity : FragmentActivity() {
         } catch (error: Exception) {
             biometricPromptInProgress = false
             IdraakDiagnostics.recordNonFatal(applicationContext, "app_lock.biometric_prompt", error)
-            onError("Biometric prompt نہیں کھل سکا۔ Device PIN یا Pattern استعمال کریں۔")
+            onError(
+                if (com.idraak.quantum.core.AppLockManager(this).hasDeviceCredentialFallback()) {
+                    "Biometric prompt نہیں کھل سکا۔ Device PIN، Pattern یا Password استعمال کریں۔"
+                } else {
+                    "Biometric prompt نہیں کھل سکا۔ Android Settings میں محفوظ فون PIN، Pattern یا Password بنائیں۔"
+                }
+            )
         }
     }
 
