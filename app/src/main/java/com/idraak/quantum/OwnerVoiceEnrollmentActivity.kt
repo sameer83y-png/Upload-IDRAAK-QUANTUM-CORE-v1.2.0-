@@ -25,6 +25,7 @@ class OwnerVoiceEnrollmentActivity : Activity() {
     private var verifier: OwnerVoiceVerifier? = null
     private var wasBackgroundVoiceEnabled = false
     private var backgroundRestarted = false
+    private var modelReady = false
     @Volatile private var busy = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -102,19 +103,46 @@ class OwnerVoiceEnrollmentActivity : Activity() {
             )
             return
         }
+
         busy = true
         recordButton.isEnabled = false
         saveButton.isEnabled = false
-        status.text = "آف لائن voice model تیار ہو رہا ہے، پھر چار سیکنڈ بولیں…"
+        if (!modelReady) {
+            status.text = "آف لائن speaker model پہلی بار تیار ہو رہا ہے۔ مکمل ہونے پر ریکارڈ بٹن دوبارہ دبائیں۔"
+            worker.execute {
+                try {
+                    val active = verifier ?: OwnerVoiceVerifier(this).also { verifier = it }
+                    active.prepare()
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        modelReady = true
+                        status.text = "Model تیار ہے۔ اب ریکارڈ بٹن دبائیں اور چار سیکنڈ مسلسل بولیں۔"
+                        recordButton.text = "RECORD SAMPLE 1 / 3"
+                        recordButton.isEnabled = true
+                        busy = false
+                    }
+                } catch (error: Exception) {
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        status.text = error.message ?: "Speaker model تیار نہیں ہو سکا۔"
+                        recordButton.isEnabled = true
+                        busy = false
+                    }
+                }
+            }
+            return
+        }
+
+        status.text = "چار سیکنڈ بولیں…"
         worker.execute {
             try {
-                val active = verifier ?: OwnerVoiceVerifier(this).also { verifier = it }
-                active.prepare()
+                val active = verifier ?: throw IllegalStateException("Speaker model is not ready.")
                 val audio = OwnerVoiceVerifier.captureEnrollmentSample(this)
                 samples.add(audio)
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     status.text = "نمونہ " + samples.size + " / 3 محفوظ ہوا۔"
+                    recordButton.text = "RECORD SAMPLE " + (samples.size + 1) + " / 3"
                     recordButton.isEnabled = samples.size < OwnerVoiceVerifier.REQUIRED_ENROLLMENT_SAMPLES
                     saveButton.isEnabled = samples.size == OwnerVoiceVerifier.REQUIRED_ENROLLMENT_SAMPLES
                     busy = false
@@ -188,7 +216,9 @@ class OwnerVoiceEnrollmentActivity : Activity() {
 
     override fun onDestroy() {
         worker.shutdownNow()
-        verifier?.release()
+        verifier?.let { active ->
+            Thread({ active.release() }, "idraak-enrollment-model-release").start()
+        }
         verifier = null
         if (wasBackgroundVoiceEnabled && !backgroundRestarted &&
             com.idraak.quantum.core.OwnerVoiceProfileStore(this).hasProfile()
