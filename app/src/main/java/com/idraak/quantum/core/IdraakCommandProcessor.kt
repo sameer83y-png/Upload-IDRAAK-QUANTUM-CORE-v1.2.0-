@@ -31,26 +31,7 @@ class IdraakCommandProcessor(
 
     fun process(rawCommand: String): IdraakProcessingResult {
         val command = rawCommand.trim()
-        // Treat a partial speaker identity as a family speaker too. If either the
-        // stable ID or display name is missing, fail closed instead of granting Owner access.
-        if (!familyMemberId.isNullOrBlank() || !familyMemberName.isNullOrBlank()) {
-            val permissions = try {
-                if (familyMemberId.isNullOrBlank() || familyMemberName.isNullOrBlank()) {
-                    null
-                } else {
-                    FamilyVoiceProfileStore(appContext).permissionsForMemberId(familyMemberId)
-                }
-            } catch (error: Exception) {
-                recordDiagnostic("processor.family_permissions", error)
-                null
-            }
-            if (permissions == null || !FamilyVoiceCommandPolicy.isAllowed(command, permissions)) {
-                return IdraakProcessingResult(
-                    true,
-                    "${familyMemberName ?: "Family Member"} کے لیے یہ کام اجازت میں شامل نہیں۔ Owner سے اجازت لیں۔"
-                )
-            }
-        }
+        familyPermissionDenial(command)?.let { return IdraakProcessingResult(true, it) }
         val sequence = CommandSequenceParser.parse(command)
         if (sequence != null && sequence.all { step ->
                 commandEngine.process(step).action != CommandAction.None
@@ -62,6 +43,29 @@ class IdraakCommandProcessor(
     }
 
     /**
+     * Reload the encrypted member profile immediately before each command/sequence step.
+     * Missing, removed, corrupt, or partially identified members fail closed.
+     */
+    private fun familyPermissionDenial(command: String): String? {
+        if (familyMemberId.isNullOrBlank() && familyMemberName.isNullOrBlank()) return null
+        val permissions = try {
+            if (familyMemberId.isNullOrBlank() || familyMemberName.isNullOrBlank()) {
+                null
+            } else {
+                FamilyVoiceProfileStore(appContext).permissionsForMemberId(familyMemberId)
+            }
+        } catch (error: Exception) {
+            recordDiagnostic("processor.family_permissions", error)
+            null
+        }
+        return if (permissions == null || !FamilyVoiceCommandPolicy.isAllowed(command, permissions)) {
+            "${familyMemberName ?: "Family Member"} کے لیے یہ کام اجازت میں شامل نہیں۔ Owner سے اجازت لیں۔"
+        } else {
+            null
+        }
+    }
+
+    /**
      * Executes a bounded sequence only after every step has been recognized offline.
      * Stops immediately on an unhandled result or an execution failure; later steps
      * are never attempted after a failed prerequisite.
@@ -69,6 +73,16 @@ class IdraakCommandProcessor(
     private fun processSequence(steps: List<String>): IdraakProcessingResult {
         val completedSteps = mutableListOf<String>()
         for ((index, step) in steps.withIndex()) {
+            // Permissions are reloaded for every step. If the Owner changes a member's
+            // access while a sequence is running, later steps stop using the old grant.
+            familyPermissionDenial(step)?.let { denial ->
+                val summary = buildString {
+                    append("مرحلہ ").append(index + 1)
+                    append(" پر اجازت ختم ہو گئی؛ باقی مراحل نہیں چلائے گئے۔")
+                    append("\\n").append(denial)
+                }
+                return IdraakProcessingResult(true, summary)
+            }
             val result = processSingle(step)
             completedSteps.add(result.response)
             if (!result.handled || ActionRecoveryPolicy.isExecutionFailure(result.response)) {
