@@ -179,14 +179,7 @@ class IdraakWakeWordService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        val notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        val voiceChannelImportance = notificationManager.getNotificationChannel(CHANNEL_ID)?.importance
-        val notificationPermissionGranted = Build.VERSION.SDK_INT < 33 ||
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        if (!notificationPermissionGranted ||
-            !notificationManager.areNotificationsEnabled() ||
-            voiceChannelImportance == NotificationManager.IMPORTANCE_NONE
-        ) {
+        if (!canShowForegroundNotification(this)) {
             getSharedPreferences("idraak_settings", MODE_PRIVATE)
                 .edit().putBoolean("voice_background_enabled", false).commit()
             IdraakDiagnostics.recordEvent(
@@ -1106,6 +1099,20 @@ class IdraakWakeWordService : Service() {
         const val ACTION_START = "com.idraak.quantum.action.START_WAKE_WORD"
         const val ACTION_STOP = "com.idraak.quantum.action.STOP_WAKE_WORD"
         private const val CHANNEL_ID = "idraak_background_voice"
+
+        /** Background microphone capture is allowed only while its ongoing notification can be shown. */
+        fun canShowForegroundNotification(context: Context): Boolean = try {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                ?: return false
+            val permissionGranted = Build.VERSION.SDK_INT < 33 ||
+                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+            permissionGranted &&
+                manager.areNotificationsEnabled() &&
+                manager.getNotificationChannel(CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE
+        } catch (_: Exception) {
+            false
+        }
         private const val NOTIFICATION_ID = 7301
         private const val OWNER_NOTICE_NOTIFICATION_ID = 7302
         private const val OWNER_NOTICE_CHANNEL_ID = "idraak_owner_voice_notice"
