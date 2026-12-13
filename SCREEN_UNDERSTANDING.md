@@ -17,7 +17,7 @@ Consent is session-scoped. Idraak does not persist the MediaProjection result to
 
 Frames are sampled in memory at roughly one frame per second, downscaled to a maximum 1280-pixel long edge, and exposed to on-device components through ScreenFrameStore.copyLatestFrame(). The caller owns and must recycle the returned Bitmap. Frames are cleared when capture stops. No screenshot file is written and this code does not upload screenshots to Firebase or another server.
 
-Accessibility remains the structured UI/action channel. MediaProjection provides pixel frames for a local visual-understanding component. This change supplies the consent and capture/frame hand-off layer; it does not itself add a vision-language model or OCR engine.
+Accessibility remains the structured UI/action channel. MediaProjection provides pixel frames and a bundled on-device ML Kit OCR pass. The latest OCR result is available in memory through `ScreenTextStore.latestText()` and is cleared when capture stops. The bundled recognizer covers Latin-script text only; it does not provide Urdu/Arabic OCR. Urdu text exposed by an app through Accessibility can still be read through the existing accessibility channel. No OCR text or screenshot is uploaded or written to disk. This is OCR, not semantic visual reasoning: it does not understand icons, charts, or screen intent by itself.
 
 ## Platform requirements
 
