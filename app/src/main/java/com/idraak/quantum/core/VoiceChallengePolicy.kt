@@ -9,8 +9,8 @@ import java.security.SecureRandom
  */
 internal object VoiceChallengePolicy {
     private val random = SecureRandom()
-    private val firstWords = listOf("لال", "سبز", "نیلا", "سفید", "کالا", "پیلا", "نرم", "تیز")
-    private val secondWords = listOf("کتاب", "دروازہ", "چاند", "پانی", "پرندہ", "پہاڑ", "چراغ", "دریا")
+    private val firstWords = listOf("لال", "سبز", "نیلا", "سفید", "کالا", "پیلا", "نرم", "تیز", "نارنجی", "جامنی", "بھورا", "سنہرا", "ہلکا", "گہرا", "روشن", "گرم")
+    private val secondWords = listOf("کتاب", "دروازہ", "چاند", "پانی", "پرندہ", "پہاڑ", "چراغ", "دریا", "پھول", "کمرہ", "بادل", "راستہ", "پتھر", "کپڑا", "پیالہ", "صندوق")
     private val thirdWords = listOf("دیکھو", "سنو", "کھولو", "بولو", "پڑھو", "چنو", "لاؤ", "رکھو", "پکڑو", "گنو", "بتاؤ", "لکھو", "ہٹاؤ", "اٹھاؤ", "دکھاؤ", "دہراؤ")
 
     @Synchronized
