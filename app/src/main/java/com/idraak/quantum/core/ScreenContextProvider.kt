@@ -2,7 +2,7 @@ package com.idraak.quantum.core
 
 /**
  * Bounded local-only context for explicit requests to read or describe the screen.
- * Pixel OCR is Latin-only; Accessibility labels may contain Urdu/Arabic if exposed by the app.
+ * Pixel OCR combines Latin ML Kit with local Tesseract Urdu/Arabic models; Accessibility may add labels.
  */
 object ScreenContextProvider {
     private const val MAX_CONTEXT_CHARS = 5_000
@@ -21,7 +21,7 @@ object ScreenContextProvider {
                 append(accessibleText).append("\n\n")
             }
             if (ocrText.isNotBlank()) {
-                append("Text recognized from screen pixels (Latin script OCR):\n")
+                append("Text recognized from screen pixels (Latin, Urdu and Arabic OCR):\n")
                 append(ocrText)
             }
         }.trim().take(MAX_CONTEXT_CHARS)
