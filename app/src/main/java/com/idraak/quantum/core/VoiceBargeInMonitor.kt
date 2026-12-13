@@ -23,12 +23,14 @@ internal class VoiceBargeInMonitor(
 ) {
     private val appContext = context.applicationContext
     private val running = AtomicBoolean(false)
+    private val cancelled = AtomicBoolean(false)
     @Volatile private var recorder: AudioRecord? = null
     @Volatile private var echoCanceler: AcousticEchoCanceler? = null
     @Volatile private var worker: Thread? = null
 
     fun start(): Boolean {
         if (!running.compareAndSet(false, true)) return false
+        cancelled.set(false)
         var createdRecorder: AudioRecord? = null
         var createdCanceler: AcousticEchoCanceler? = null
         try {
@@ -127,7 +129,7 @@ internal class VoiceBargeInMonitor(
             releaseAudio()
         }
 
-        if (detected && !appContextIsStopping()) {
+        if (detected && !cancelled.get()) {
             val start = (voiceStart - FRAME_SAMPLES).coerceAtLeast(0)
             val end = total.coerceAtMost(collected.size)
             if (end - start >= MIN_TRIGGER_SAMPLES) {
@@ -140,9 +142,8 @@ internal class VoiceBargeInMonitor(
         }
     }
 
-    private fun appContextIsStopping(): Boolean = !running.get()
-
     fun stop() {
+        cancelled.set(true)
         running.set(false)
         try { recorder?.stop() } catch (_: Exception) { }
         // The monitor thread owns final release; this call only unblocks AudioRecord.read().
