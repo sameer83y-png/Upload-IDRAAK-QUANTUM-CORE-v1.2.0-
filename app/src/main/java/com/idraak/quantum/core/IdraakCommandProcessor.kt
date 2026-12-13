@@ -102,7 +102,7 @@ class IdraakCommandProcessor(
 
     /**
      * Screen reading runs only for explicit user requests and uses local sources.
-     * No visual-language model is claimed; unlabeled icons are not guessed.
+     * Unlabeled image controls are classified locally with MobileCLIP-S0; results remain tentative categories.
      */
     private fun handleScreenUnderstanding(command: String): String? {
         val normalized = command.lowercase(Locale.ROOT)
@@ -126,7 +126,7 @@ class IdraakCommandProcessor(
                 "اسکرین پڑھنے کے لیے پہلے Settings میں Live Screen Understanding شروع کریں اور Android کی screen-capture اجازت دیں۔ زیادہ UI labels کے لیے Accessibility بھی فعال کریں۔"
             }
         }
-        return "موجودہ اسکرین سے یہ معلومات ملی ہیں۔ یہ labels اور پہچانا ہوا متن ہے، icons کی AI تشریح نہیں:\n" +
+        return "موجودہ اسکرین سے یہ معلومات ملی ہیں۔ آئیکنز کے نام ممکنہ categories ہیں، ایپ کے برانڈ کی حتمی شناخت نہیں:\n" +
             context.take(1500)
     }
 
