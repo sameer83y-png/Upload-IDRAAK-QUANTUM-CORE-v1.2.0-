@@ -17,11 +17,19 @@ diagnostics, and Gmail reporting are explicitly out of scope and were not change
   and generates audio locally. The service uses the neural model only after it is
   prepared and retains Urdu device-TTS fallback. Actual Vivo 1902 playback and
   phonemizer/native compatibility remain unverified.
-- **Voice identity foundation:** Owner and Family profiles are encrypted with
-  Android Keystore AES-GCM; enrollment stores embeddings rather than raw samples;
-  command authorization fails closed when verification is unavailable. Family
-  identity is currently checked after wake phrase/command capture, not at phone
-  pickup/unlock.
+- **Voice identity and enrollment calibration:** Owner and Family profiles are
+  encrypted with Android Keystore AES-GCM; enrollment stores embeddings rather than
+  raw samples. Owner enrollment now compares the three independent samples, rejects
+  inconsistent enrollment, and stores a bounded per-profile match threshold. Profile
+  format v2 remains backward-compatible with v1 profiles (which retain the previous
+  threshold until re-enrollment). This is enrollment-consistency calibration, not
+  acoustic/device calibration or proof of liveness. Family identity is still checked
+  after a consented wake/command capture, not from pickup/unlock alone.
+- **User-initiated speech interruption:** The foreground notification now exposes
+  an explicit Interrupt speech action. It stops device TTS / invalidates pending
+  neural audio generation and returns to command capture or wake-word listening.
+  This is not automatic speech-onset barge-in and does not provide full-duplex
+  capture; a second microphone pipeline needs echo-cancelled VAD and device tuning.
 - **Updater verification:** The updater checks the release asset SHA-256, package
   identity, and installed signing-certificate identity before offering installation.
   It now requires the exact universal release APK asset name, a valid published
@@ -32,21 +40,24 @@ diagnostics, and Gmail reporting are explicitly out of scope and were not change
 
 ## Not honestly certifiable as complete from source review alone
 
-- **Full-duplex listening / barge-in:** The current voice service serializes microphone
-  capture and speech playback. It resumes capture after TTS completion. It does not
-  yet provide continuous echo-cancelled microphone capture during TTS or reliable
-  interruption. A correct implementation needs a coordinated capture/playback
-  pipeline with acoustic echo cancellation, voice activity detection, and device
-  validation; simply opening a second recorder risks hearing Idraak's own speech.
+- **Full-duplex listening / automatic barge-in:** Explicit user-triggered
+  interruption is implemented through the foreground notification. The service
+  still serializes normal microphone capture and speech playback; it does not yet
+  monitor speech onset continuously during TTS. Automatic barge-in remains
+  unimplemented until an echo-cancelled VAD pipeline can be tuned and validated
+  against the device speaker/microphone path. Starting a second raw recorder without
+  that validation risks treating Idraak's own speech as a command.
 - **Pickup-time Family identification:** Android does not provide an unrestricted
   "phone picked up" event that authorizes silent microphone recording. Background
   microphone starts are restricted on modern Android versions. This must remain
   consent-based; an unlock/pickup signal alone cannot authenticate a speaker.
-- **Voice calibration and replay resistance:** The current verifier uses a fixed
-  cosine-similarity threshold and speech-energy gate. These are not device-calibrated
-  and are not anti-spoof/liveness detection. A voice embedding alone cannot reliably
-  reject a recording replay. Do not use voice match as a replacement for Android
-  device credentials or biometric confirmation for sensitive actions.
+- **Replay resistance and device calibration:** Owner enrollment now derives a
+  bounded threshold from the consistency of its three samples, but this does not
+  measure microphone acoustics, ambient noise, or false-accept/false-reject rates.
+  The speaker model still has no certified anti-spoof/liveness detector. A voice
+  embedding alone cannot reliably reject a recording replay. Do not use voice match
+  as a replacement for Android device credentials or biometric confirmation for
+  sensitive actions. Real-device calibration and attack testing remain mandatory.
 - **Official update availability:** The updater is source-ready to verify an official
   release, but no signed release APK can be created or verified without the owner's
   release keystore secrets and a published release asset signed by that same key.
