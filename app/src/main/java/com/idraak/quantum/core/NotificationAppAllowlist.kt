@@ -1,6 +1,7 @@
 package com.idraak.quantum.core
 
 import android.content.Context
+import com.idraak.quantum.IdraakDiagnostics
 
 /**
  * Explicit per-app consent for notification memory.
@@ -17,16 +18,28 @@ object NotificationAppAllowlist {
             ?.toSet()
             ?: emptySet()
 
-    fun setSelectedPackages(context: Context, packageNames: Set<String>) {
+    fun setSelectedPackages(context: Context, packageNames: Set<String>): Boolean {
+        val appContext = context.applicationContext
         val safePackages = packageNames
             .map { it.trim() }
             .filter { it.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) }
             .toSet()
-        context.applicationContext
-            .getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-            .edit()
-            .putStringSet(KEY_ALLOWED_PACKAGES, safePackages)
-            .apply()
+        return try {
+            check(
+                appContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+                    .edit()
+                    .putStringSet(KEY_ALLOWED_PACKAGES, safePackages)
+                    .commit()
+            ) { "Could not durably save notification app consent." }
+            true
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(
+                appContext,
+                "notification.allowlist_save",
+                error
+            )
+            false
+        }
     }
 
     fun isAllowed(context: Context, packageName: String): Boolean =
