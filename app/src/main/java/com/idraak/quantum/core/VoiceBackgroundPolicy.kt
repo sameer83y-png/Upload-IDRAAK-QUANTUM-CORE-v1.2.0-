@@ -18,12 +18,14 @@ internal object VoiceBackgroundPolicy {
         microphoneGranted: Boolean,
         ownerProfileAvailable: Boolean,
         notificationPermissionRequired: Boolean,
-        notificationGranted: Boolean
+        notificationGranted: Boolean,
+        notificationVisible: Boolean = true
     ): Boolean =
         apiLevel < 34 &&
             enabled &&
             microphoneGranted &&
             ownerProfileAvailable &&
+            notificationVisible &&
             (!notificationPermissionRequired || notificationGranted)
 
     fun shouldAutoStart(
@@ -33,11 +35,13 @@ internal object VoiceBackgroundPolicy {
         microphonePrompted: Boolean,
         notificationPermissionRequired: Boolean,
         notificationGranted: Boolean,
-        ownerProfileAvailable: Boolean = true
+        ownerProfileAvailable: Boolean = true,
+        notificationVisible: Boolean = true
     ): Boolean =
         enabled &&
             ownerProfileAvailable &&
             unlocked &&
             (microphoneGranted || !microphonePrompted) &&
+            notificationVisible &&
             (!notificationPermissionRequired || notificationGranted)
 }
