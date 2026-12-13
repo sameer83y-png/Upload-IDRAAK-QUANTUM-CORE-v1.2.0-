@@ -1338,6 +1338,35 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                 val selected = apps.mapIndexedNotNull { index, info ->
                     if (checked[index]) info.activityInfo.packageName else null
                 }.toSet()
+                val revokedPackages = saved - selected
+                if (revokedPackages.isNotEmpty()) {
+                    val store = NotificationEventStore(applicationContext)
+                    val removed = try {
+                        store.removePackages(revokedPackages)
+                    } catch (error: Exception) {
+                        IdraakDiagnostics.recordNonFatal(
+                            applicationContext,
+                            "notification.allowlist_revoke_cleanup",
+                            error
+                        )
+                        status.text = "Could not erase previously saved notifications for removed apps. Selection was not changed."
+                        return@setPositiveButton
+                    } finally {
+                        try {
+                            store.close()
+                        } catch (error: Exception) {
+                            IdraakDiagnostics.recordNonFatal(
+                                applicationContext,
+                                "notification.allowlist_revoke_cleanup_close",
+                                error
+                            )
+                        }
+                    }
+                    IdraakDiagnostics.recordEvent(
+                        applicationContext,
+                        "notification.allowlist_revoked_history_removed"
+                    )
+                }
                 NotificationAppAllowlist.setSelectedPackages(this, selected)
                 status.text = "Notification access: " +
                     (if (isNotificationAccessEnabled()) "ENABLED" else "NOT ENABLED") +
