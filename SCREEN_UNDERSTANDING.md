@@ -17,7 +17,9 @@ Consent is session-scoped. Idraak does not persist the MediaProjection result to
 
 Frames are sampled in memory at roughly one frame per second, downscaled to a maximum 1280-pixel long edge, and exposed to on-device components through ScreenFrameStore.copyLatestFrame(). The caller owns and must recycle the returned Bitmap. Frames are cleared when capture stops. No screenshot file is written and this code does not upload screenshots to Firebase or another server.
 
-Accessibility remains the structured UI/action channel. MediaProjection provides pixel frames and a bundled on-device ML Kit OCR pass. The latest OCR result is available in memory through `ScreenTextStore.latestText()` and is cleared when capture stops. The bundled recognizer covers Latin-script text only; it does not provide Urdu/Arabic OCR. Urdu text exposed by an app through Accessibility can still be read through the existing accessibility channel. No OCR text or screenshot is uploaded or written to disk. This is OCR, not semantic visual reasoning: it does not understand icons, charts, or screen intent by itself.
+Accessibility remains the structured UI/action channel. MediaProjection provides pixel frames and a bundled on-device ML Kit OCR pass. The latest OCR result is available in memory through `ScreenTextStore.latestText()` and is cleared when capture stops. The bundled recognizer covers Latin-script text only; it does not provide pixel-based Urdu/Arabic OCR. Urdu/Arabic labels exposed by an app through Accessibility can still be read.
+
+Explicit voice requests such as “اسکرین پر کیا ہے؟” / “what is on screen?” combine Accessibility labels, control roles and current OCR text through `ScreenContextProvider`; the result returns through the existing Urdu voice pipeline. The system does not silently analyze every command. Accessibility can identify labeled buttons/images, but unlabeled icons are not semantically classified. No OCR text or screenshot is uploaded or written to disk. No vision-language model is integrated, so icon meaning, charts and general screen intent are not inferred.
 
 ## Platform requirements
 
