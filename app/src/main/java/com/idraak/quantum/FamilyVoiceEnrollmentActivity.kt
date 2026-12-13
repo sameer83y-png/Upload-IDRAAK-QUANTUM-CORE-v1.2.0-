@@ -69,7 +69,7 @@ class FamilyVoiceEnrollmentActivity : Activity() {
             setTextColor(Color.rgb(67, 218, 255))
         }, match())
         root.addView(TextView(this).apply {
-            text = "Family member خود موجود ہو اور پہلے رضامندی دے۔ تین الگ نمونے ریکارڈ ہوں گے؛ اصل آڈیو محفوظ نہیں ہوگی، صرف encrypted voice profile فون میں رہے گی۔"
+            text = "Family member خود موجود ہو اور پہلے رضامندی دے۔ تین الگ نمونے ریکارڈ ہوں گے؛ اصل آڈیو محفوظ نہیں ہوگی، صرف encrypted voice profile فون میں رہے گی۔ ابتدا میں صرف عام گفتگو کی اجازت ہوگی؛ Apps، Calls، Alarms اور Volume کی اجازت Owner بعد میں Settings سے دے گا۔"
             textSize = 14f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
