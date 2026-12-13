@@ -40,6 +40,18 @@ class HomeLauncherView(context: Context) : View(context) {
     private var avatarMovie: Movie? = loadAvatarMovie()
     private var movieStartedAt = SystemClock.uptimeMillis()
     private var backgroundBitmap: Bitmap? = if (avatarMovie == null) loadBackground() else null
+    private val avatarPreferenceListener =
+        android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "avatar_animation_set") {
+                avatarMovie = loadAvatarMovie()
+                movieStartedAt = SystemClock.uptimeMillis()
+                invalidate()
+            }
+        }
+
+    init {
+        themePreferences.registerOnSharedPreferenceChangeListener(avatarPreferenceListener)
+    }
 
     // Retained for command-state compatibility; spoken progress is not painted on the home.
     @Volatile private var currentMode: String = "idle"
@@ -50,8 +62,10 @@ class HomeLauncherView(context: Context) : View(context) {
     }
 
     private fun loadAvatarMovie(): Movie? {
+        val selectedSet = themePreferences.getString("avatar_animation_set", "combined")
+            ?.takeIf { it in setOf("set1", "set2", "combined") } ?: "combined"
         val id = resources.getIdentifier(
-            "idraak_avatar_animation",
+            "idraak_avatar_$selectedSet",
             "raw",
             context.packageName
         )
@@ -110,7 +124,8 @@ class HomeLauncherView(context: Context) : View(context) {
             movie.draw(canvas, 0f, 0f, paint)
             canvas.restore()
             drawVoiceIndicator(canvas, w, h)
-            if (currentMode != "idle") postInvalidateDelayed(33L)
+            // GIF playback is independent of voice state; keep natural idle animation alive.
+            postInvalidateDelayed(33L)
             return
         }
 
@@ -219,6 +234,7 @@ class HomeLauncherView(context: Context) : View(context) {
         super.onAttachedToWindow()
         // A view can be detached and reattached by a parent without being recreated.
         // Reload released assets so the same instance remains visually complete.
+        themePreferences.registerOnSharedPreferenceChangeListener(avatarPreferenceListener)
         if (avatarMovie == null && backgroundBitmap == null) {
             avatarMovie = loadAvatarMovie()
             if (avatarMovie == null) backgroundBitmap = loadBackground()
@@ -235,6 +251,7 @@ class HomeLauncherView(context: Context) : View(context) {
         }
         backgroundBitmap = null
         avatarMovie = null
+        themePreferences.unregisterOnSharedPreferenceChangeListener(avatarPreferenceListener)
         super.onDetachedFromWindow()
     }
 }
