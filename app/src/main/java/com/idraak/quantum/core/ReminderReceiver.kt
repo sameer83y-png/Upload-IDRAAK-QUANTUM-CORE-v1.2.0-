@@ -53,7 +53,11 @@ class ReminderReceiver : BroadcastReceiver() {
                 }
                 val encryptedMessage = encryptStoredMessage(cleanMessage)
                 records.add("$id|$triggerAtMillis|$encryptedMessage")
-                prefs.edit().putStringSet(RECORDS, records).apply()
+                check(prefs.edit().putStringSet(RECORDS, records).commit()) {
+                    "Could not durably save the reminder before scheduling its alarm."
+                }
+                // Persist first: if Android kills the process after this point, boot or
+                // permission recovery can still re-arm the reminder from its encrypted record.
                 scheduleStored(appContext, id, triggerAtMillis, cleanMessage)
             } catch (error: Exception) {
                 IdraakDiagnostics.recordNonFatal(context.applicationContext, "reminders.schedule", error)
@@ -143,7 +147,9 @@ class ReminderReceiver : BroadcastReceiver() {
                     val remaining = latest.filterNot { it in invalidRecords }
                         .map { migratedRecords[it] ?: it }
                         .toSet()
-                    prefs.edit().putStringSet(RECORDS, remaining).apply()
+                    check(prefs.edit().putStringSet(RECORDS, remaining).commit()) {
+                        "Could not durably save reminder recovery changes."
+                    }
                     if (invalidRecords.isNotEmpty()) {
                         IdraakDiagnostics.recordEvent(appContext, "reminders.invalid_records_pruned")
                     }
@@ -209,7 +215,9 @@ class ReminderReceiver : BroadcastReceiver() {
                 val records = prefs.getStringSet(RECORDS, emptySet()).orEmpty()
                     .filterNot { it.substringBefore("|").toIntOrNull() == id }
                     .toSet()
-                prefs.edit().putStringSet(RECORDS, records).apply()
+                check(prefs.edit().putStringSet(RECORDS, records).commit()) {
+                    "Could not durably remove the delivered reminder record."
+                }
             } catch (error: Exception) {
                 IdraakDiagnostics.recordNonFatal(context.applicationContext, "reminders.remove_stored", error)
                 throw error
