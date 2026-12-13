@@ -1310,11 +1310,21 @@ class MainActivity : FragmentActivity() {
         }
         // This method is called only by an explicit start request or an enabled auto-start path.
         // Persist intent before requesting permission so the grant callback can verify it.
-        getSharedPreferences("idraak_settings", MODE_PRIVATE)
+        val preferenceSaved = getSharedPreferences("idraak_settings", MODE_PRIVATE)
             .edit()
             .putBoolean("voice_background_enabled", true)
             .putBoolean("voice_microphone_prompted", true)
             .commit()
+        if (!preferenceSaved) {
+            startBackgroundAfterPermission = false
+            IdraakDiagnostics.recordNonFatal(
+                applicationContext,
+                "voice.background_preference_save",
+                IllegalStateException("Could not durably save the background voice opt-in.")
+            )
+            responseView.text = "پس منظر وائس کی اجازت محفوظ نہیں ہو سکی؛ مائیکروفون شروع نہیں کیا گیا۔"
+            return
+        }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             startBackgroundAfterPermission = true
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MICROPHONE)
