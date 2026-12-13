@@ -49,26 +49,32 @@ diagnostics, and Gmail reporting are explicitly out of scope and were not change
   environment secrets. Release APK/AAB packaging now fails closed when those
   signing secrets are absent. No keystore or signing secret is stored in Git.
 
-## Not honestly certifiable as complete from source review alone
+## Security and device-validation boundaries
 
-- **Full-duplex listening / automatic barge-in:** Explicit user-triggered
-  interruption is implemented through the foreground notification. The service
-  still serializes normal microphone capture and speech playback; it does not yet
-  monitor speech onset continuously during TTS. Automatic barge-in remains
-  unimplemented until an echo-cancelled VAD pipeline can be tuned and validated
-  against the device speaker/microphone path. Starting a second raw recorder without
-  that validation risks treating Idraak's own speech as a command.
-- **Pickup-time Family identification:** Android does not provide an unrestricted
-  "phone picked up" event that authorizes silent microphone recording. Background
-  microphone starts are restricted on modern Android versions. This must remain
-  consent-based; an unlock/pickup signal alone cannot authenticate a speaker.
-- **Replay resistance and device calibration:** Owner enrollment now derives a
-  bounded threshold from the consistency of its three samples, but this does not
-  measure microphone acoustics, ambient noise, or false-accept/false-reject rates.
-  The speaker model still has no certified anti-spoof/liveness detector. A voice
-  embedding alone cannot reliably reject a recording replay. Do not use voice match
-  as a replacement for Android device credentials or biometric confirmation for
-  sensitive actions. Real-device calibration and attack testing remain mandatory.
+- **Randomized replay challenge:** Before a wake-word or unlock-triggered command
+  session, Idraak speaks a fresh three-word Urdu challenge selected from a 4,096
+  combination phrase space. The captured response must pass the encrypted Owner/Family
+  speaker check and offline Whisper phrase comparison before the command microphone
+  opens. This makes a fixed, previously recorded command or wake sample insufficient
+  for a new session. It is not certified biometric liveness: real-time voice synthesis,
+  live relay, or an attacker who can reproduce the fresh challenge still requires
+  stronger authentication. Sensitive actions must continue to use explicit
+  confirmation/device authentication where available.
+- **AEC and barge-in qualification:** Automatic barge-in is conditional on a usable
+  AcousticEchoCanceler implementation. Source code cannot prove that AEC suppresses
+  Idraak's own speaker output on every OEM audio route. Without AEC, the monitor stays
+  disabled and the notification interrupt remains available. Continuous STT while
+  TTS is playing is not implemented; TTS stops before command transcription begins.
+- **Unlock qualification:** `ACTION_USER_PRESENT` is an unlock event, not a physical
+  pickup sensor. Family identification starts only if the user previously enabled
+  the foreground microphone service and its persistent notification is active. The
+  receiver never starts a hidden/background microphone session. Android/OEM lifecycle
+  behavior still needs device testing.
+- **Calibration qualification:** Enrollment consistency thresholds do not measure
+  microphone response, room acoustics, ambient noise, or false-accept/false-reject
+  rates. The speaker model still has no certified anti-spoof/liveness detector. Voice
+  match must not replace Android device credentials or biometric confirmation for
+  sensitive actions.
 - **Official update availability:** The updater is source-ready to verify an official
   release, but no signed release APK can be created or verified without the owner's
   release keystore secrets and a published release asset signed by that same key.
