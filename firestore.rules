@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // All diagnostic writes are performed by the Admin SDK inside the callable function.
+    // Client SDK access is denied; the function enforces Firebase Auth and App Check.
+    match /diagnosticReports/{reportId} {
+      allow read, write: if false;
+    }
+    match /_diagnosticQuotas/{quotaId} {
+      allow read, write: if false;
+    }
+  }
+}
