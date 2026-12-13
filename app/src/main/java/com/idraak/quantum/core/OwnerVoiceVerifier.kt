@@ -70,12 +70,29 @@ internal class OwnerVoiceVerifier(context: Context) {
         }
         prepare()
         val vectors = samples.map { computeEmbedding(it) }
+        val pairwiseSimilarities = buildList {
+            for (first in vectors.indices) {
+                for (second in first + 1 until vectors.size) {
+                    add(cosineSimilarity(vectors[first], vectors[second]))
+                }
+            }
+        }
+        val minimumConsistency = pairwiseSimilarities.minOrNull()
+            ?: throw IllegalStateException("Family voice calibration could not be calculated.")
+        require(minimumConsistency >= MIN_ENROLLMENT_CONSISTENCY) {
+            "تینوں Family آواز کے نمونے ایک دوسرے سے مطابقت نہیں رکھتے۔ پرسکون جگہ پر دوبارہ نمونے ریکارڈ کریں۔"
+        }
         val averaged = FloatArray(OwnerVoiceProfileStore.EMBEDDING_DIMENSION)
         vectors.forEach { vector ->
             for (i in averaged.indices) averaged[i] += vector[i] / vectors.size
         }
+        val calibratedThreshold = (minimumConsistency - CALIBRATION_MARGIN)
+            .coerceIn(MIN_FAMILY_CALIBRATED_THRESHOLD, MAX_FAMILY_CALIBRATED_THRESHOLD)
         familyProfileStore.save(
-            FamilyVoiceMember(memberId, displayName.trim(), relationship.trim(), normalize(averaged))
+            FamilyVoiceMember(
+                memberId, displayName.trim(), relationship.trim(),
+                normalize(averaged), matchThreshold = calibratedThreshold
+            )
         )
     }
 
@@ -95,7 +112,7 @@ internal class OwnerVoiceVerifier(context: Context) {
                 .sortedByDescending { it.second }
             val best = ranked.firstOrNull() ?: return null
             val runnerUp = ranked.getOrNull(1)?.second ?: -1f
-            if (best.second >= MATCH_THRESHOLD && best.second - runnerUp >= FAMILY_MATCH_MARGIN) {
+            if (best.second >= best.first.matchThreshold && best.second - runnerUp >= FAMILY_MATCH_MARGIN) {
                 best.first.copy(embedding = FloatArray(0))
             } else null
         } catch (error: Exception) {
@@ -237,6 +254,9 @@ internal class OwnerVoiceVerifier(context: Context) {
         private const val MIN_VERIFICATION_SAMPLES = SAMPLE_RATE * 2
         private const val MATCH_THRESHOLD = 0.6f
         private const val MIN_ENROLLMENT_CONSISTENCY = 0.65f
+        private const val CALIBRATION_MARGIN = 0.05f
+        private const val MIN_FAMILY_CALIBRATED_THRESHOLD = 0.50f
+        private const val MAX_FAMILY_CALIBRATED_THRESHOLD = 0.80f
         private const val CALIBRATION_MARGIN = 0.05f
         private const val MIN_CALIBRATED_THRESHOLD = 0.55f
         private const val MAX_CALIBRATED_THRESHOLD = 0.80f
