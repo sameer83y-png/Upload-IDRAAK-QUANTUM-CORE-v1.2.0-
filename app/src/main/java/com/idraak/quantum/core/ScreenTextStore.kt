@@ -11,6 +11,9 @@ object ScreenTextStore {
     private var currentText: String = ""
 
     @Volatile
+    private var rtlText: String = ""
+
+    @Volatile
     var lastUpdatedAt: Long = 0L
         private set
 
@@ -25,13 +28,31 @@ object ScreenTextStore {
         lastUpdatedAt = System.currentTimeMillis()
     }
 
-    /** Returns the latest OCR text, or null until a non-empty result is available. */
+    /** Stores Urdu/Arabic OCR separately so the Latin recognizer cannot overwrite it. */
     @Synchronized
-    fun latestText(): String? = currentText.takeIf { it.isNotBlank() }
+    internal fun publishRtl(text: String) {
+        rtlText = text.lineSequence()
+            .mapNotNull { NotificationPrivacyPolicy.sanitize(it.trim()) }
+            .filter { it.isNotBlank() }
+            .joinToString("\n")
+            .take(MAX_TEXT_CHARS)
+        lastUpdatedAt = System.currentTimeMillis()
+    }
+
+    /** Returns the latest bounded OCR text from both local recognizers. */
+    @Synchronized
+    fun latestText(): String? {
+        val combined = listOf(currentText, rtlText)
+            .filter { it.isNotBlank() }
+            .joinToString("\n")
+            .take(MAX_TEXT_CHARS)
+        return combined.takeIf { it.isNotBlank() }
+    }
 
     @Synchronized
     internal fun clear() {
         currentText = ""
+        rtlText = ""
         lastUpdatedAt = 0L
     }
 }
