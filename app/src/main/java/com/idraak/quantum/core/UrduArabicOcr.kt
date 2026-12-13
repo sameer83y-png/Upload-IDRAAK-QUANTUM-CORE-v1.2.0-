@@ -51,7 +51,8 @@ object UrduArabicOcr {
             try {
                 val tess = getOrCreateEngine(context.applicationContext) ?: return@execute
                 tess.setImage(bitmapCopy)
-                val recognized = tess.uTF8Text.orEmpty().trim()
+                val recognized = tess.getUTF8Text().orEmpty().trim()
+                val confidence = tess.meanConfidence()
                 tess.clear()
 
                 // Avoid publishing Latin-only noise from an RTL model.
@@ -63,7 +64,7 @@ object UrduArabicOcr {
                         code in 0xFB50..0xFDFF ||
                         code in 0xFE70..0xFEFF
                 }
-                if (hasArabicScript && recognized.length >= 2) {
+                if (hasArabicScript && recognized.length >= 2 && confidence >= 25) {
                     onText(recognized.take(6_000))
                 }
             } catch (error: Exception) {
@@ -79,6 +80,7 @@ object UrduArabicOcr {
         worker.execute {
             runCatching { engine?.recycle() }
             engine = null
+            lastInitAttemptAt = 0L
         }
     }
 
