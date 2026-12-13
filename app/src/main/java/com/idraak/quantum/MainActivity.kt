@@ -1347,10 +1347,21 @@ class MainActivity : FragmentActivity() {
 
     private fun stopBackgroundVoice() {
         try {
-            getSharedPreferences("idraak_settings", MODE_PRIVATE)
+            val preferenceSaved = getSharedPreferences("idraak_settings", MODE_PRIVATE)
                 .edit().putBoolean("voice_background_enabled", false).commit()
+            if (!preferenceSaved) {
+                IdraakDiagnostics.recordNonFatal(
+                    applicationContext,
+                    "voice.background_stop_preference",
+                    IllegalStateException("Could not durably save the background voice stop preference.")
+                )
+            }
             stopService(Intent(this, com.idraak.quantum.core.IdraakWakeWordService::class.java))
-            responseView.text = "پس منظر میں سننا بند کرنے کی درخواست بھیج دی گئی۔"
+            responseView.text = if (preferenceSaved) {
+                "پس منظر میں سننا بند کرنے کی درخواست بھیج دی گئی۔"
+            } else {
+                "مائیکروفون سروس بند کرنے کی درخواست بھیج دی گئی، مگر Stop کی ترجیح محفوظ نہیں ہو سکی۔"
+            }
         } catch (error: Exception) {
             IdraakDiagnostics.recordNonFatal(applicationContext, "voice.background_stop", error)
             responseView.text = "وائس سروس بند نہیں ہو سکی: " + (error.message ?: "نامعلوم خرابی")
