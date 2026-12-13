@@ -35,6 +35,6 @@ Explicit voice requests such as “اسکرین پر کیا ہے؟” / “what 
 ## Model attribution and constraints
 
 - OCR: Tesseract4Android 4.9.0 (Tesseract 5.5.1) and the official Tesseract `tessdata_fast` `urd` / `ara` language data.
-- Icon categories: Apple MobileCLIP-S0 architecture, using the Xenova `mobileclip_s0` ONNX conversion for Transformers.js. Model files are not bundled into the APK; they are downloaded on first explicit screen-capture use and verified by SHA-256. The Hugging Face model metadata declares its license as `other`; check the upstream `LICENSE` and Apple's MobileCLIP terms before redistribution or commercial use.
+- Icon categories: Apple MobileCLIP-S0 architecture, using the Xenova `mobileclip_s0` ONNX conversion for Transformers.js. Model files are not bundled into the APK; they are downloaded when an eligible unlabeled icon is first encountered during explicit screen capture and verified by SHA-256. The Hugging Face model metadata declares its license as `other`; check the upstream `LICENSE` and Apple's MobileCLIP terms before redistribution or commercial use.
 - The icon classifier compares a fixed list of English category prompts. It can return no result when confidence is low. It must be described as a possible category, not a verified app identity or a guaranteed interpretation.
 - First-time model downloads require an internet connection. After installation, OCR and icon inference run on-device without network access.
