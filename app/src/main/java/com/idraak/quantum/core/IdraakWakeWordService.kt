@@ -477,6 +477,11 @@ class IdraakWakeWordService : Service() {
 
     private fun captureCommand(initialAudio: FloatArray? = null) {
         if (stopping.get()) return
+        // Speaker identity is valid for one captured utterance only. Clear it before
+        // opening a new microphone session so an interrupted/empty previous capture
+        // can never lend its Family permissions to a later command.
+        activeFamilySpeakerId = null
+        activeFamilySpeakerName = null
         commandDetectedInCapture = false
         val controller = OnDeviceVoiceController(
             this,
@@ -914,6 +919,9 @@ class IdraakWakeWordService : Service() {
                 .edit().putBoolean("voice_background_enabled", false).apply()
         }
         IdraakDiagnostics.recordEvent(applicationContext, "voice_service_stopped")
+        // A stopped service must not retain a previously verified Family identity.
+        activeFamilySpeakerId = null
+        activeFamilySpeakerName = null
         voiceController?.destroy()
         voiceController = null
         // Stop any first-run model download/extraction immediately; the worker still
