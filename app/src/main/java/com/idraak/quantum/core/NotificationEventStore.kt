@@ -124,11 +124,17 @@ class NotificationEventStore(context: Context) :
         require(packageName.isNotBlank()) { "Notification package name cannot be empty." }
         require(postedAt > 0L) { "Notification timestamp must be positive." }
 
-        val safeTitle = NotificationPrivacyPolicy.sanitize(title) ?: return -1L
-        val safeBody = if (body.isBlank()) {
-            ""
-        } else {
-            NotificationPrivacyPolicy.sanitize(body) ?: return -1L
+        val safeKey = notificationKey?.take(MAX_NOTIFICATION_KEY_LENGTH)?.takeIf { it.isNotBlank() }
+        val safeTitle = NotificationPrivacyPolicy.sanitize(title)
+        val safeBody = if (body.isBlank()) "" else NotificationPrivacyPolicy.sanitize(body)
+
+        // A notification update can replace previously safe text with sensitive or empty
+        // content. Remove its older snapshot so it cannot later be read or announced.
+        if (safeTitle == null || safeBody == null ||
+            (safeTitle.isBlank() && safeBody.isBlank())
+        ) {
+            removeNotificationKey(safeKey)
+            return -1L
         }
 
         val values = ContentValues().apply {
@@ -139,7 +145,6 @@ class NotificationEventStore(context: Context) :
             put("posted_at", postedAt)
             put("announced", 0)
         }
-        val safeKey = notificationKey?.take(MAX_NOTIFICATION_KEY_LENGTH)?.takeIf { it.isNotBlank() }
         safeKey?.let { values.put("notification_key", it) }
 
         val db = writableDatabase
@@ -183,6 +188,22 @@ class NotificationEventStore(context: Context) :
             prune(db)
             db.setTransactionSuccessful()
             id
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun removeNotificationKey(notificationKey: String?) {
+        if (notificationKey == null) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete(
+                "notification_events",
+                "notification_key = ?",
+                arrayOf(notificationKey)
+            )
+            db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
         }
