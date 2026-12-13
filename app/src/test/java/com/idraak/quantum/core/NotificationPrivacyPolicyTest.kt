@@ -2,6 +2,8 @@ package com.idraak.quantum.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NotificationPrivacyPolicyTest {
@@ -36,4 +38,46 @@ class NotificationPrivacyPolicyTest {
     fun truncatesStoredText() {
         assertEquals(500, NotificationPrivacyPolicy.sanitize("a".repeat(700))?.length)
     }
+    @Test
+    fun blankAndWhitespaceOnlyContentIsIgnored() {
+        assertEquals("", NotificationPrivacyPolicy.sanitize(""))
+        assertEquals("", NotificationPrivacyPolicy.sanitize("   \\n\\t "))
+    }
+
+    @Test
+    fun allowlistRejectsOwnPackageAndUnselectedPackages() {
+        assertFalse(
+            NotificationAppAllowlist.shouldCapture(
+                "com.idraak.quantum",
+                "com.idraak.quantum",
+                setOf("com.example.chat")
+            )
+        )
+        assertFalse(
+            NotificationAppAllowlist.shouldCapture(
+                "com.example.other",
+                "com.idraak.quantum",
+                setOf("com.example.chat")
+            )
+        )
+        assertFalse(
+            NotificationAppAllowlist.shouldCapture(
+                "",
+                "com.idraak.quantum",
+                setOf("com.example.chat")
+            )
+        )
+    }
+
+    @Test
+    fun allowlistAcceptsOnlyExplicitlySelectedExternalPackages() {
+        assertTrue(
+            NotificationAppAllowlist.shouldCapture(
+                "com.example.chat",
+                "com.idraak.quantum",
+                setOf("com.example.chat")
+            )
+        )
+    }
+
 }
