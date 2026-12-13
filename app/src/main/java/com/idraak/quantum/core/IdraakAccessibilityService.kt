@@ -13,6 +13,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.idraak.quantum.IdraakDiagnostics
 import java.text.BreakIterator
+import java.security.MessageDigest
 import java.util.Locale
 
 /**
@@ -149,6 +150,61 @@ class IdraakAccessibilityService : AccessibilityService() {
         val node = uniqueMatchingNode(root, query) ?: return false
         if (performClick(node)) return true
         // Some apps expose a label but omit the clickable parent from the node tree.
+        val bounds = Rect()
+        node.getBoundsInScreen(bounds)
+        return node.isEnabled && bounds.width() > 0 && bounds.height() > 0 &&
+            bounds.width() < resources.displayMetrics.widthPixels * 0.95f &&
+            bounds.height() < resources.displayMetrics.heightPixels * 0.45f &&
+            dispatchTap(bounds)
+    }
+
+    /** Stable, bounded fingerprint of the currently exposed foreground UI. */
+    private fun screenSnapshotToken(root: AccessibilityNodeInfo): String {
+        val snapshot = StringBuilder(16_384)
+            .append(root.packageName?.toString().orEmpty())
+            .append('|')
+            .append(root.windowId)
+        allNodes(root).forEach { node ->
+            if (!node.isVisibleToUser) return@forEach
+            val labels = listOfNotNull(
+                node.text?.toString(),
+                node.contentDescription?.toString(),
+                node.hintText?.toString()
+            ).map { it.trim().take(160) }.filter { it.isNotBlank() }
+            val bounds = Rect()
+            node.getBoundsInScreen(bounds)
+            snapshot.append('\n')
+                .append(node.className?.toString().orEmpty().take(120))
+                .append('|')
+                .append(node.viewIdResourceName.orEmpty().take(160))
+                .append('|')
+                .append(bounds.left).append(',').append(bounds.top).append(',')
+                .append(bounds.right).append(',').append(bounds.bottom)
+                .append('|')
+                .append(if (node.isEnabled) '1' else '0')
+                .append(if (node.isClickable) '1' else '0')
+                .append('|')
+                .append(labels.joinToString(separator = "~"))
+        }
+        return MessageDigest.getInstance("SHA-256")
+            .digest(snapshot.toString().toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte) }
+    }
+
+    private fun currentScreenSnapshotToken(): String? {
+        val root = rootInActiveWindow ?: return null
+        return screenSnapshotToken(root)
+    }
+
+    /**
+     * Confirms a sensitive click only if the foreground UI still matches the snapshot
+     * that was visible when the user was asked. Fingerprint and click share one node scope.
+     */
+    private fun clickVisibleTextIfUnchanged(query: String, expectedToken: String): Boolean {
+        val root = rootInActiveWindow ?: return false
+        if (expectedToken.isBlank() || screenSnapshotToken(root) != expectedToken) return false
+        val node = uniqueMatchingNode(root, query) ?: return false
+        if (performClick(node)) return true
         val bounds = Rect()
         node.getBoundsInScreen(bounds)
         return node.isEnabled && bounds.width() > 0 && bounds.height() > 0 &&
@@ -1420,6 +1476,14 @@ class IdraakAccessibilityService : AccessibilityService() {
         }
 
         fun isConnected(): Boolean = activeService != null
+        fun currentScreenToken(): String? =
+            guarded("accessibility.confirmation_snapshot", null as String?) {
+                it.currentScreenSnapshotToken()
+            }
+        fun clickTextIfScreenUnchanged(text: String, expectedToken: String): Boolean =
+            guarded("accessibility.confirmed_click", false) {
+                it.clickVisibleTextIfUnchanged(text.trim(), expectedToken)
+            }
         fun readScreenText(): String =
             guarded("accessibility.read_screen_text", "") { it.readVisibleText() }
         fun clickText(text: String): Boolean =
