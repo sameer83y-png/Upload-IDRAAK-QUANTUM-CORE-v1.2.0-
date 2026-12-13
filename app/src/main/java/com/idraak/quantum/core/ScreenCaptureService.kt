@@ -41,8 +41,10 @@ class ScreenCaptureService : Service() {
     private var captureHandler: Handler? = null
     private val stopping = AtomicBoolean(false)
     private val ocrInFlight = AtomicBoolean(false)
+    private val rtlOcrInFlight = AtomicBoolean(false)
     private var textRecognizer: TextRecognizer? = null
     @Volatile private var lastFrameAt = 0L
+    @Volatile private var lastRtlOcrAt = 0L
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
             stopCapture(stopProjection = false)
@@ -181,6 +183,7 @@ class ScreenCaptureService : Service() {
             } else cropped
             ScreenFrameStore.publish(finalFrame)
             runLocalOcr(finalFrame)
+            runUrduArabicOcr(finalFrame)
         } catch (error: Exception) {
             IdraakDiagnostics.recordNonFatal(applicationContext, "screen_capture.frame", error)
         }
@@ -227,6 +230,34 @@ class ScreenCaptureService : Service() {
             ocrInFlight.set(false)
             IdraakDiagnostics.recordNonFatal(applicationContext, "screen_capture.ocr_submit", error)
         }
+    }
+
+    /** Runs lower-frequency Urdu/Arabic OCR on-device to limit CPU and memory pressure. */
+    private fun runUrduArabicOcr(frame: Bitmap) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (stopping.get() || now - lastRtlOcrAt < MIN_RTL_OCR_INTERVAL_MS ||
+            !rtlOcrInFlight.compareAndSet(false, true)
+        ) return
+        lastRtlOcrAt = now
+
+        UrduArabicOcr.recognize(
+            applicationContext,
+            frame,
+            onText = { text ->
+                if (!stopping.get()) ScreenTextStore.publishRtl(text)
+                rtlOcrInFlight.set(false)
+            },
+            onFailure = { error ->
+                rtlOcrInFlight.set(false)
+                if (!stopping.get()) {
+                    IdraakDiagnostics.recordNonFatal(
+                        applicationContext,
+                        "screen_capture.urdu_arabic_ocr",
+                        error
+                    )
+                }
+            }
+        )
     }
 
     private fun closeTextRecognizer() {
@@ -294,6 +325,7 @@ class ScreenCaptureService : Service() {
             ScreenFrameStore.setCapturing(false)
             ScreenTextStore.clear()
             closeTextRecognizer()
+            UrduArabicOcr.release()
             runCatching { getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID) }
             if (Build.VERSION.SDK_INT >= 24) {
                 runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
@@ -319,6 +351,7 @@ class ScreenCaptureService : Service() {
         private const val CHANNEL_ID = "idraak_screen_capture"
         private const val NOTIFICATION_ID = 7311
         private const val MIN_FRAME_INTERVAL_MS = 900L
+        private const val MIN_RTL_OCR_INTERVAL_MS = 2_700L
         private const val MAX_FRAME_DIMENSION = 1280
 
         @JvmStatic
