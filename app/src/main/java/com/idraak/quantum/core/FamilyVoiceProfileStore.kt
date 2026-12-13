@@ -33,7 +33,7 @@ internal data class FamilyVoiceMember(
     val relationship: String,
     val embedding: FloatArray,
     val permissions: FamilyVoicePermissions = FamilyVoicePermissions(),
-    val matchThreshold: Float = DEFAULT_FAMILY_MATCH_THRESHOLD
+    val matchThreshold: Float = 0.6f
 )
 
 internal class FamilyVoiceProfileStore(context: Context) {
