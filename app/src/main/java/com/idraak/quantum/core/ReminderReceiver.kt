@@ -36,6 +36,7 @@ class ReminderReceiver : BroadcastReceiver() {
         fun schedule(context: Context, triggerAtMillis: Long, message: String) {
             val cleanMessage = message.trim()
             require(cleanMessage.isNotEmpty()) { "Reminder text cannot be empty." }
+            require(triggerAtMillis > 0L) { "Reminder time must be a positive timestamp." }
             require(cleanMessage.length <= MAX_REMINDER_LENGTH) {
                 "Reminder text must be $MAX_REMINDER_LENGTH characters or fewer."
             }
