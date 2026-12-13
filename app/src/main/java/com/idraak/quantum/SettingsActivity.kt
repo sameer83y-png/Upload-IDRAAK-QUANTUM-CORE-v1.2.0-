@@ -996,7 +996,15 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         root.addView(Button(this).apply {
             text = "STOP BACKGROUND LISTENING"
             setOnClickListener {
-                preferences.edit().putBoolean("voice_background_enabled", false).commit()
+                val preferenceSaved = preferences.edit()
+                    .putBoolean("voice_background_enabled", false).commit()
+                if (!preferenceSaved) {
+                    IdraakDiagnostics.recordNonFatal(
+                        applicationContext,
+                        "settings.background_voice_stop_preference",
+                        IllegalStateException("Could not durably save the background voice stop preference.")
+                    )
+                }
                 // This is a stop request, not a new foreground-service start.
                 // Calling startForegroundService(ACTION_STOP) can trigger Android's
                 // foreground-start deadline even though this branch immediately stops.
