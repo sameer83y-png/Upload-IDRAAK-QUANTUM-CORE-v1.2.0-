@@ -1,0 +1,243 @@
+package com.idraak.quantum.core
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.Image
+import android.media.ImageReader
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
+import android.util.DisplayMetrics
+import android.view.WindowManager
+import androidx.core.app.NotificationCompat
+import com.idraak.quantum.MainActivity
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** User-started, session-scoped MediaProjection capture service. */
+class ScreenCaptureService : Service() {
+    private var projection: MediaProjection? = null
+    private var virtualDisplay: VirtualDisplay? = null
+    private var imageReader: ImageReader? = null
+    private var captureThread: HandlerThread? = null
+    private var captureHandler: Handler? = null
+    private val stopping = AtomicBoolean(false)
+    @Volatile private var lastFrameAt = 0L
+
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> {
+                stopCapture()
+                stopSelf(startId)
+            }
+            ACTION_START -> startCapture(intent)
+            else -> stopSelf(startId)
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun startCapture(intent: Intent) {
+        if (projection != null || stopping.get()) return
+        val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
+        val resultData = if (Build.VERSION.SDK_INT >= 33) {
+            intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(EXTRA_RESULT_DATA)
+        }
+        if (resultCode != android.app.Activity.RESULT_OK || resultData == null) {
+            stopSelf()
+            return
+        }
+
+        try {
+            val notification = buildNotification()
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+
+            val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            val mediaProjection = manager.getMediaProjection(resultCode, resultData)
+                ?: throw IllegalStateException("Android did not provide a screen-capture session.")
+            projection = mediaProjection
+            mediaProjection.registerCallback(object : MediaProjection.Callback() {
+                override fun onStop() {
+                    stopCapture()
+                    stopSelf()
+                }
+            }, Handler(mainLooper))
+
+            startFrameReader()
+            ScreenFrameStore.setCapturing(true)
+            IdraakDiagnostics.recordEvent(applicationContext, "screen_capture_started_by_user")
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "screen_capture.start", error)
+            stopCapture()
+            stopSelf()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun startFrameReader() {
+        val metrics = DisplayMetrics()
+        val windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        windowManager.defaultDisplay.getRealMetrics(metrics)
+        val width = metrics.widthPixels.coerceAtLeast(1)
+        val height = metrics.heightPixels.coerceAtLeast(1)
+        val density = metrics.densityDpi.coerceAtLeast(1)
+
+        captureThread = HandlerThread("IdraakScreenCapture").apply { start() }
+        captureHandler = Handler(captureThread!!.looper)
+        imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2).also { reader ->
+            reader.setOnImageAvailableListener({ source ->
+                val image = try { source.acquireLatestImage() } catch (_: Exception) { null }
+                    ?: return@setOnImageAvailableListener
+                image.use { captured -> publishFrame(captured) }
+            }, captureHandler)
+        }
+
+        virtualDisplay = projection?.createVirtualDisplay(
+            "IdraakScreenUnderstanding",
+            width,
+            height,
+            density,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+            imageReader?.surface,
+            null,
+            captureHandler
+        ) ?: throw IllegalStateException("Could not create the screen virtual display.")
+    }
+
+    private fun publishFrame(image: Image) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastFrameAt < MIN_FRAME_INTERVAL_MS) return
+        lastFrameAt = now
+        try {
+            val plane = image.planes.firstOrNull() ?: return
+            val pixelStride = plane.pixelStride
+            val rowStride = plane.rowStride
+            if (pixelStride <= 0 || rowStride <= 0) return
+            val paddedWidth = rowStride / pixelStride
+            val bitmap = Bitmap.createBitmap(paddedWidth, image.height, Bitmap.Config.ARGB_8888)
+            plane.buffer.rewind()
+            bitmap.copyPixelsFromBuffer(plane.buffer)
+            val cropped = if (paddedWidth != image.width) {
+                Bitmap.createBitmap(bitmap, 0, 0, image.width, image.height).also { bitmap.recycle() }
+            } else bitmap
+
+            val largest = maxOf(cropped.width, cropped.height)
+            val finalFrame = if (largest > MAX_FRAME_DIMENSION) {
+                val scale = MAX_FRAME_DIMENSION.toFloat() / largest.toFloat()
+                Bitmap.createScaledBitmap(
+                    cropped,
+                    (cropped.width * scale).coerceAtLeast(1f).toInt(),
+                    (cropped.height * scale).coerceAtLeast(1f).toInt(),
+                    true
+                ).also { if (it !== cropped) cropped.recycle() }
+            } else cropped
+            ScreenFrameStore.publish(finalFrame)
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "screen_capture.frame", error)
+        }
+    }
+
+    private fun buildNotification(): Notification {
+        val openApp = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val stopIntent = Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP)
+        val stopPendingIntent = PendingIntent.getService(
+            this, 7312, stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_view)
+            .setContentTitle("Idraak screen understanding is active")
+            .setContentText("Screen frames stay on this device in memory only.")
+            .setContentIntent(openApp)
+            .setOngoing(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .addAction(android.R.drawable.ic_media_pause, "STOP SCREEN CAPTURE", stopPendingIntent)
+            .build()
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT < 26) return
+        val manager = getSystemService(NotificationManager::class.java)
+        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "Screen understanding", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "Visible notification while Idraak screen capture is active."
+                    setShowBadge(false)
+                }
+            )
+        }
+    }
+
+    private fun stopCapture() {
+        if (!stopping.compareAndSet(false, true)) return
+        try {
+            imageReader?.setOnImageAvailableListener(null, null)
+            virtualDisplay?.release()
+            virtualDisplay = null
+            imageReader?.close()
+            imageReader = null
+            projection?.stop()
+            projection = null
+        } catch (_: Exception) {
+            // Continue cleanup when Android has already revoked the projection.
+        } finally {
+            captureHandler?.removeCallbacksAndMessages(null)
+            captureThread?.quitSafely()
+            captureThread = null
+            captureHandler = null
+            ScreenFrameStore.setCapturing(false)
+            getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+            if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE)
+            else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
+            IdraakDiagnostics.recordEvent(applicationContext, "screen_capture_stopped")
+        }
+    }
+
+    override fun onDestroy() {
+        stopCapture()
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        const val ACTION_START = "com.idraak.quantum.action.START_SCREEN_CAPTURE"
+        const val ACTION_STOP = "com.idraak.quantum.action.STOP_SCREEN_CAPTURE"
+        const val EXTRA_RESULT_CODE = "screen_capture_result_code"
+        const val EXTRA_RESULT_DATA = "screen_capture_result_data"
+        private const val CHANNEL_ID = "idraak_screen_capture"
+        private const val NOTIFICATION_ID = 7311
+        private const val MIN_FRAME_INTERVAL_MS = 900L
+        private const val MAX_FRAME_DIMENSION = 1280
+    }
+}
