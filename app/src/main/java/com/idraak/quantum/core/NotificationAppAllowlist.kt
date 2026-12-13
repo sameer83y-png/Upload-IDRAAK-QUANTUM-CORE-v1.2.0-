@@ -24,15 +24,31 @@ object NotificationAppAllowlist {
             .map { it.trim() }
             .filter { it.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) }
             .toSet()
+        val preferences = appContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+        val previousPackages = preferences.getStringSet(KEY_ALLOWED_PACKAGES, emptySet())
+            ?.toSet()
+            ?: emptySet()
         return try {
             check(
-                appContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-                    .edit()
+                preferences.edit()
                     .putStringSet(KEY_ALLOWED_PACKAGES, safePackages)
                     .commit()
             ) { "Could not durably save notification app consent." }
             true
         } catch (error: Exception) {
+            // SharedPreferences updates its in-memory map before disk I/O. Restore the
+            // previous selection in memory as well when the durable commit fails.
+            try {
+                preferences.edit()
+                    .putStringSet(KEY_ALLOWED_PACKAGES, previousPackages)
+                    .commit()
+            } catch (rollbackError: Exception) {
+                IdraakDiagnostics.recordNonFatal(
+                    appContext,
+                    "notification.allowlist_rollback",
+                    rollbackError
+                )
+            }
             IdraakDiagnostics.recordNonFatal(
                 appContext,
                 "notification.allowlist_save",
