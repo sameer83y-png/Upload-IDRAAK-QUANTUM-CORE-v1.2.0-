@@ -927,10 +927,16 @@ class IdraakWakeWordService : Service() {
         try { neuralTrack?.pause() } catch (_: Exception) { }
         try { neuralTrack?.flush() } catch (_: Exception) { }
         try { neuralTrack?.stop() } catch (_: Exception) { }
+        // Clear the pending restart before TTS.stop(), because some engines deliver
+        // onError synchronously from stop(). Re-arm only the selected listener path below.
+        restartRequested.set(false)
         IdraakDiagnostics.recordEvent(applicationContext, "voice_speech_interrupted_by_user")
         updateNotification("Speech stopped. Listening for your command.")
-        if (restartRequested.compareAndSet(true, false)) {
-            if (conversationalCapture) captureCommand() else restartWakeWordListening()
+        if (conversationalCapture) {
+            captureCommand()
+        } else {
+            restartRequested.set(true)
+            restartWakeWordListening()
         }
     }
 
