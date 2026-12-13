@@ -54,7 +54,7 @@ class FamilyVoiceEnrollmentActivity : Activity() {
             .getBoolean("voice_background_enabled", false)
         stopService(Intent(this, IdraakWakeWordService::class.java))
         getSharedPreferences("idraak_settings", MODE_PRIVATE)
-            .edit().putBoolean("voice_background_enabled", false).apply()
+            .edit().putBoolean("voice_background_enabled", false).commit()
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -347,7 +347,7 @@ class FamilyVoiceEnrollmentActivity : Activity() {
             backgroundRestarted = true
         } catch (error: Exception) {
             getSharedPreferences("idraak_settings", MODE_PRIVATE)
-                .edit().putBoolean("voice_background_enabled", false).apply()
+                .edit().putBoolean("voice_background_enabled", false).commit()
             com.idraak.quantum.IdraakDiagnostics.recordNonFatal(
                 applicationContext, "family_enrollment.background_voice_resume", error
             )
