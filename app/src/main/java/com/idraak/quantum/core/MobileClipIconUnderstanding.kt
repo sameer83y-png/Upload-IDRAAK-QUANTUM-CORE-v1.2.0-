@@ -1,5 +1,6 @@
 package com.idraak.quantum.core
 
+import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Rect
@@ -49,6 +50,7 @@ object MobileClipIconUnderstanding {
     private const val MIN_SIMILARITY = 0.16f
     private const val MIN_MARGIN = 0.012f
     private const val MODEL_RETRY_INTERVAL_MS = 60_000L
+    private const val MIN_AVAILABLE_MEMORY_BYTES = 256L * 1024L * 1024L
 
     private data class IconLabel(val prompt: String, val spokenLabel: String)
 
@@ -168,6 +170,14 @@ object MobileClipIconUnderstanding {
 
     private fun ensureReady(context: Context) {
         if (imageSession != null && textSession != null && textEmbeddings != null) return
+
+        val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            ?: throw IllegalStateException("Device memory information is unavailable.")
+        val memoryInfo = ActivityManager.MemoryInfo()
+        activityManager.getMemoryInfo(memoryInfo)
+        if (memoryInfo.lowMemory || memoryInfo.availMem < MIN_AVAILABLE_MEMORY_BYTES) {
+            throw IllegalStateException("MobileCLIP is waiting for at least 256 MB of available memory.")
+        }
 
         val directory = File(context.filesDir, "mobileclip_s0")
         if (!directory.exists() && !directory.mkdirs()) {
