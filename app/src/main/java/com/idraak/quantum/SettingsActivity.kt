@@ -90,6 +90,10 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                     "background_voice_stopped_notification_no_longer_visible"
                 )
             }
+            if (ScreenFrameStore.isCapturing && !ScreenCaptureService.canShowForegroundNotification(this)) {
+                stopService(Intent(this, ScreenCaptureService::class.java))
+                IdraakDiagnostics.recordEvent(applicationContext, "screen_capture_stopped_notification_disabled")
+            }
             // Returning from Android App Settings may grant notifications without a permission callback.
             ReminderPermissionRecovery.restorePendingIfAllowed(this)
             if (::permissionStatus.isInitialized) updatePermissionStatus()
