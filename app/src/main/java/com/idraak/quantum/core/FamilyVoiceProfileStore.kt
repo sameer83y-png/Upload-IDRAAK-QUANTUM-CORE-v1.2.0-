@@ -32,7 +32,8 @@ internal data class FamilyVoiceMember(
     val displayName: String,
     val relationship: String,
     val embedding: FloatArray,
-    val permissions: FamilyVoicePermissions = FamilyVoicePermissions()
+    val permissions: FamilyVoicePermissions = FamilyVoicePermissions(),
+    val matchThreshold: Float = DEFAULT_FAMILY_MATCH_THRESHOLD
 )
 
 internal class FamilyVoiceProfileStore(context: Context) {
@@ -75,9 +76,13 @@ internal class FamilyVoiceProfileStore(context: Context) {
                 }
                 val embedding = FloatArray(EMBEDDING_DIMENSION) { input.readFloat() }
                 require(embedding.all { it.isFinite() }) { "Family voice embedding is invalid." }
+                val threshold = if (version >= 3) input.readFloat() else DEFAULT_FAMILY_MATCH_THRESHOLD
+                require(threshold.isFinite() && threshold in MIN_FAMILY_MATCH_THRESHOLD..MAX_FAMILY_MATCH_THRESHOLD) {
+                    "Family voice match threshold is invalid."
+                }
                 val flags = if (version >= 2) input.readInt() else DEFAULT_PERMISSION_FLAGS
                 require(flags and PERMISSION_FLAGS_MASK.inv() == 0) { "Family voice permissions are invalid." }
-                members.add(FamilyVoiceMember(id, name, relationship, embedding, permissionsFromFlags(flags)))
+                members.add(FamilyVoiceMember(id, name, relationship, embedding, permissionsFromFlags(flags), threshold))
             }
             require(input.available() == 0) { "Family voice profile contains trailing data." }
             return members
@@ -90,6 +95,7 @@ internal class FamilyVoiceProfileStore(context: Context) {
         require(member.displayName.trim().length in 1..48)
         require(member.relationship.trim().length in 1..32)
         require(member.embedding.size == EMBEDDING_DIMENSION && member.embedding.all { it.isFinite() })
+        require(member.matchThreshold.isFinite() && member.matchThreshold in MIN_FAMILY_MATCH_THRESHOLD..MAX_FAMILY_MATCH_THRESHOLD)
         val members = loadAll().toMutableList()
         val existingIndex = members.indexOfFirst { it.id == member.id }
         if (existingIndex >= 0) members[existingIndex] = member
@@ -135,6 +141,7 @@ internal class FamilyVoiceProfileStore(context: Context) {
                     output.writeUTF(member.displayName.trim())
                     output.writeUTF(member.relationship.trim())
                     member.embedding.forEach(output::writeFloat)
+                    output.writeFloat(member.matchThreshold)
                     output.writeInt(permissionFlags(member.permissions))
                 }
             }
@@ -216,14 +223,17 @@ internal class FamilyVoiceProfileStore(context: Context) {
         private const val KEY_ALIAS = "idraak_family_voice_profiles_v1"
         private const val MAGIC = 0x49444656
         private const val MIN_SUPPORTED_VERSION = 1
-        private const val VERSION = 2
+        private const val VERSION = 3
+        private const val DEFAULT_FAMILY_MATCH_THRESHOLD = 0.6f
+        private const val MIN_FAMILY_MATCH_THRESHOLD = 0.50f
+        private const val MAX_FAMILY_MATCH_THRESHOLD = 0.85f
         private const val DEFAULT_PERMISSION_FLAGS = 0b1_0000
         private const val PERMISSION_FLAGS_MASK = 0b1_1111
         private const val GCM_TAG_SIZE = 16
         private const val MIN_FILE_SIZE = 1 + 12 + 16 + 12
         // DataOutputStream.writeUTF uses modified UTF-8: each UTF-16 code unit may use 3 bytes.
         // Reserve the full encoded size for all validated ID/name/relationship lengths.
-        private const val MAX_FILE_SIZE = 1 + 16 + 16 + 12 + MAX_MEMBERS * (192 + 144 + 96 + EMBEDDING_DIMENSION * 4 + 4)
+        private const val MAX_FILE_SIZE = 1 + 16 + 16 + 12 + MAX_MEMBERS * (192 + 144 + 96 + EMBEDDING_DIMENSION * 4 + 8)
         private const val MAX_MEMBERS = 8
         private const val EMBEDDING_DIMENSION = 512
 
