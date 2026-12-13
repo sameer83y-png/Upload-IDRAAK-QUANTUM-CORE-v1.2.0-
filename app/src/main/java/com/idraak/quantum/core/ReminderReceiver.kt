@@ -110,7 +110,10 @@ class ReminderReceiver : BroadcastReceiver() {
                 val decoded = try {
                     decodeStoredMessage(parts[2])
                 } catch (error: Exception) {
-                    invalidRecords += record
+                    // Do not delete an encrypted reminder merely because Android Keystore
+                    // is temporarily unavailable or the key cannot currently be opened.
+                    // Keep the original record for a later recovery attempt; only records
+                    // with independently invalid IDs/timestamps are safe to prune here.
                     IdraakDiagnostics.recordNonFatal(appContext, "reminders.restore_decode", error)
                     continue
                 }
