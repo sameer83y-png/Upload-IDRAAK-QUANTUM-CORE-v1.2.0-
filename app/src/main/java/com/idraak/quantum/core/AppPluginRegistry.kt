@@ -30,15 +30,15 @@ object AppPluginRegistry {
                 } catch (_: PackageManager.NameNotFoundException) {
                     false
                 } catch (error: Exception) {
+                    // A transient PackageManager failure is not proof that the app was
+                    // uninstalled. Preserve the user's existing grant and retry later.
                     IdraakDiagnostics.recordNonFatal(appContext, "plugins.registry_package_check", error)
-                    false
+                    true
                 }
             }
             val valid = ConnectedPackagePolicy.retainInstalled(saved, installed)
             if (valid != saved) {
-                check(preferences.edit().putStringSet(KEY_CONNECTED_PACKAGES, valid).commit()) {
-                    "Could not durably remove unavailable app connections."
-                }
+                persistPackages(appContext, valid)
             }
             valid
         } catch (error: Exception) {
@@ -55,10 +55,7 @@ object AppPluginRegistry {
         try {
             val updated = connectedPackages(appContext).toMutableSet()
             updated.add(packageName)
-            check(
-                appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .edit().putStringSet(KEY_CONNECTED_PACKAGES, updated).commit()
-            ) { "Could not durably save the app connection." }
+            persistPackages(appContext, updated)
         } catch (error: Exception) {
             IdraakDiagnostics.recordNonFatal(appContext, "plugins.registry_connect", error)
             throw error
@@ -70,12 +67,38 @@ object AppPluginRegistry {
         try {
             val updated = connectedPackages(appContext).toMutableSet()
             updated.remove(packageName)
-            check(
-                appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .edit().putStringSet(KEY_CONNECTED_PACKAGES, updated).commit()
-            ) { "Could not durably save the app connection." }
+            persistPackages(appContext, updated)
         } catch (error: Exception) {
             IdraakDiagnostics.recordNonFatal(appContext, "plugins.registry_disconnect", error)
+            throw error
+        }
+    }
+
+    private fun persistPackages(context: Context, updated: Set<String>) {
+        val preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val previous = preferences.getStringSet(KEY_CONNECTED_PACKAGES, emptySet())
+            ?.toSet()
+            ?: emptySet()
+        try {
+            check(
+                preferences.edit()
+                    .putStringSet(KEY_CONNECTED_PACKAGES, updated)
+                    .commit()
+            ) { "Could not durably save the app connection list." }
+        } catch (error: Exception) {
+            // SharedPreferences changes its in-memory map before disk I/O. Roll back
+            // that map too, so a failed grant/revocation is not used in this process.
+            try {
+                preferences.edit()
+                    .putStringSet(KEY_CONNECTED_PACKAGES, previous)
+                    .commit()
+            } catch (rollbackError: Exception) {
+                IdraakDiagnostics.recordNonFatal(
+                    context,
+                    "plugins.registry_rollback",
+                    rollbackError
+                )
+            }
             throw error
         }
     }
