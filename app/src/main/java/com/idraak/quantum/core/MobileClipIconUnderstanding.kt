@@ -149,8 +149,8 @@ object MobileClipIconUnderstanding {
             } catch (error: Exception) {
                 if (error.message != "MobileCLIP model retry is temporarily delayed.") {
                     retryAfterAt = System.currentTimeMillis() + MODEL_RETRY_INTERVAL_MS
-                    onFailure(error)
                 }
+                onFailure(error)
             } finally {
                 if (!ownedFrame.isRecycled) ownedFrame.recycle()
                 busy.set(false)
@@ -271,7 +271,8 @@ object MobileClipIconUnderstanding {
                 }
 
                 session.run(inputs).use { result ->
-                    val outputName = session.outputNames.firstOrNull()
+                    val outputName = session.outputNames.firstOrNull { it.contains("text_embeds", true) }
+                        ?: session.outputNames.firstOrNull()
                         ?: throw IllegalStateException("MobileCLIP text encoder returned no output.")
                     val tensor = result.get(outputName).orElse(null) as? OnnxTensor
                         ?: throw IllegalStateException("MobileCLIP text output was not a tensor.")
@@ -328,7 +329,8 @@ object MobileClipIconUnderstanding {
 
         try {
             session.run(mapOf(inputName to inputTensor)).use { result ->
-                val outputName = session.outputNames.firstOrNull()
+                val outputName = session.outputNames.firstOrNull { it.contains("image_embeds", true) }
+                    ?: session.outputNames.firstOrNull()
                     ?: throw IllegalStateException("MobileCLIP image encoder returned no output.")
                 val tensor = result.get(outputName).orElse(null) as? OnnxTensor
                     ?: throw IllegalStateException("MobileCLIP image output was not a tensor.")
