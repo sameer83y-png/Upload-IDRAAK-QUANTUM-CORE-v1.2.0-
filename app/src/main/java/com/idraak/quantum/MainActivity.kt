@@ -1343,6 +1343,22 @@ class MainActivity : FragmentActivity() {
             )
             return
         }
+        if (!com.idraak.quantum.core.IdraakWakeWordService.canShowForegroundNotification(this)) {
+            responseView.text = "پس منظر مائیکروفون شروع کرنے کے لیے Idraak کی ongoing notification فعال کریں۔"
+            try {
+                startActivity(
+                    Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                )
+            } catch (error: Exception) {
+                IdraakDiagnostics.recordNonFatal(
+                    applicationContext,
+                    "voice.open_app_notification_settings",
+                    error
+                )
+            }
+            return
+        }
         try {
             val serviceIntent = Intent(this, com.idraak.quantum.core.IdraakWakeWordService::class.java)
                 .setAction(com.idraak.quantum.core.IdraakWakeWordService.ACTION_START)
