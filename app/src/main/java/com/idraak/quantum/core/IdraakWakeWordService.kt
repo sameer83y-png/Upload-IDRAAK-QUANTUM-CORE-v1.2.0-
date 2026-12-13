@@ -130,7 +130,6 @@ class IdraakWakeWordService : Service() {
                         override fun onError(utteranceId: String?) {
                             if (!VoiceUtterancePolicy.shouldResumeListening(utteranceId)) {
                                 progressSpeechFailed.set(true)
-                                progressSpeechFailed.set(true)
                                 progressSpeechLatch?.countDown()
                                 return
                             }
@@ -140,6 +139,7 @@ class IdraakWakeWordService : Service() {
 
                         override fun onError(utteranceId: String?, errorCode: Int) {
                             if (!VoiceUtterancePolicy.shouldResumeListening(utteranceId)) {
+                                progressSpeechFailed.set(true)
                                 progressSpeechLatch?.countDown()
                                 return
                             }
