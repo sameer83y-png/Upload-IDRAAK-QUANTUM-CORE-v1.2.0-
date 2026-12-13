@@ -34,7 +34,7 @@ class OfflineWhisperModelManager(context: Context) {
     fun prepare(onProgress: (Int) -> Unit = {}): ModelFiles {
         return try {
             checkNotCancelled()
-            root.mkdirs()
+            check(root.mkdirs() || root.isDirectory) { "Could not create the offline voice model directory." }
             recoverPreviousModel()
             findModelFiles()?.let { return it }
 
@@ -160,8 +160,12 @@ class OfflineWhisperModelManager(context: Context) {
     }
 
     private fun extractModel() {
-        extractTemp.deleteRecursively()
-        extractTemp.mkdirs()
+        check(!extractTemp.exists() || extractTemp.deleteRecursively()) {
+            "Could not clear the previous Whisper extraction directory."
+        }
+        check(extractTemp.mkdirs() || extractTemp.isDirectory) {
+            "Could not create the Whisper extraction directory."
+        }
         var expandedBytes = 0L
 
         try {
