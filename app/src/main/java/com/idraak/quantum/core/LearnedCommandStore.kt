@@ -9,15 +9,16 @@ class LearnedCommandStore(context: Context) {
     private val appContext = context.applicationContext
     private val preferences = appContext.getSharedPreferences("idraak_learned_commands", Context.MODE_PRIVATE)
 
+    @Synchronized
     fun remember(phrase: String, supportedCommand: String) {
         val key = normalize(phrase)
         val target = supportedCommand.trim()
         LearnedCommandPolicy.validate(key, target)
-        val commands = readAll()
-        commands[key] = target
-        while (commands.size > MAX_RULES) commands.remove(commands.keys.first())
         try {
-            preferences.edit().putString(KEY_RULES, JSONObject(commands as Map<*, *>).toString()).apply()
+            val commands = readAll()
+            commands[key] = target
+            while (commands.size > MAX_RULES) commands.remove(commands.keys.first())
+            persist(commands)
         } catch (error: Exception) {
             com.idraak.quantum.IdraakDiagnostics.recordNonFatal(
                 appContext, "memory.learned_command_write", error
@@ -26,43 +27,65 @@ class LearnedCommandStore(context: Context) {
         }
     }
 
-    fun resolve(phrase: String): String? = readAll()[normalize(phrase)]
+    @Synchronized
+    fun resolve(phrase: String): String? = try {
+        readAll()[normalize(phrase)]
+    } catch (error: Exception) {
+        com.idraak.quantum.IdraakDiagnostics.recordNonFatal(
+            appContext, "diagnostics.learned_command_store_read", error
+        )
+        null
+    }
 
-    fun all(): Map<String, String> = readAll()
+    @Synchronized
+    fun all(): Map<String, String> = try {
+        readAll()
+    } catch (error: Exception) {
+        com.idraak.quantum.IdraakDiagnostics.recordNonFatal(
+            appContext, "diagnostics.learned_command_store_read", error
+        )
+        emptyMap()
+    }
 
+    @Synchronized
     fun clear(phrase: String): Boolean {
         val key = normalize(phrase)
-        val commands = readAll()
-        if (commands.remove(key) == null) return false
-        try {
-            preferences.edit().putString(KEY_RULES, JSONObject(commands as Map<*, *>).toString()).apply()
+        return try {
+            val commands = readAll()
+            if (commands.remove(key) == null) return false
+            persist(commands)
+            true
         } catch (error: Exception) {
             com.idraak.quantum.IdraakDiagnostics.recordNonFatal(
                 appContext, "memory.learned_command_write", error
             )
             throw error
         }
-        return true
     }
 
     private fun readAll(): LinkedHashMap<String, String> {
         val raw = preferences.getString(KEY_RULES, null) ?: return linkedMapOf()
-        return try {
-            val json = JSONObject(raw)
-            val result = linkedMapOf<String, String>()
-            val keys = json.keys()
-            while (keys.hasNext()) {
-                val key = keys.next()
-                val value = json.optString(key)
-                if (key.isNotBlank() && value.isNotBlank()) result[key] = value
+        val json = JSONObject(raw)
+        val result = linkedMapOf<String, String>()
+        val keys = json.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val value = json.optString(key)
+            require(key.isNotBlank() && value.isNotBlank()) {
+                "Stored learned-command entry is malformed."
             }
-            result
-        } catch (error: Exception) {
-            com.idraak.quantum.IdraakDiagnostics.recordNonFatal(
-                appContext, "diagnostics.learned_command_store_read", error
-            )
-            linkedMapOf()
+            LearnedCommandPolicy.validate(key, value)
+            result[key] = value
         }
+        return result
+    }
+
+    private fun persist(commands: LinkedHashMap<String, String>) {
+        check(
+            preferences.edit()
+                .putString(KEY_RULES, JSONObject(commands as Map<*, *>).toString())
+                .commit()
+        ) { "Could not durably save learned commands." }
     }
 
     private fun normalize(value: String): String =
