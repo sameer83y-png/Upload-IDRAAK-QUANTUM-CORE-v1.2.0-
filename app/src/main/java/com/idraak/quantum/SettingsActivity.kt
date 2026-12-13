@@ -74,6 +74,19 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             showSettingsUnlockScreen()
         }
         if (settingsAuthorized) {
+            // Do not leave the microphone running if the user disabled its visible notification.
+            if (preferences.getBoolean("voice_background_enabled", false) &&
+                !IdraakWakeWordService.canShowForegroundNotification(this)
+            ) {
+                preferences.edit().putBoolean("voice_background_enabled", false).commit()
+                stopService(Intent(this, IdraakWakeWordService::class.java))
+                backgroundVoiceStatus?.text =
+                    "Background listening stopped because its ongoing notification is disabled. Enable Idraak notifications before starting it again."
+                IdraakDiagnostics.recordEvent(
+                    applicationContext,
+                    "background_voice_stopped_notification_no_longer_visible"
+                )
+            }
             // Returning from Android App Settings may grant notifications without a permission callback.
             ReminderPermissionRecovery.restorePendingIfAllowed(this)
             if (::permissionStatus.isInitialized) updatePermissionStatus()
