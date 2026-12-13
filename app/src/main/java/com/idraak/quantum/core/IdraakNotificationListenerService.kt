@@ -21,7 +21,7 @@ class IdraakNotificationListenerService : NotificationListenerService() {
                 extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
                 extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
             ).filterNotNull().firstOrNull { it.isNotBlank() }.orEmpty()
-            if (title.isBlank() && body.isBlank()) return
+            // Pass empty updates through so the store can erase a stale prior snapshot.
             val appLabel = try {
                 val info = packageManager.getApplicationInfo(sbn.packageName, 0)
                 packageManager.getApplicationLabel(info).toString()
