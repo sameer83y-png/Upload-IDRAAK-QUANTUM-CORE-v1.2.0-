@@ -1355,19 +1355,30 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                 val selected = apps.mapIndexedNotNull { index, info ->
                     if (checked[index]) info.activityInfo.packageName else null
                 }.toSet()
+                // Revoke future capture first. Even if history cleanup fails, removed
+                // apps must stop contributing new notification content immediately.
+                if (!NotificationAppAllowlist.setSelectedPackages(this, selected)) {
+                    status.text = "Could not save notification app selection. Existing consent remains unchanged."
+                    return@setPositiveButton
+                }
+
                 val revokedPackages = saved - selected
+                var historyCleanupFailed = false
                 if (revokedPackages.isNotEmpty()) {
                     val store = NotificationEventStore(applicationContext)
-                    val removed = try {
+                    try {
                         store.removePackages(revokedPackages)
+                        IdraakDiagnostics.recordEvent(
+                            applicationContext,
+                            "notification.allowlist_revoked_history_removed"
+                        )
                     } catch (error: Exception) {
+                        historyCleanupFailed = true
                         IdraakDiagnostics.recordNonFatal(
                             applicationContext,
                             "notification.allowlist_revoke_cleanup",
                             error
                         )
-                        status.text = "Could not erase previously saved notifications for removed apps. Selection was not changed."
-                        return@setPositiveButton
                     } finally {
                         try {
                             store.close()
@@ -1379,15 +1390,14 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                             )
                         }
                     }
-                    IdraakDiagnostics.recordEvent(
-                        applicationContext,
-                        "notification.allowlist_revoked_history_removed"
-                    )
                 }
-                NotificationAppAllowlist.setSelectedPackages(this, selected)
-                status.text = "Notification access: " +
-                    (if (isNotificationAccessEnabled()) "ENABLED" else "NOT ENABLED") +
-                    " • Selected apps: " + selected.size
+                status.text = if (historyCleanupFailed) {
+                    "Selection saved: new notifications from removed apps are blocked, but their previously stored history could not be erased. Clear notification history in Diagnostics."
+                } else {
+                    "Notification access: " +
+                        (if (isNotificationAccessEnabled()) "ENABLED" else "NOT ENABLED") +
+                        " • Selected apps: " + selected.size
+                }
             }
             .show()
     }
