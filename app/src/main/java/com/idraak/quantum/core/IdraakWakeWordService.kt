@@ -61,6 +61,9 @@ class IdraakWakeWordService : Service() {
     private val speechPending = AtomicBoolean(false)
     // Invalidates neural audio already being generated when the user interrupts speech.
     private val speechGeneration = AtomicLong(0L)
+    // Prevent an interrupted recognizer's late completion callback from racing a new capture.
+    private val captureGeneration = AtomicLong(0L)
+    private val interruptCapturePending = AtomicBoolean(false)
     private val restartRequested = AtomicBoolean(false)
     private val neuralWorker = Executors.newSingleThreadExecutor()
     @Volatile private var neuralTts: OfflineUrduNeuralTts? = null
@@ -493,6 +496,7 @@ class IdraakWakeWordService : Service() {
 
     private fun captureCommand(initialAudio: FloatArray? = null) {
         if (stopping.get()) return
+        val captureSession = captureGeneration.incrementAndGet()
         // Speaker identity is valid for one captured utterance only. Clear it before
         // opening a new microphone session so an interrupted/empty previous capture
         // can never lend its Family permissions to a later command.
@@ -509,6 +513,14 @@ class IdraakWakeWordService : Service() {
                 if (!stopping.get()) updateNotification(status)
             },
             onComplete = {
+                // destroy() unblocks the old AudioRecord worker. Start an interrupted
+                // replacement only from this callback, after its recorder has been released.
+                if (interruptCapturePending.compareAndSet(true, false)) {
+                    voiceController = null
+                    if (!stopping.get()) captureCommand()
+                    return@OnDeviceVoiceController
+                }
+                if (captureGeneration.get() != captureSession) return@OnDeviceVoiceController
                 IdraakDiagnostics.recordEvent(applicationContext, "voice_command_capture_completed")
                 voiceController?.destroy()
                 voiceController = null
@@ -933,7 +945,13 @@ class IdraakWakeWordService : Service() {
         IdraakDiagnostics.recordEvent(applicationContext, "voice_speech_interrupted_by_user")
         updateNotification("Speech stopped. Listening for your command.")
         if (conversationalCapture) {
-            captureCommand()
+            val currentController = voiceController
+            if (currentController != null) {
+                interruptCapturePending.set(true)
+                currentController.destroy()
+            } else {
+                captureCommand()
+            }
         } else {
             restartRequested.set(true)
             restartWakeWordListening()
@@ -983,6 +1001,8 @@ class IdraakWakeWordService : Service() {
         // A stopped service must not retain a previously verified Family identity.
         activeFamilySpeakerId = null
         activeFamilySpeakerName = null
+        captureGeneration.incrementAndGet()
+        interruptCapturePending.set(false)
         voiceController?.destroy()
         voiceController = null
         // Stop any first-run model download/extraction immediately; the worker still
