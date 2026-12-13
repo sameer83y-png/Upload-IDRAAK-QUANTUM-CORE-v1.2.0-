@@ -68,6 +68,7 @@ class IdraakWakeWordService : Service() {
     private val neuralWorker = Executors.newSingleThreadExecutor()
     @Volatile private var neuralTts: OfflineUrduNeuralTts? = null
     @Volatile private var neuralTrack: AudioTrack? = null
+    @Volatile private var bargeInMonitor: VoiceBargeInMonitor? = null
     @Volatile private var neuralFailedForSession = false
     @Volatile private var progressSpeechLatch: CountDownLatch? = null
     @Volatile private var lastOwnerNoticeAt = 0L
@@ -861,6 +862,8 @@ class IdraakWakeWordService : Service() {
                 "expected_wake_service_tts_speak_rejected"
             )
             finishSpeechAndResumeListening()
+        } else {
+            startBargeInMonitor()
         }
     }
 
@@ -892,6 +895,7 @@ class IdraakWakeWordService : Service() {
         neuralTrack = track
         try {
             track.play()
+            startBargeInMonitor()
             var offset = 0
             while (offset < audio.samples.size && !stopping.get() && speechGeneration.get() == generation) {
                 val written = track.write(
@@ -928,11 +932,63 @@ class IdraakWakeWordService : Service() {
      * reliable speech-onset detection while this service owns TTS output, so this stops
      * playback first and then hands the microphone to command capture.
      */
-    private fun interruptSpeechAndListen() {
+    /**
+     * Automatic barge-in is attempted only when Android provides a functioning AEC
+     * input session. Unsupported devices retain the explicit notification interrupt.
+     */
+    private fun startBargeInMonitor() {
         if (stopping.get() || !active || !speechPending.get()) return
+        stopBargeInMonitor()
+        val monitor = VoiceBargeInMonitor(applicationContext) { samples ->
+            handleAutomaticBargeIn(samples)
+        }
+        if (monitor.start()) {
+            bargeInMonitor = monitor
+        } else {
+            monitor.stop()
+            updateNotification("Speaking. Automatic interruption is unavailable; use the notification Stop speech action.")
+        }
+    }
+
+    private fun stopBargeInMonitor() {
+        val monitor = bargeInMonitor
+        bargeInMonitor = null
+        monitor?.stop()
+    }
+
+    private fun handleAutomaticBargeIn(samples: FloatArray) {
+        // The monitor has released its microphone before invoking this callback.
+        // CAS prevents a simultaneous TTS completion or manual interrupt from
+        // creating a second command-capture worker.
+        if (stopping.get() || !active || !speechPending.compareAndSet(true, false)) return
+        bargeInMonitor = null
         speechGeneration.incrementAndGet()
         pendingSpeech = null
-        speechPending.set(false)
+        restartRequested.set(false)
+        interruptCapturePending.set(false)
+        try { tts?.stop() } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "voice.barge_in_stop_tts", error)
+        }
+        try { neuralTrack?.pause() } catch (_: Exception) { }
+        try { neuralTrack?.flush() } catch (_: Exception) { }
+        try { neuralTrack?.stop() } catch (_: Exception) { }
+        progressSpeechLatch?.countDown()
+        conversationalCapture = true
+        IdraakDiagnostics.recordEvent(applicationContext, "voice_automatic_barge_in")
+        updateNotification("آپ کی بات سن رہا ہوں۔")
+        try {
+            captureCommand(samples)
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "voice.barge_in_command_handoff", error)
+            stopAssistant()
+        }
+    }
+
+    private fun interruptSpeechAndListen() {
+        if (stopping.get() || !active || !speechPending.compareAndSet(true, false)) return
+        stopBargeInMonitor()
+        speechGeneration.incrementAndGet()
+        pendingSpeech = null
         try { tts?.stop() } catch (error: Exception) {
             IdraakDiagnostics.recordNonFatal(applicationContext, "voice.interrupt_device_tts", error)
         }
@@ -959,6 +1015,7 @@ class IdraakWakeWordService : Service() {
     }
 
     private fun finishSpeechAndResumeListening() {
+        stopBargeInMonitor()
         speechPending.set(false)
         if (restartRequested.get() && !stopping.get()) {
             if (conversationalCapture) {
@@ -999,6 +1056,7 @@ class IdraakWakeWordService : Service() {
         }
         IdraakDiagnostics.recordEvent(applicationContext, "voice_service_stopped")
         // A stopped service must not retain a previously verified Family identity.
+        stopBargeInMonitor()
         activeFamilySpeakerId = null
         activeFamilySpeakerName = null
         captureGeneration.incrementAndGet()
