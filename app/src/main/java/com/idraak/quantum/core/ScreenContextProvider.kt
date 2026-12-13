@@ -11,6 +11,7 @@ object ScreenContextProvider {
         val uiSummary = IdraakAccessibilityService.readScreenUiSummary()
         val accessibleText = IdraakAccessibilityService.readScreenText()
         val ocrText = ScreenTextStore.latestText().orEmpty()
+        val iconSummary = ScreenTextStore.latestIconSummary().orEmpty()
         return buildString {
             if (uiSummary.isNotBlank()) {
                 append("Visible controls and accessible labels:\n")
