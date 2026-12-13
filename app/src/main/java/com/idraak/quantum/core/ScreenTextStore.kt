@@ -50,7 +50,7 @@ object ScreenTextStore {
         lastUpdatedAt = System.currentTimeMillis()
     }
 
-    /** Returns the latest bounded OCR text and on-device icon categories. */
+    /** Returns the latest bounded OCR text from the Latin and RTL recognizers. */
     @Synchronized
     fun latestText(): String? {
         val combined = listOf(currentText, rtlText)
