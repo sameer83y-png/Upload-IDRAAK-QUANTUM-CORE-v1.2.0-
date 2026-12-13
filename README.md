@@ -56,3 +56,8 @@ Android controls app visibility, microphone access, notifications, background ex
 
 ## Build and verification
 The GitHub Actions workflow uses JDK 17 and Gradle 8.9. It runs only after a manual workflow dispatch, assembles the debug APK, runs JVM command tests, and uploads the debug APK artifact. Tag pushes do not create signed builds or publish GitHub Releases.
+
+
+## Live Screen Understanding
+
+Idraak now includes an explicit Android MediaProjection consent flow and a user-started foreground screen-capture service. Captures are sampled in memory, exposed to on-device components through `ScreenFrameStore.copyLatestFrame()`, and cleared when capture stops. An ongoing notification provides a Stop action. Capture never starts from Accessibility events, is not resumed after reboot, and screenshots are not written to disk or uploaded. This is the capture/frame hand-off layer; a vision-language model or OCR engine is not included by this change. See `SCREEN_UNDERSTANDING.md` for platform and privacy details.
