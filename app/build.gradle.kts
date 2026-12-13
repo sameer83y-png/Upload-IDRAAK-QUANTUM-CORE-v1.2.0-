@@ -10,6 +10,12 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Firebase configuration is supplied separately for the registered com.idraak.quantum app.
+// Keep local/offline builds independent until that file is present.
+if (file("google-services.json").isFile) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 val idraakVersionCode = providers.environmentVariable("IDRAAK_VERSION_CODE")
     .orNull?.toIntOrNull() ?: 1
 val idraakVersionName = providers.environmentVariable("IDRAAK_VERSION_NAME")
@@ -148,6 +154,10 @@ android {
 }
 
 dependencies {
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-functions")
+    implementation("com.google.firebase:firebase-appcheck-playintegrity")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("com.google.android.material:material:1.12.0")
