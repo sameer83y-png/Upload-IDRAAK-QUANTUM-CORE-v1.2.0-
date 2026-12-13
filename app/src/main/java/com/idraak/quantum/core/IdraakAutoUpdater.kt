@@ -30,22 +30,29 @@ class IdraakAutoUpdater(private val activity: Activity) {
         if (version.isBlank()) throw IllegalStateException("Release version is missing.")
         if (!isNewer(version, currentVersion.removePrefix("v"))) return null
 
+        if (release.optBoolean("draft", false) || release.optBoolean("prerelease", false)) {
+            throw IllegalStateException("Only a published stable Idraak release can be installed.")
+        }
         val assets = release.optJSONArray("assets")
             ?: throw IllegalStateException("Release has no APK assets.")
         var apkUrl: String? = null
         var expectedDigest: String? = null
+        var declaredAssetSize = -1L
         for (index in 0 until assets.length()) {
             val asset = assets.optJSONObject(index) ?: continue
-            val name = asset.optString("name")
-            if (name.equals("idraak-quantum-release.apk", ignoreCase = true) ||
-                (apkUrl == null && name.endsWith(".apk", ignoreCase = true))
-            ) {
-                apkUrl = asset.optString("browser_download_url")
-                expectedDigest = asset.optString("digest").removePrefix("sha256:")
-                if (name.equals("idraak-quantum-release.apk", ignoreCase = true)) break
-            }
+            // Do not silently select an arbitrary APK (for example a debug or split APK).
+            // The release pipeline must publish this exact, single universal APK name.
+            if (!asset.optString("name").equals(EXPECTED_RELEASE_APK, ignoreCase = true)) continue
+            apkUrl = asset.optString("browser_download_url")
+            expectedDigest = asset.optString("digest").removePrefix("sha256:")
+            declaredAssetSize = asset.optLong("size", -1L)
+            break
         }
-        val url = apkUrl ?: throw IllegalStateException("Official release APK was not found.")
+        val url = apkUrl?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Official release is missing $EXPECTED_RELEASE_APK.")
+        if (declaredAssetSize !in 1L..MAX_APK_BYTES) {
+            throw IllegalStateException("Official release APK has an invalid or excessive asset size.")
+        }
         val digest = expectedDigest?.takeIf { it.matches(Regex("[a-fA-F0-9]{64}")) }
             ?: throw IllegalStateException("GitHub release has no valid SHA-256 digest. Update blocked for safety.")
 
@@ -116,8 +123,11 @@ class IdraakAutoUpdater(private val activity: Activity) {
     }
 
     private fun download(downloadUrl: String, destination: File) {
-        if (!downloadUrl.startsWith("https://github.com/")) {
-            throw IllegalStateException("APK download URL is not an official GitHub release URL.")
+        val parsedUrl = Uri.parse(downloadUrl)
+        if (parsedUrl.scheme != "https" || parsedUrl.host != "github.com" ||
+            !parsedUrl.path.orEmpty().contains("/releases/download/")
+        ) {
+            throw IllegalStateException("APK download URL is not an official GitHub release asset URL.")
         }
         val connection = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
@@ -208,6 +218,7 @@ class IdraakAutoUpdater(private val activity: Activity) {
         IdraakVersionComparator.isNewer(candidate, installed)
 
     companion object {
+        private const val EXPECTED_RELEASE_APK = "idraak-quantum-release.apk"
         // The current debug artifact is already larger than 150 MiB; keep a bounded
         // allowance that also accommodates the matching native-library release APK.
         private const val MAX_APK_BYTES = 250L * 1024L * 1024L
