@@ -193,6 +193,12 @@ class NotificationEventStore(context: Context) :
         }
     }
 
+    fun discardNotification(notificationKey: String?) {
+        removeNotificationKey(
+            notificationKey?.take(MAX_NOTIFICATION_KEY_LENGTH)?.takeIf { it.isNotBlank() }
+        )
+    }
+
     private fun removeNotificationKey(notificationKey: String?) {
         if (notificationKey == null) return
         val db = writableDatabase
