@@ -4,8 +4,8 @@ The Android client and Cloud Function source are prepared for the Firebase Andro
 
 ## 1. Register the correct Android app
 
-1. Open Firebase Console and select the intended project.
-2. Add an Android app with package name exactly `com.idraak.quantum`.
+1. Open Firebase Console and select the existing project `idraak-central-diagnostics` (project number `714517595527`), if that remains the intended diagnostics project.
+2. Add a second Android app with package name exactly `com.idraak.quantum`.
 3. Download that app's `google-services.json`.
 4. Place it at `app/google-services.json` locally. Do not rename it, commit it, or substitute the older `com.idraak.core` configuration.
 5. In Authentication → Sign-in method, enable **Anonymous**.
@@ -25,7 +25,7 @@ Use a dedicated Gmail account or a supported SMTP relay. For Gmail, use a Google
 - `IDRAAK_SMTP_PORT` — usually `465` (SSL) or `587` (STARTTLS)
 - `IDRAAK_SMTP_USER` — sender Gmail address
 - `IDRAAK_SMTP_APP_PASSWORD` — sender's app password
-- `IDRAAK_REPORT_TO` — owner destination email address
+- `IDRAAK_REPORT_TO` — owner destination email address (configured destination: `sameer83y@gmail.com`)
 
 Never put any of these values in the Android app, source code, or GitHub repository.
 
