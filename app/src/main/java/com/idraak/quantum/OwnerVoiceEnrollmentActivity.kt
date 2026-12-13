@@ -35,7 +35,7 @@ class OwnerVoiceEnrollmentActivity : androidx.fragment.app.FragmentActivity() {
             .getBoolean("voice_background_enabled", false)
         stopService(Intent(this, IdraakWakeWordService::class.java))
         getSharedPreferences("idraak_settings", MODE_PRIVATE)
-            .edit().putBoolean("voice_background_enabled", false).apply()
+            .edit().putBoolean("voice_background_enabled", false).commit()
 
         if (com.idraak.quantum.core.OwnerVoiceProfileStore(this).hasProfile() ||
             com.idraak.quantum.core.AppLockManager(this).isEnabled()
@@ -327,7 +327,7 @@ class OwnerVoiceEnrollmentActivity : androidx.fragment.app.FragmentActivity() {
             backgroundRestarted = true
         } catch (error: Exception) {
             getSharedPreferences("idraak_settings", MODE_PRIVATE)
-                .edit().putBoolean("voice_background_enabled", false).apply()
+                .edit().putBoolean("voice_background_enabled", false).commit()
             com.idraak.quantum.IdraakDiagnostics.recordNonFatal(
                 applicationContext, "owner_enrollment.background_voice_resume", error
             )
