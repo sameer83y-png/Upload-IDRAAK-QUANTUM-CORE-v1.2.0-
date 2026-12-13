@@ -49,7 +49,7 @@ object UrduArabicOcr {
 
         worker.execute {
             try {
-                val tess = getOrCreateEngine(context.applicationContext) ?: return@execute
+                val tess = getOrCreateEngine(context.applicationContext)
                 tess.setImage(bitmapCopy)
                 val recognized = tess.getUTF8Text().orEmpty().trim()
                 val confidence = tess.meanConfidence()
@@ -84,10 +84,12 @@ object UrduArabicOcr {
         }
     }
 
-    private fun getOrCreateEngine(context: Context): TessBaseAPI? {
+    private fun getOrCreateEngine(context: Context): TessBaseAPI {
         engine?.let { return it }
         val now = System.currentTimeMillis()
-        if (now - lastInitAttemptAt < MIN_RETRY_INTERVAL_MS) return null
+        if (now - lastInitAttemptAt < MIN_RETRY_INTERVAL_MS) {
+            throw IllegalStateException("Urdu/Arabic OCR retry is temporarily delayed.")
+        }
         lastInitAttemptAt = now
 
         val root = File(context.filesDir, "idraak_ocr")
