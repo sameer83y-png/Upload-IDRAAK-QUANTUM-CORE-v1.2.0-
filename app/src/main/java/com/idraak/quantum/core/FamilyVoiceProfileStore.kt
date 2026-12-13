@@ -221,7 +221,9 @@ internal class FamilyVoiceProfileStore(context: Context) {
         private const val PERMISSION_FLAGS_MASK = 0b1_1111
         private const val GCM_TAG_SIZE = 16
         private const val MIN_FILE_SIZE = 1 + 12 + 16 + 12
-        private const val MAX_FILE_SIZE = 1 + 16 + 16 + 12 + MAX_MEMBERS * (64 + 144 + 96 + EMBEDDING_DIMENSION * 4 + 4)
+        // DataOutputStream.writeUTF uses modified UTF-8: each UTF-16 code unit may use 3 bytes.
+        // Reserve the full encoded size for all validated ID/name/relationship lengths.
+        private const val MAX_FILE_SIZE = 1 + 16 + 16 + 12 + MAX_MEMBERS * (192 + 144 + 96 + EMBEDDING_DIMENSION * 4 + 4)
         private const val MAX_MEMBERS = 8
         private const val EMBEDDING_DIMENSION = 512
 
