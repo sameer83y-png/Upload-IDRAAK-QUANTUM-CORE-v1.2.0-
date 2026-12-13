@@ -1034,10 +1034,12 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             return
         }
         try {
-            preferences.edit()
-                .putBoolean("voice_background_enabled", true)
-                .putBoolean("voice_microphone_prompted", true)
-                .commit()
+            check(
+                preferences.edit()
+                    .putBoolean("voice_background_enabled", true)
+                    .putBoolean("voice_microphone_prompted", true)
+                    .commit()
+            ) { "Could not durably save the background voice opt-in." }
             val intent = Intent(this, com.idraak.quantum.core.IdraakWakeWordService::class.java)
                 .setAction(com.idraak.quantum.core.IdraakWakeWordService.ACTION_START)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
