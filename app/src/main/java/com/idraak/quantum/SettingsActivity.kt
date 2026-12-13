@@ -417,6 +417,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         addThemeButton(root, "ARCTIC BLUE", Color.rgb(145, 205, 255), Color.rgb(5, 15, 29))
         addThemeButton(root, "ROSE QUARTZ", Color.rgb(255, 164, 205), Color.rgb(27, 10, 20))
         addThemeButton(root, "OBSIDIAN LIME", Color.rgb(190, 240, 92), Color.rgb(10, 15, 5))
+        addAvatarAnimationSection(root)
         addBackgroundVoiceControlSection(root)
         addVoiceControlSection(root)
         addScreenUnderstandingSection(root)
@@ -1750,6 +1751,60 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
     override fun onDestroy() {
         releaseVoiceDiscoveryEngine()
         super.onDestroy()
+    }
+
+
+    private fun addAvatarAnimationSection(root: LinearLayout) {
+        val selectedLabel = TextView(this).apply {
+            textSize = 11f
+            setTextColor(Color.LTGRAY)
+            setPadding(dp(4), dp(6), dp(4), dp(4))
+        }
+        fun refreshSelectionLabel() {
+            val selected = preferences.getString("avatar_animation_set", "combined")
+            selectedLabel.text = "Selected character animation: " + when (selected) {
+                "set1" -> "SET 1 — Expressions"
+                "set2" -> "SET 2 — Natural movements"
+                else -> "COMBINED — Both sets"
+            }
+        }
+        root.addView(TextView(this).apply {
+            text = "CHARACTER ANIMATION"
+            textSize = 13f
+            setTextColor(preferences.getInt("accent", Color.rgb(67, 218, 255)))
+            setPadding(dp(0), dp(18), dp(0), dp(4))
+        }, matchWrap())
+        root.addView(TextView(this).apply {
+            text = "Choose either animation set, or combine both. The selected set is saved on this device."
+            textSize = 10f
+            setTextColor(Color.LTGRAY)
+            setPadding(dp(4), dp(2), dp(4), dp(6))
+        }, matchWrap())
+        refreshSelectionLabel()
+        root.addView(selectedLabel, matchWrap())
+        fun addChoice(label: String, value: String) {
+            root.addView(Button(this).apply {
+                text = label
+                setOnClickListener {
+                    val saved = saveSetting("settings.avatar_animation_save") {
+                        preferences.edit().putString("avatar_animation_set", value).apply()
+                    }
+                    if (saved) {
+                        refreshSelectionLabel()
+                        android.widget.Toast.makeText(
+                            this@SettingsActivity,
+                            "Character animation selection saved.",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    } else {
+                        selectedLabel.text = "Could not save animation selection. See Diagnostics."
+                    }
+                }
+            }, matchWrap().apply { topMargin = dp(6) })
+        }
+        addChoice("USE SET 1 — EXPRESSIONS", "set1")
+        addChoice("USE SET 2 — MOVEMENTS", "set2")
+        addChoice("USE BOTH — COMBINED", "combined")
     }
 
     private fun addThemeButton(root: LinearLayout, label: String, accent: Int, background: Int) {
