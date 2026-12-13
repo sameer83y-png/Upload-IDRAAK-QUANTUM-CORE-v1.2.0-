@@ -240,7 +240,8 @@ class LocalMemoryStore(context: Context) :
         }
 
     private fun encrypt(plainText: String): String {
-        if (plainText.startsWith(ENCRYPTED_PREFIX)) return plainText
+        // Always encrypt caller-provided text. A plaintext value beginning with the
+        // storage marker must not bypass encryption or later be misread as ciphertext.
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         val encrypted = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
