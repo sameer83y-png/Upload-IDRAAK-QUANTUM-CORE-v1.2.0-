@@ -97,10 +97,12 @@ class CommandErrorStore(context: Context) {
         }
     }
 
-    private fun readArray(): JSONArray =
-        try {
-            val stored = preferences.getString(KEY_ENTRIES, null) ?: return JSONArray()
-            if (stored.startsWith(ENCRYPTED_PREFIX)) {
+    private fun readArray(): JSONArray {
+        return try {
+            val stored = preferences.getString(KEY_ENTRIES, null)
+            if (stored == null) {
+                JSONArray()
+            } else if (stored.startsWith(ENCRYPTED_PREFIX)) {
                 JSONArray(decrypt(stored))
             } else {
                 // Upgrade the existing plaintext preference once, without losing entries.
@@ -114,6 +116,7 @@ class CommandErrorStore(context: Context) {
             )
             JSONArray()
         }
+    }
 
     private fun writeArray(entries: JSONArray) {
         val encrypted = encrypt(entries.toString())
