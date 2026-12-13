@@ -406,7 +406,7 @@ class IdraakWakeWordService : Service() {
                             return
                         }
                         val challengeAudio = try {
-                            OwnerVoiceVerifier.captureVerificationSample(this)
+                            OwnerVoiceVerifier.captureChallengeSample(this)
                         } catch (error: Exception) {
                             IdraakDiagnostics.recordNonFatal(
                                 applicationContext,
@@ -650,7 +650,7 @@ class IdraakWakeWordService : Service() {
             return
         }
         val challengeAudio = try {
-            OwnerVoiceVerifier.captureVerificationSample(this)
+            OwnerVoiceVerifier.captureChallengeSample(this)
         } catch (error: Exception) {
             IdraakDiagnostics.recordNonFatal(applicationContext, "voice.presence_challenge_capture", error)
             null
