@@ -500,6 +500,9 @@ class MainActivity : FragmentActivity() {
     /** Reads newly captured, privacy-filtered notifications when the user returns. */
     private fun announcePendingNotifications() {
         if (!speechOutputReady || isLocked || isFinishing || isDestroyed) return
+        // Never speak private notification content while Android's keyguard is active.
+        val keyguard = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager
+        if (keyguard?.isKeyguardLocked == true) return
         val store = NotificationEventStore(applicationContext)
         try {
             val pending = store.pending(8)
