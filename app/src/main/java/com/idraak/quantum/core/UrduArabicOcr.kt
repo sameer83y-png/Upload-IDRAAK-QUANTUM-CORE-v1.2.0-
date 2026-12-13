@@ -138,7 +138,7 @@ object UrduArabicOcr {
             }
 
             val expectedLength = connection.contentLengthLong
-            if (expectedLength !in MIN_MODEL_BYTES..MAX_MODEL_BYTES) {
+            if (expectedLength >= 0L && expectedLength !in MIN_MODEL_BYTES..MAX_MODEL_BYTES) {
                 throw IllegalStateException("The $language OCR model size was outside the accepted limit.")
             }
 
@@ -159,7 +159,7 @@ object UrduArabicOcr {
                 }
             }
 
-            if (received != expectedLength || received < MIN_MODEL_BYTES) {
+            if ((expectedLength >= 0L && received != expectedLength) || received < MIN_MODEL_BYTES) {
                 throw IllegalStateException("The $language OCR model download was incomplete.")
             }
             if (!temporary.renameTo(destination)) {
