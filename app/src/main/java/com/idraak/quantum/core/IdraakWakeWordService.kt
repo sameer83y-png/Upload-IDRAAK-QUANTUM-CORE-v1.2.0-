@@ -512,13 +512,13 @@ class IdraakWakeWordService : Service() {
             onStatus = { status ->
                 if (!stopping.get()) updateNotification(status)
             },
-            onComplete = {
+            onComplete = onComplete@{
                 // destroy() unblocks the old AudioRecord worker. Start an interrupted
                 // replacement only from this callback, after its recorder has been released.
                 if (interruptCapturePending.compareAndSet(true, false)) {
                     voiceController = null
                     if (!stopping.get()) captureCommand()
-                    return@OnDeviceVoiceController
+                    return@onComplete
                 }
                 if (captureGeneration.get() != captureSession) return@OnDeviceVoiceController
                 IdraakDiagnostics.recordEvent(applicationContext, "voice_command_capture_completed")
