@@ -34,7 +34,7 @@ class ConversationHistoryStore(context: Context) :
         operation: () -> T
     ): T = try {
         operation()
-    } catch (error: SQLException) {
+    } catch (error: Exception) {
         IdraakDiagnostics.recordNonFatal(appContext, component, error)
         fallback
     }
