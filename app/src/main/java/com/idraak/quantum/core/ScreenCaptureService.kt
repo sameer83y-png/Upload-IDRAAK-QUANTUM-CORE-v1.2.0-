@@ -42,9 +42,11 @@ class ScreenCaptureService : Service() {
     private val stopping = AtomicBoolean(false)
     private val ocrInFlight = AtomicBoolean(false)
     private val rtlOcrInFlight = AtomicBoolean(false)
+    private val iconAnalysisInFlight = AtomicBoolean(false)
     private var textRecognizer: TextRecognizer? = null
     @Volatile private var lastFrameAt = 0L
     @Volatile private var lastRtlOcrAt = 0L
+    @Volatile private var lastIconAnalysisAt = 0L
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
             stopCapture(stopProjection = false)
@@ -184,6 +186,7 @@ class ScreenCaptureService : Service() {
             ScreenFrameStore.publish(finalFrame)
             runLocalOcr(finalFrame)
             runUrduArabicOcr(finalFrame)
+            runIconUnderstanding(finalFrame)
         } catch (error: Exception) {
             IdraakDiagnostics.recordNonFatal(applicationContext, "screen_capture.frame", error)
         }
@@ -260,6 +263,48 @@ class ScreenCaptureService : Service() {
         )
     }
 
+    /** Uses Accessibility bounds to crop only visible, unlabeled image controls. */
+    private fun runIconUnderstanding(frame: Bitmap) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (stopping.get() || now - lastIconAnalysisAt < MIN_ICON_ANALYSIS_INTERVAL_MS ||
+            !iconAnalysisInFlight.compareAndSet(false, true)
+        ) return
+        lastIconAnalysisAt = now
+
+        val bounds = IdraakAccessibilityService.readUnlabeledIconBounds()
+        if (bounds.isEmpty()) {
+            ScreenTextStore.publishIconSummary("")
+            iconAnalysisInFlight.set(false)
+            return
+        }
+
+        val metrics = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
+
+        MobileClipIconUnderstanding.analyze(
+            applicationContext,
+            frame,
+            bounds,
+            metrics.widthPixels.coerceAtLeast(1),
+            metrics.heightPixels.coerceAtLeast(1),
+            onResult = { summary ->
+                if (!stopping.get()) ScreenTextStore.publishIconSummary(summary)
+                iconAnalysisInFlight.set(false)
+            },
+            onFailure = { error ->
+                iconAnalysisInFlight.set(false)
+                if (!stopping.get()) {
+                    IdraakDiagnostics.recordNonFatal(
+                        applicationContext,
+                        "screen_capture.mobileclip_icon_understanding",
+                        error
+                    )
+                }
+            }
+        )
+    }
+
     private fun closeTextRecognizer() {
         if (ocrInFlight.get()) return
         val recognizer = textRecognizer
@@ -326,6 +371,7 @@ class ScreenCaptureService : Service() {
             ScreenTextStore.clear()
             closeTextRecognizer()
             UrduArabicOcr.release()
+            MobileClipIconUnderstanding.release()
             runCatching { getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID) }
             if (Build.VERSION.SDK_INT >= 24) {
                 runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
@@ -352,6 +398,7 @@ class ScreenCaptureService : Service() {
         private const val NOTIFICATION_ID = 7311
         private const val MIN_FRAME_INTERVAL_MS = 900L
         private const val MIN_RTL_OCR_INTERVAL_MS = 2_700L
+        private const val MIN_ICON_ANALYSIS_INTERVAL_MS = 10_000L
         private const val MAX_FRAME_DIMENSION = 1280
 
         @JvmStatic
