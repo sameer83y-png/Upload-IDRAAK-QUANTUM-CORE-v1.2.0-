@@ -37,6 +37,12 @@ class ScreenCaptureService : Service() {
     private var captureHandler: Handler? = null
     private val stopping = AtomicBoolean(false)
     @Volatile private var lastFrameAt = 0L
+    private val projectionCallback = object : MediaProjection.Callback() {
+        override fun onStop() {
+            stopCapture(stopProjection = false)
+            stopSelf()
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -84,12 +90,7 @@ class ScreenCaptureService : Service() {
             val mediaProjection = manager.getMediaProjection(resultCode, resultData)
                 ?: throw IllegalStateException("Android did not provide a screen-capture session.")
             projection = mediaProjection
-            mediaProjection.registerCallback(object : MediaProjection.Callback() {
-                override fun onStop() {
-                    stopCapture()
-                    stopSelf()
-                }
-            }, Handler(mainLooper))
+            mediaProjection.registerCallback(projectionCallback, Handler(mainLooper))
 
             startFrameReader()
             ScreenFrameStore.setCapturing(true)
@@ -208,29 +209,32 @@ class ScreenCaptureService : Service() {
         }
     }
 
-    private fun stopCapture() {
+    private fun stopCapture(stopProjection: Boolean = true) {
         if (!stopping.compareAndSet(false, true)) return
         try {
-            imageReader?.setOnImageAvailableListener(null, null)
-            virtualDisplay?.release()
+            runCatching { imageReader?.setOnImageAvailableListener(null, null) }
+            runCatching { virtualDisplay?.release() }
             virtualDisplay = null
-            imageReader?.close()
+            runCatching { imageReader?.close() }
             imageReader = null
-            projection?.stop()
+            val activeProjection = projection
             projection = null
-        } catch (_: Exception) {
-            // Continue cleanup when Android has already revoked the projection.
+            if (stopProjection && activeProjection != null) {
+                runCatching { activeProjection.unregisterCallback(projectionCallback) }
+                runCatching { activeProjection.stop() }
+            }
         } finally {
-            captureHandler?.removeCallbacksAndMessages(null)
-            captureThread?.quitSafely()
+            runCatching { captureHandler?.removeCallbacksAndMessages(null) }
+            runCatching { captureThread?.quitSafely() }
             captureThread = null
             captureHandler = null
             ScreenFrameStore.setCapturing(false)
-            getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
-            if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE)
-            else {
+            runCatching { getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID) }
+            if (Build.VERSION.SDK_INT >= 24) {
+                runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            } else {
                 @Suppress("DEPRECATION")
-                stopForeground(true)
+                runCatching { stopForeground(true) }
             }
             IdraakDiagnostics.recordEvent(applicationContext, "screen_capture_stopped")
         }
