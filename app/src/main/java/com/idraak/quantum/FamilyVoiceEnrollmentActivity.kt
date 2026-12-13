@@ -52,9 +52,11 @@ class FamilyVoiceEnrollmentActivity : Activity() {
         super.onCreate(savedInstanceState)
         wasBackgroundVoiceEnabled = getSharedPreferences("idraak_settings", MODE_PRIVATE)
             .getBoolean("voice_background_enabled", false)
+        check(
+            getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                .edit().putBoolean("voice_background_enabled", false).commit()
+        ) { "Could not durably pause background voice for family enrollment." }
         stopService(Intent(this, IdraakWakeWordService::class.java))
-        getSharedPreferences("idraak_settings", MODE_PRIVATE)
-            .edit().putBoolean("voice_background_enabled", false).commit()
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
