@@ -286,8 +286,10 @@ class OfflineUrduNeuralVoiceActivity : FragmentActivity() {
 
     private fun saveVoicePreference(enabled: Boolean): Boolean {
         return try {
-            getSharedPreferences("idraak_settings", MODE_PRIVATE)
-                .edit().putBoolean("voice_use_neural", enabled).apply()
+            check(
+                getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                    .edit().putBoolean("voice_use_neural", enabled).commit()
+            ) { "Could not durably save the Urdu voice preference." }
             true
         } catch (error: Exception) {
             IdraakDiagnostics.recordNonFatal(
