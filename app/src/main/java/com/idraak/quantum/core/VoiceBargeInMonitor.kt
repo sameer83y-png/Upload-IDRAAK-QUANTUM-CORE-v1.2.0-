@@ -71,7 +71,11 @@ internal class VoiceBargeInMonitor(
             IdraakDiagnostics.recordEvent(appContext, "voice_barge_in_monitor_started")
             return true
         } catch (error: Exception) {
+            cancelled.set(true)
             running.set(false)
+            if (recorder === createdRecorder) recorder = null
+            if (echoCanceler === createdCanceler) echoCanceler = null
+            worker = null
             try { createdRecorder?.stop() } catch (_: Exception) { }
             try { createdRecorder?.release() } catch (_: Exception) { }
             try { createdCanceler?.release() } catch (_: Exception) { }
