@@ -41,11 +41,16 @@ class NotificationEventStore(context: Context) :
                 title TEXT NOT NULL,
                 body TEXT NOT NULL,
                 posted_at INTEGER NOT NULL,
-                announced INTEGER NOT NULL DEFAULT 0
+                announced INTEGER NOT NULL DEFAULT 0,
+                notification_key TEXT
             )""".trimIndent()
         )
         db.execSQL(
             "CREATE INDEX notification_events_time_idx ON notification_events(posted_at DESC)"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX notification_events_key_idx " +
+                "ON notification_events(notification_key) WHERE notification_key IS NOT NULL"
         )
     }
 
@@ -57,6 +62,13 @@ class NotificationEventStore(context: Context) :
         }
         if (oldVersion < 3) {
             migratePlaintextRows(db)
+        }
+        if (oldVersion < 4) {
+            db.execSQL("ALTER TABLE notification_events ADD COLUMN notification_key TEXT")
+            db.execSQL(
+                "CREATE UNIQUE INDEX notification_events_key_idx " +
+                    "ON notification_events(notification_key) WHERE notification_key IS NOT NULL"
+            )
         }
     }
 
@@ -106,7 +118,8 @@ class NotificationEventStore(context: Context) :
         appLabel: String,
         title: String,
         body: String,
-        postedAt: Long
+        postedAt: Long,
+        notificationKey: String? = null
     ): Long {
         require(packageName.isNotBlank()) { "Notification package name cannot be empty." }
         require(postedAt > 0L) { "Notification timestamp must be positive." }
@@ -126,11 +139,47 @@ class NotificationEventStore(context: Context) :
             put("posted_at", postedAt)
             put("announced", 0)
         }
+        val safeKey = notificationKey?.take(MAX_NOTIFICATION_KEY_LENGTH)?.takeIf { it.isNotBlank() }
+        safeKey?.let { values.put("notification_key", it) }
 
         val db = writableDatabase
         db.beginTransaction()
         return try {
-            val id = db.insertOrThrow("notification_events", null, values)
+            val existing = safeKey?.let { key ->
+                db.query(
+                    "notification_events",
+                    arrayOf("id", "title", "body"),
+                    "notification_key = ?",
+                    arrayOf(key),
+                    null,
+                    null,
+                    null,
+                    "1"
+                ).use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        Triple(
+                            cursor.getLong(0),
+                            decrypt(cursor.getString(1)),
+                            decrypt(cursor.getString(2))
+                        )
+                    } else null
+                }
+            }
+            val id = if (existing == null) {
+                db.insertOrThrow("notification_events", null, values)
+            } else {
+                // NotificationListenerService reports updates under the same StatusBar key.
+                // Keep the announcement state unless user-visible text actually changed.
+                val changed = existing.second != safeTitle || existing.third != safeBody
+                if (!changed) values.remove("announced")
+                db.update(
+                    "notification_events",
+                    values,
+                    "id = ?",
+                    arrayOf(existing.first.toString())
+                )
+                existing.first
+            }
             prune(db)
             db.setTransactionSuccessful()
             id
@@ -318,7 +367,7 @@ class NotificationEventStore(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "idraak_notification_history.db"
-        private const val DATABASE_VERSION = 3
+        private const val DATABASE_VERSION = 4
         private const val ENCRYPTED_PREFIX = "enc:v1:"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "idraak_notification_history_aes_v1"
@@ -331,6 +380,7 @@ class NotificationEventStore(context: Context) :
         private const val MAX_MARK_BATCH = 500
         private const val MAX_PACKAGE_LENGTH = 180
         private const val MAX_LABEL_LENGTH = 100
+        private const val MAX_NOTIFICATION_KEY_LENGTH = 512
         private const val RETENTION_MILLIS = 30L * 24L * 60L * 60L * 1000L
     }
 }
