@@ -572,15 +572,37 @@ class IdraakWakeWordService : Service() {
     }
 
     private fun speakChallengeAndWait(challenge: String): Boolean {
-        if (stopping.get() || !ttsInitialized || !ttsReady) return false
+        if (stopping.get()) return false
+        val prompt = "براہ کرم یہ الفاظ دہرائیں: $challenge"
+        updateNotification("آواز کی تصدیق کے لیے یہ الفاظ دہرائیں: $challenge")
+
+        val preferences = getSharedPreferences("idraak_settings", MODE_PRIVATE)
+        if (preferences.getBoolean("voice_use_neural", false)) {
+            try {
+                val neural = neuralTts ?: OfflineUrduNeuralTts(applicationContext).also { neuralTts = it }
+                if (neural.isModelReady()) {
+                    val generation = speechGeneration.incrementAndGet()
+                    val audio = neural.generate(
+                        prompt,
+                        preferences.getFloat("voice_speech_rate", 1.0f)
+                    )
+                    if (stopping.get() || speechGeneration.get() != generation) return false
+                    playNeuralAudio(audio, generation)
+                    return !stopping.get() && speechGeneration.get() == generation
+                }
+            } catch (error: Exception) {
+                IdraakDiagnostics.recordNonFatal(applicationContext, "voice.challenge_neural_tts", error)
+            }
+        }
+
+        if (!ttsInitialized || !ttsReady) return false
         val engine = tts ?: return false
         val latch = CountDownLatch(1)
         if (progressSpeechLatch != null) return false
         progressSpeechLatch = latch
-        updateNotification("آواز کی تصدیق کے لیے یہ الفاظ دہرائیں: $challenge")
         return try {
             val result = engine.speak(
-                "براہ کرم یہ الفاظ دہرائیں: $challenge",
+                prompt,
                 TextToSpeech.QUEUE_FLUSH,
                 null,
                 "idraak-execution-progress"
