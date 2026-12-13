@@ -25,6 +25,28 @@ class PendingSensitiveClickConfirmationTest {
     }
 
     @Test
+    fun confirmationIsBoundToTheScreenSnapshot() {
+        PendingSensitiveClickConfirmation.clear()
+        assertEquals(
+            true,
+            PendingSensitiveClickConfirmation.set("Delete", "screen-token-a", 1_000L)
+        )
+
+        val pending = PendingSensitiveClickConfirmation.peekConfirmation(2_000L)
+        assertEquals("Delete", pending?.target)
+        assertEquals("screen-token-a", pending?.screenToken)
+        PendingSensitiveClickConfirmation.clear()
+    }
+
+    @Test
+    fun productionConfirmationRejectsBlankScreenToken() {
+        PendingSensitiveClickConfirmation.clear()
+
+        assertEquals(false, PendingSensitiveClickConfirmation.set("Send", "  ", 1_000L))
+        assertNull(PendingSensitiveClickConfirmation.peekConfirmation(1_001L))
+    }
+
+    @Test
     fun confirmationCanBeCancelled() {
         PendingSensitiveClickConfirmation.set("Send", 1_000L)
         PendingSensitiveClickConfirmation.clear()
