@@ -317,8 +317,10 @@ class OwnerVoiceEnrollmentActivity : androidx.fragment.app.FragmentActivity() {
 
     private fun restartBackgroundVoice() {
         try {
-            getSharedPreferences("idraak_settings", MODE_PRIVATE)
-                .edit().putBoolean("voice_background_enabled", true).commit()
+            check(
+                getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                    .edit().putBoolean("voice_background_enabled", true).commit()
+            ) { "Could not durably restore background voice after owner enrollment." }
             ContextCompat.startForegroundService(
                 this,
                 Intent(this, IdraakWakeWordService::class.java)
