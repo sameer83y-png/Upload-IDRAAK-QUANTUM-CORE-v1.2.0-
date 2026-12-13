@@ -19,17 +19,21 @@ diagnostics, and Gmail reporting are explicitly out of scope and were not change
   phonemizer/native compatibility remain unverified.
 - **Voice identity and enrollment calibration:** Owner and Family profiles are
   encrypted with Android Keystore AES-GCM; enrollment stores embeddings rather than
-  raw samples. Owner enrollment now compares the three independent samples, rejects
-  inconsistent enrollment, and stores a bounded per-profile match threshold. Profile
-  format v2 remains backward-compatible with v1 profiles (which retain the previous
-  threshold until re-enrollment). This is enrollment-consistency calibration, not
-  acoustic/device calibration or proof of liveness. Family identity is still checked
-  after a consented wake/command capture, not from pickup/unlock alone.
-- **User-initiated speech interruption:** The foreground notification now exposes
-  an explicit Interrupt speech action. It stops device TTS / invalidates pending
-  neural audio generation and returns to command capture or wake-word listening.
-  This is not automatic speech-onset barge-in and does not provide full-duplex
-  capture; a second microphone pipeline needs echo-cancelled VAD and device tuning.
+  raw samples. Owner and Family enrollment compare all three independent samples,
+  reject inconsistent enrollment, and store bounded per-profile match thresholds.
+  Owner profile format v2 remains backward-compatible with v1; Family profile format
+  v3 reads v1/v2 profiles using the legacy default threshold. These are
+  enrollment-consistency thresholds, not acoustic/device calibration or proof of
+  liveness. Family identity is still checked after a consented wake/command capture,
+  not from pickup/unlock alone.
+- **User-initiated speech interruption:** The foreground notification exposes an
+  explicit Interrupt speech action. It stops device TTS / invalidates pending neural
+  audio generation and returns to command capture or wake-word listening. Interrupted
+  command-capture handoff is serialized so the old AudioRecord worker releases its
+  microphone before a replacement capture starts; stale completion callbacks cannot
+  restart a competing listener. This is not automatic speech-onset barge-in and does
+  not provide full-duplex capture; a second microphone pipeline needs echo-cancelled
+  VAD and device tuning.
 - **Updater verification:** The updater checks the release asset SHA-256, package
   identity, and installed signing-certificate identity before offering installation.
   It now requires the exact universal release APK asset name, a valid published
