@@ -179,6 +179,23 @@ class IdraakWakeWordService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        val notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        val voiceChannelImportance = notificationManager.getNotificationChannel(CHANNEL_ID)?.importance
+        val notificationPermissionGranted = Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (!notificationPermissionGranted ||
+            !notificationManager.areNotificationsEnabled() ||
+            voiceChannelImportance == NotificationManager.IMPORTANCE_NONE
+        ) {
+            getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                .edit().putBoolean("voice_background_enabled", false).commit()
+            IdraakDiagnostics.recordEvent(
+                applicationContext,
+                "voice_service_start_rejected_notifications_unavailable"
+            )
+            stopSelf()
+            return START_NOT_STICKY
+        }
         try {
             val notification = buildNotification()
             if (Build.VERSION.SDK_INT >= 29) {
