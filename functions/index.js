@@ -66,6 +66,7 @@ exports.submitDiagnosticReport = onCall({
       deviceModel: String(data.deviceModel || "unknown").slice(0, 80),
       uid,
       createdAt: FieldValue.serverTimestamp(),
+      expiresAt: Timestamp.fromDate(new Date(Date.now() + 90 * 24 * 60 * 60 * 1000)),
       emailStatus: "pending"
     });
   });
