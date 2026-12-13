@@ -13,7 +13,9 @@ internal class OwnerVoiceModelManager(context: Context) {
 
     @Synchronized
     fun prepare(): File {
-        modelDirectory.mkdirs()
+        check(modelDirectory.mkdirs() || modelDirectory.isDirectory) {
+            "Could not create the owner voice model directory."
+        }
         if (modelFile.isFile &&
             modelFile.length() == EXPECTED_SIZE &&
             sha256(modelFile) == EXPECTED_SHA256
