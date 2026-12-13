@@ -19,10 +19,11 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** A local family voice profile. Raw enrollment audio is never stored. */
 internal data class FamilyVoicePermissions(
-    val openApps: Boolean = true,
-    val calls: Boolean = true,
-    val alarmsAndReminders: Boolean = true,
-    val volumeControl: Boolean = true,
+    // New family members may converse by default; phone actions require explicit Owner approval.
+    val openApps: Boolean = false,
+    val calls: Boolean = false,
+    val alarmsAndReminders: Boolean = false,
+    val volumeControl: Boolean = false,
     val conversations: Boolean = true
 )
 
@@ -216,7 +217,7 @@ internal class FamilyVoiceProfileStore(context: Context) {
         private const val MAGIC = 0x49444656
         private const val MIN_SUPPORTED_VERSION = 1
         private const val VERSION = 2
-        private const val DEFAULT_PERMISSION_FLAGS = 0b1_1111
+        private const val DEFAULT_PERMISSION_FLAGS = 0b1_0000
         private const val PERMISSION_FLAGS_MASK = 0b1_1111
         private const val GCM_TAG_SIZE = 16
         private const val MIN_FILE_SIZE = 1 + 12 + 16 + 12
