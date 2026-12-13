@@ -14,6 +14,9 @@ object ScreenTextStore {
     private var rtlText: String = ""
 
     @Volatile
+    private var iconSummary: String = ""
+
+    @Volatile
     var lastUpdatedAt: Long = 0L
         private set
 
@@ -39,10 +42,18 @@ object ScreenTextStore {
         lastUpdatedAt = System.currentTimeMillis()
     }
 
-    /** Returns the latest bounded OCR text from both local recognizers. */
+    /** Stores a short, model-qualified summary of visible unlabeled icon categories. */
+    @Synchronized
+    internal fun publishIconSummary(summary: String) {
+        iconSummary = NotificationPrivacyPolicy.sanitize(summary.trim())
+            ?.take(600).orEmpty()
+        lastUpdatedAt = System.currentTimeMillis()
+    }
+
+    /** Returns the latest bounded OCR text and on-device icon categories. */
     @Synchronized
     fun latestText(): String? {
-        val combined = listOf(currentText, rtlText)
+        val combined = listOf(currentText, rtlText, iconSummary)
             .filter { it.isNotBlank() }
             .joinToString("\n")
             .take(MAX_TEXT_CHARS)
@@ -53,6 +64,7 @@ object ScreenTextStore {
     internal fun clear() {
         currentText = ""
         rtlText = ""
+        iconSummary = ""
         lastUpdatedAt = 0L
     }
 }
