@@ -46,7 +46,7 @@ internal class VoiceBargeInMonitor(
             )
             if (minimum <= 0) throw IllegalStateException("Microphone buffer is unavailable.")
             createdRecorder = AudioRecord(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                MediaRecorder.AudioSource.VOICE_COMMUNICATION,
                 SAMPLE_RATE,
                 AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT,
