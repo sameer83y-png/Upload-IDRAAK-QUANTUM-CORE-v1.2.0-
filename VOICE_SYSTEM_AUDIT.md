@@ -53,7 +53,7 @@ diagnostics, and Gmail reporting are explicitly out of scope and were not change
 
 - **Randomized replay challenge:** Before a wake-word or unlock-triggered command
   session, Idraak speaks a fresh four-word Urdu challenge selected from a 65,536
-  combination phrase space. The four-second captured response must pass the encrypted Owner/Family
+  combination phrase space. The five-second captured response must pass the encrypted Owner/Family
   speaker check and offline Whisper phrase comparison before the command microphone
   opens. This makes a fixed, previously recorded command or wake sample insufficient
   for a new session. It is not certified biometric liveness: real-time voice synthesis,
