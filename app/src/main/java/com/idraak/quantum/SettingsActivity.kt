@@ -40,6 +40,8 @@ import com.idraak.quantum.core.NotificationAppAllowlist
 import com.idraak.quantum.core.OwnerVoiceVerifier
 import com.idraak.quantum.core.IdraakWakeWordService
 import com.idraak.quantum.core.FamilyVoicePermissions
+import com.idraak.quantum.core.ScreenCaptureService
+import com.idraak.quantum.core.ScreenFrameStore
 
 class SettingsActivity : androidx.fragment.app.FragmentActivity() {
     companion object { private const val REQUEST_DEVICE_CREDENTIAL = 6101 }
@@ -51,6 +53,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
     private var backgroundVoiceStatus: TextView? = null
     private var controllerSetupStatus: TextView? = null
     private var notificationAccessStatusView: TextView? = null
+    private var screenCaptureStatusView: TextView? = null
 
     private var settingsAuthorized = false
     private var reauthenticationRequired = false
@@ -96,6 +99,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                 "Notification access: NOT ENABLED — open Android Notification Access settings to reconnect."
             }
             refreshControllerSetupStatus()
+            screenCaptureStatusView?.text = screenCaptureStatusText()
             resumePendingControllerSetup()
         }
     }
@@ -411,6 +415,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         addThemeButton(root, "OBSIDIAN LIME", Color.rgb(190, 240, 92), Color.rgb(10, 15, 5))
         addBackgroundVoiceControlSection(root)
         addVoiceControlSection(root)
+        addScreenUnderstandingSection(root)
         root.addView(Button(this).apply {
             text = "MANAGE FAMILY VOICES"
             setOnClickListener { showFamilyVoiceManager() }
@@ -954,6 +959,58 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             controllerSetupStatus?.text =
                 "Android Home settings نہیں کھل سکیں۔ فون کی Settings میں Default apps > Home app کھول کر Idraak منتخب کریں۔"
         }
+    }
+
+    private fun screenCaptureStatusText(): String =
+        if (ScreenFrameStore.isCapturing) {
+            "LIVE SCREEN CAPTURE: ACTIVE — frames remain on this device in memory only."
+        } else {
+            "LIVE SCREEN CAPTURE: OFF — Accessibility remains available independently."
+        }
+
+    private fun addScreenUnderstandingSection(root: LinearLayout) {
+        root.addView(TextView(this).apply {
+            text = "LIVE SCREEN UNDERSTANDING"
+            textSize = 15f
+            setTextColor(preferences.getInt("accent", Color.rgb(67, 218, 255)))
+            setPadding(dp(0), dp(24), dp(0), dp(8))
+        }, matchWrap())
+        root.addView(TextView(this).apply {
+            text = "Android will ask before every capture session. While active, Idraak shows a persistent notification with a STOP action. Captured frames stay in memory on this phone; they are not saved as screenshots or uploaded."
+            textSize = 11f
+            setTextColor(Color.LTGRAY)
+            setPadding(dp(4), dp(4), dp(4), dp(8))
+        }, matchWrap())
+        screenCaptureStatusView = TextView(this).apply {
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setBackgroundColor(Color.rgb(22, 34, 54))
+            text = screenCaptureStatusText()
+        }
+        root.addView(screenCaptureStatusView, matchWrap())
+        root.addView(Button(this).apply {
+            text = "START LIVE SCREEN UNDERSTANDING"
+            setOnClickListener {
+                if (ScreenFrameStore.isCapturing) {
+                    screenCaptureStatusView?.text = screenCaptureStatusText()
+                    return@setOnClickListener
+                }
+                try {
+                    startActivity(Intent(this@SettingsActivity, ScreenCaptureConsentActivity::class.java))
+                } catch (error: Exception) {
+                    IdraakDiagnostics.recordNonFatal(applicationContext, "settings.screen_capture_consent", error)
+                    screenCaptureStatusView?.text = "Android screen-capture permission could not be opened."
+                }
+            }
+        }, matchWrap().apply { topMargin = dp(8) })
+        root.addView(Button(this).apply {
+            text = "STOP LIVE SCREEN UNDERSTANDING"
+            setOnClickListener {
+                stopService(Intent(this@SettingsActivity, ScreenCaptureService::class.java))
+                screenCaptureStatusView?.text = "LIVE SCREEN CAPTURE: STOPPING / OFF"
+            }
+        }, matchWrap().apply { topMargin = dp(6) })
     }
 
     private fun addBackgroundVoiceControlSection(root: LinearLayout) {
