@@ -537,7 +537,9 @@ object MobileClipIconUnderstanding {
             ids.add(bosId)
             tokenPattern.findAll(normalized).forEach { match ->
                 bpe(encodeBytes(match.value)).forEach { token ->
-                    vocabulary[token]?.let { ids.add(it) }
+                    val tokenId = vocabulary[token]
+                        ?: throw IllegalStateException("MobileCLIP tokenizer is missing a BPE token.")
+                    ids.add(tokenId)
                 }
             }
             ids.add(eosId)
