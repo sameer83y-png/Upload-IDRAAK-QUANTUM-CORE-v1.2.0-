@@ -16,7 +16,12 @@ object ScreenTextStore {
 
     @Synchronized
     internal fun publish(text: String) {
-        currentText = text.trim().take(MAX_TEXT_CHARS)
+        // Filter common credential and financial patterns before exposing OCR to voice commands.
+        currentText = text.lineSequence()
+            .mapNotNull { NotificationPrivacyPolicy.sanitize(it.trim()) }
+            .filter { it.isNotBlank() }
+            .joinToString("\n")
+            .take(MAX_TEXT_CHARS)
         lastUpdatedAt = System.currentTimeMillis()
     }
 
