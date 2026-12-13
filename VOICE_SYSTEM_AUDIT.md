@@ -24,16 +24,23 @@ diagnostics, and Gmail reporting are explicitly out of scope and were not change
   Owner profile format v2 remains backward-compatible with v1; Family profile format
   v3 reads v1/v2 profiles using the legacy default threshold. These are
   enrollment-consistency thresholds, not acoustic/device calibration or proof of
-  liveness. Family identity is still checked after a consented wake/command capture,
-  not from pickup/unlock alone.
-- **User-initiated speech interruption:** The foreground notification exposes an
-  explicit Interrupt speech action. It stops device TTS / invalidates pending neural
-  audio generation and returns to command capture or wake-word listening. Interrupted
-  command-capture handoff is serialized so the old AudioRecord worker releases its
-  microphone before a replacement capture starts; stale completion callbacks cannot
-  restart a competing listener. This is not automatic speech-onset barge-in and does
-  not provide full-duplex capture; a second microphone pipeline needs echo-cancelled
-  VAD and device tuning.
+  liveness.
+- **Unlock-time Family identification:** While the user has explicitly enabled the
+  ongoing foreground microphone service, a dynamic `ACTION_USER_PRESENT` receiver
+  hands off the existing wake-word recorder after unlock. The worker releases that
+  recorder before prompting a fresh spoken challenge and capturing the speaker sample.
+  Owner/Family matching then occurs before command transcription. This does not start
+  a microphone silently or start a new microphone service from the background; if
+  background listening is off, unlock causes no capture.
+- **Automatic barge-in and speech interruption:** During device or neural TTS, a
+  second short-lived microphone monitor runs only if Android exposes an available,
+  enabled AcousticEchoCanceler. It applies a speech-onset threshold, preserves a short
+  pre-roll, stops playback, releases the monitor recorder, and only then transfers
+  the audio to command capture. Devices without usable AEC retain the explicit
+  notification Interrupt speech action; raw un-cancelled monitoring is deliberately
+  not enabled. The command is transcribed after TTS stops, so this is automatic
+  barge-in detection/handoff rather than continuous full-duplex transcription.
+  Interrupted command-capture handoff is serialized and stale callbacks are ignored.
 - **Updater verification:** The updater checks the release asset SHA-256, package
   identity, and installed signing-certificate identity before offering installation.
   It now requires the exact universal release APK asset name, a valid published
