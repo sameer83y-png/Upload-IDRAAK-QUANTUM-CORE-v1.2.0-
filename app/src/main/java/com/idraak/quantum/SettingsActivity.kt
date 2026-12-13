@@ -1029,6 +1029,22 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             backgroundVoiceStatus?.text = "Notification permission is required for visible background listening."
             return
         }
+        if (!com.idraak.quantum.core.IdraakWakeWordService.canShowForegroundNotification(this)) {
+            backgroundVoiceStatus?.text = "Enable Idraak app notifications and the Background Voice notification channel in Android Settings."
+            try {
+                startActivity(
+                    Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                )
+            } catch (error: Exception) {
+                IdraakDiagnostics.recordNonFatal(
+                    applicationContext,
+                    "settings.open_voice_notification_settings",
+                    error
+                )
+            }
+            return
+        }
         if (!com.idraak.quantum.core.OwnerVoiceProfileStore(this).hasProfile()) {
             backgroundVoiceStatus?.text = "Enroll your owner voice before enabling background listening."
             android.app.AlertDialog.Builder(this)
