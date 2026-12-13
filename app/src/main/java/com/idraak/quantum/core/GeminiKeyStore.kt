@@ -32,7 +32,7 @@ class GeminiKeyStore(context: Context) {
             preferences.edit()
                 .putString(KEY_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
                 .putString(KEY_DATA, Base64.encodeToString(encrypted, Base64.NO_WRAP))
-                .apply()
+                .commit().also { check(it) { "Could not durably save the encrypted Gemini key." } }
         } catch (error: Exception) {
             IdraakDiagnostics.recordNonFatal(appContext, "security.gemini_key_save", error)
             throw error
@@ -54,7 +54,9 @@ class GeminiKeyStore(context: Context) {
 
     fun clear() {
         try {
-            preferences.edit().remove(KEY_IV).remove(KEY_DATA).apply()
+            check(preferences.edit().remove(KEY_IV).remove(KEY_DATA).commit()) {
+                "Could not durably clear the encrypted Gemini key."
+            }
         } catch (error: Exception) {
             IdraakDiagnostics.recordNonFatal(appContext, "security.gemini_key_clear", error)
             throw error
