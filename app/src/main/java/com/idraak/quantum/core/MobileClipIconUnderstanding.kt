@@ -140,9 +140,9 @@ object MobileClipIconUnderstanding {
                     }
                 }
 
-                if (found.isNotEmpty()) {
-                    onResult("ممکنہ آئیکنز: " + found.joinToString("، "))
-                }
+                onResult(if (found.isNotEmpty()) {
+                    "ممکنہ آئیکنز: " + found.joinToString("، ")
+                } else "")
                 retryAfterAt = 0L
             } catch (error: Exception) {
                 if (error.message != "MobileCLIP model retry is temporarily delayed.") {
@@ -437,7 +437,7 @@ object MobileClipIconUnderstanding {
                 throw IllegalStateException("MobileCLIP model download was unavailable.")
             }
             val expected = connection.contentLengthLong
-            if (expected !in minBytes..maxBytes) {
+            if (expected >= 0L && expected !in minBytes..maxBytes) {
                 throw IllegalStateException("MobileCLIP download size was outside its safety limit.")
             }
             var received = 0L
@@ -456,7 +456,7 @@ object MobileClipIconUnderstanding {
                     output.fd.sync()
                 }
             }
-            if (received != expected || received < minBytes) {
+            if ((expected >= 0L && received != expected) || received < minBytes) {
                 throw IllegalStateException("MobileCLIP download was incomplete.")
             }
         } catch (error: Exception) {
