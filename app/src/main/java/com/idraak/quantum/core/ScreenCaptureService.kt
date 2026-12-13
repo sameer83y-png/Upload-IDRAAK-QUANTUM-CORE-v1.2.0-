@@ -252,7 +252,9 @@ class ScreenCaptureService : Service() {
             },
             onFailure = { error ->
                 rtlOcrInFlight.set(false)
-                if (!stopping.get()) {
+                if (!stopping.get() &&
+                    error.message != "Urdu/Arabic OCR retry is temporarily delayed."
+                ) {
                     IdraakDiagnostics.recordNonFatal(
                         applicationContext,
                         "screen_capture.urdu_arabic_ocr",
