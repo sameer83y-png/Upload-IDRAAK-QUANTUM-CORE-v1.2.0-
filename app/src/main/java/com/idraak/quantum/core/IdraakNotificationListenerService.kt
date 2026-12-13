@@ -12,15 +12,21 @@ class IdraakNotificationListenerService : NotificationListenerService() {
         if (!NotificationAppAllowlist.isAllowed(applicationContext, sbn.packageName)) return
         try {
             val notification = sbn.notification ?: return
-            val flags = notification.flags
-            if ((flags and Notification.FLAG_ONGOING_EVENT) != 0) return
-            if ((flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
-            val extras = notification.extras ?: return
-            val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
-            val body = sequenceOf(
-                extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
-                extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
-            ).filterNotNull().firstOrNull { it.isNotBlank() }.orEmpty()
+            val store = NotificationEventStore(applicationContext)
+            try {
+                val flags = notification.flags
+                if ((flags and Notification.FLAG_ONGOING_EVENT) != 0 ||
+                    (flags and Notification.FLAG_GROUP_SUMMARY) != 0
+                ) {
+                    store.discardNotification(sbn.key)
+                    return
+                }
+                val extras = notification.extras
+                val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+                val body = sequenceOf(
+                    extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
+                    extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+                ).filterNotNull().firstOrNull { it.isNotBlank() }.orEmpty()
             // Pass empty updates through so the store can erase a stale prior snapshot.
             val appLabel = try {
                 val info = packageManager.getApplicationInfo(sbn.packageName, 0)
@@ -28,8 +34,6 @@ class IdraakNotificationListenerService : NotificationListenerService() {
             } catch (_: Exception) {
                 sbn.packageName
             }
-            val store = NotificationEventStore(applicationContext)
-            try {
                 store.record(
                     packageName = sbn.packageName,
                     appLabel = appLabel,
