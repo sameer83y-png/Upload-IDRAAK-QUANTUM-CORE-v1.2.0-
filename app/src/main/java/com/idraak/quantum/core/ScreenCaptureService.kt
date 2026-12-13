@@ -24,6 +24,10 @@ import android.util.DisplayMetrics
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.idraak.quantum.MainActivity
 import com.idraak.quantum.IdraakDiagnostics
 import java.util.concurrent.atomic.AtomicBoolean
@@ -36,6 +40,8 @@ class ScreenCaptureService : Service() {
     private var captureThread: HandlerThread? = null
     private var captureHandler: Handler? = null
     private val stopping = AtomicBoolean(false)
+    private val ocrInFlight = AtomicBoolean(false)
+    private var textRecognizer: TextRecognizer? = null
     @Volatile private var lastFrameAt = 0L
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
@@ -91,6 +97,11 @@ class ScreenCaptureService : Service() {
                 ?: throw IllegalStateException("Android did not provide a screen-capture session.")
             projection = mediaProjection
             mediaProjection.registerCallback(projectionCallback, Handler(mainLooper))
+            try {
+                textRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            } catch (error: Exception) {
+                IdraakDiagnostics.recordNonFatal(applicationContext, "screen_capture.ocr_init", error)
+            }
 
             startFrameReader()
             ScreenFrameStore.setCapturing(true)
@@ -169,9 +180,60 @@ class ScreenCaptureService : Service() {
                 ).also { if (it !== cropped) cropped.recycle() }
             } else cropped
             ScreenFrameStore.publish(finalFrame)
+            runLocalOcr(finalFrame)
         } catch (error: Exception) {
             IdraakDiagnostics.recordNonFatal(applicationContext, "screen_capture.frame", error)
         }
+    }
+
+    /**
+     * Runs bundled, on-device Latin-script OCR on a private bitmap copy.
+     * Only one recognition task is allowed at a time to bound CPU and memory use.
+     */
+    private fun runLocalOcr(frame: Bitmap) {
+        val recognizer = textRecognizer ?: return
+        if (stopping.get() || !ocrInFlight.compareAndSet(false, true)) return
+
+        val ocrBitmap = try {
+            frame.copy(Bitmap.Config.ARGB_8888, false)
+                ?: throw IllegalStateException("Could not copy screen frame for OCR.")
+        } catch (error: Exception) {
+            ocrInFlight.set(false)
+            IdraakDiagnostics.recordNonFatal(applicationContext, "screen_capture.ocr_copy", error)
+            return
+        }
+
+        try {
+            recognizer.process(InputImage.fromBitmap(ocrBitmap, 0))
+                .addOnSuccessListener { result ->
+                    if (!stopping.get()) ScreenTextStore.publish(result.text)
+                }
+                .addOnFailureListener { error ->
+                    if (!stopping.get()) {
+                        IdraakDiagnostics.recordNonFatal(
+                            applicationContext,
+                            "screen_capture.ocr_process",
+                            error
+                        )
+                    }
+                }
+                .addOnCompleteListener {
+                    if (!ocrBitmap.isRecycled) ocrBitmap.recycle()
+                    ocrInFlight.set(false)
+                    if (stopping.get()) closeTextRecognizer()
+                }
+        } catch (error: Exception) {
+            if (!ocrBitmap.isRecycled) ocrBitmap.recycle()
+            ocrInFlight.set(false)
+            IdraakDiagnostics.recordNonFatal(applicationContext, "screen_capture.ocr_submit", error)
+        }
+    }
+
+    private fun closeTextRecognizer() {
+        if (ocrInFlight.get()) return
+        val recognizer = textRecognizer
+        textRecognizer = null
+        runCatching { recognizer?.close() }
     }
 
     private fun buildNotification(): Notification {
@@ -230,6 +292,8 @@ class ScreenCaptureService : Service() {
             captureThread = null
             captureHandler = null
             ScreenFrameStore.setCapturing(false)
+            ScreenTextStore.clear()
+            closeTextRecognizer()
             runCatching { getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID) }
             if (Build.VERSION.SDK_INT >= 24) {
                 runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
