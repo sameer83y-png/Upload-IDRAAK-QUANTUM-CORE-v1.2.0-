@@ -7,7 +7,7 @@ The Android client and Cloud Function source are prepared for the Firebase Andro
 1. Open Firebase Console and select the existing project `idraak-central-diagnostics` (project number `714517595527`), if that remains the intended diagnostics project.
 2. Add a second Android app with package name exactly `com.idraak.quantum`.
 3. Download that app's `google-services.json`.
-4. Place it at `app/google-services.json` locally. Do not rename it, commit it, or substitute the older `com.idraak.core` configuration.
+4. Place it at `app/google-services.json`. This is Android client configuration (not a service-account credential) and may be committed with the app so GitHub builds receive it. Never commit Firebase service-account JSON, SMTP credentials, or Gmail App Passwords. Do not substitute the older `com.idraak.core` configuration.
 5. In Authentication → Sign-in method, enable **Anonymous**.
 6. Create the default Firestore database in the `asia-south1` region.
 
