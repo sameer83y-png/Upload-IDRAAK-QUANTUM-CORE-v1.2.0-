@@ -71,7 +71,14 @@ class CommandErrorStore(context: Context) {
 
     @Synchronized
     fun recent(limit: Int = 10): List<CommandErrorEntry> {
-        val entries = readArray()
+        val entries = try {
+            readArray()
+        } catch (error: Exception) {
+            com.idraak.quantum.IdraakDiagnostics.recordNonFatal(
+                appContext, "diagnostics.command_error_store_read", error
+            )
+            return emptyList()
+        }
         val result = mutableListOf<CommandErrorEntry>()
         val start = (entries.length() - limit.coerceIn(1, MAX_ENTRIES)).coerceAtLeast(0)
         for (index in entries.length() - 1 downTo start) {
@@ -98,23 +105,17 @@ class CommandErrorStore(context: Context) {
     }
 
     private fun readArray(): JSONArray {
-        return try {
-            val stored = preferences.getString(KEY_ENTRIES, null)
-            if (stored == null) {
-                JSONArray()
-            } else if (stored.startsWith(ENCRYPTED_PREFIX)) {
-                JSONArray(decrypt(stored))
-            } else {
-                // Upgrade the existing plaintext preference once, without losing entries.
-                JSONArray(stored).also { legacy ->
-                    if (legacy.length() > 0) writeArray(legacy)
-                }
-            }
-        } catch (error: Exception) {
-            com.idraak.quantum.IdraakDiagnostics.recordNonFatal(
-                appContext, "diagnostics.command_error_store_read", error
-            )
-            JSONArray()
+        val stored = preferences.getString(KEY_ENTRIES, null) ?: return JSONArray()
+        if (stored.startsWith(ENCRYPTED_PREFIX)) {
+            // Authentication/decryption failures must propagate. Returning an empty
+            // array here would allow the next record() call to overwrite unreadable data.
+            return JSONArray(decrypt(stored))
+        }
+
+        // Upgrade the existing plaintext preference once. If encryption or the durable
+        // write fails, propagate the error so callers cannot replace the legacy records.
+        return JSONArray(stored).also { legacy ->
+            if (legacy.length() > 0) writeArray(legacy)
         }
     }
 
