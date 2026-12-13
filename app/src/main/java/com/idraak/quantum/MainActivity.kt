@@ -53,6 +53,7 @@ import java.util.Calendar
 class MainActivity : FragmentActivity() {
     companion object {
         private const val REQUEST_MICROPHONE = 4201
+        private const val REQUEST_BACKGROUND_VOICE_PERMISSIONS = 4205
         private const val REQUEST_CONTACTS = 4203
         private const val REQUEST_DEVICE_CREDENTIAL = 4204
     }
@@ -1325,9 +1326,21 @@ class MainActivity : FragmentActivity() {
             responseView.text = "پس منظر وائس کی اجازت محفوظ نہیں ہو سکی؛ مائیکروفون شروع نہیں کیا گیا۔"
             return
         }
+        val missingPermissions = mutableListOf<String>()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            missingPermissions += Manifest.permission.RECORD_AUDIO
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            missingPermissions += Manifest.permission.POST_NOTIFICATIONS
+        }
+        if (missingPermissions.isNotEmpty()) {
             startBackgroundAfterPermission = true
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MICROPHONE)
+            requestPermissions(
+                missingPermissions.toTypedArray(),
+                REQUEST_BACKGROUND_VOICE_PERMISSIONS
+            )
             return
         }
         try {
@@ -1374,6 +1387,30 @@ class MainActivity : FragmentActivity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_BACKGROUND_VOICE_PERMISSIONS) {
+            startBackgroundAfterPermission = false
+            val microphoneGranted =
+                checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            val notificationsGranted = Build.VERSION.SDK_INT < 33 ||
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            if (microphoneGranted && notificationsGranted && shouldStartBackgroundVoice()) {
+                startBackgroundVoice()
+            } else {
+                getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                    .edit().putBoolean("voice_background_enabled", false).commit()
+                IdraakDiagnostics.recordEvent(
+                    applicationContext,
+                    if (!microphoneGranted) "background_voice_start_denied_microphone_permission"
+                    else "background_voice_start_denied_notification_permission"
+                )
+                responseView.text = if (!microphoneGranted) {
+                    "پس منظر وائس شروع نہیں ہوئی کیونکہ مائیکروفون کی اجازت نہیں ملی۔"
+                } else {
+                    "پس منظر وائس شروع نہیں ہوئی کیونکہ نوٹیفکیشن کی اجازت درکار ہے۔"
+                }
+            }
+            return
+        }
         if (requestCode == 4202) {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 ReminderPermissionRecovery.restorePendingIfAllowed(this)
