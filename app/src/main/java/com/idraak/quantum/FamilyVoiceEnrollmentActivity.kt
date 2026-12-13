@@ -338,8 +338,10 @@ class FamilyVoiceEnrollmentActivity : Activity() {
 
     private fun restartBackgroundVoice() {
         try {
-            getSharedPreferences("idraak_settings", MODE_PRIVATE)
-                .edit().putBoolean("voice_background_enabled", true).commit()
+            check(
+                getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                    .edit().putBoolean("voice_background_enabled", true).commit()
+            ) { "Could not durably restore background voice after family enrollment." }
             ContextCompat.startForegroundService(
                 this,
                 Intent(this, IdraakWakeWordService::class.java).setAction(IdraakWakeWordService.ACTION_START)
