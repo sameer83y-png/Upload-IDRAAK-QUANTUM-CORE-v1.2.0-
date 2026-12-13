@@ -7,6 +7,29 @@ import com.idraak.quantum.IdraakDiagnostics
 
 /** Opt-in notification capture; Android binds only after the user grants access. */
 class IdraakNotificationListenerService : NotificationListenerService() {
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        IdraakDiagnostics.recordEvent(applicationContext, "notification_listener_connected")
+    }
+
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        IdraakDiagnostics.recordEvent(applicationContext, "notification_listener_disconnected")
+        // Android 7.0+ supports an explicit rebind request after a system disconnect.
+        // Android still decides whether and when the listener can be rebound; this
+        // does not bypass a user-revoked Notification Access grant.
+        try {
+            requestRebind(android.content.ComponentName(
+                applicationContext,
+                IdraakNotificationListenerService::class.java
+            ))
+        } catch (error: SecurityException) {
+            IdraakDiagnostics.recordEvent(applicationContext, "notification_listener_rebind_not_authorized")
+        } catch (error: IllegalArgumentException) {
+            IdraakDiagnostics.recordEvent(applicationContext, "notification_listener_rebind_unavailable")
+        }
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null || sbn.packageName == packageName) return
         if (!NotificationAppAllowlist.isAllowed(applicationContext, sbn.packageName)) return
