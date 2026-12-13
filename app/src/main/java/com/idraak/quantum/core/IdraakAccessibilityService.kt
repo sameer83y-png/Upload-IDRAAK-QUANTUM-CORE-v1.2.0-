@@ -286,6 +286,54 @@ class IdraakAccessibilityService : AccessibilityService() {
         return completed
     }
 
+    /** Returns bounded screen coordinates for visible, unlabeled image controls only. */
+    private fun readVisibleUnlabeledIconBounds(): List<Rect> {
+        val root = rootInActiveWindow ?: return emptyList()
+        val density = resources.displayMetrics.density.coerceAtLeast(1f)
+        val minSize = (24f * density).toInt()
+        val maxSize = (180f * density).toInt()
+        val candidates = allNodes(root).mapNotNull { node ->
+            if (!node.isVisibleToUser || node.isPassword || !node.isClickable) return@mapNotNull null
+            val className = node.className?.toString().orEmpty()
+            if (!className.contains("ImageView", true) &&
+                !className.contains("ImageButton", true)
+            ) return@mapNotNull null
+
+            val hasLabel = listOf(node.text, node.contentDescription, node.hintText)
+                .any { !it.isNullOrBlank() }
+            if (hasLabel) return@mapNotNull null
+
+            val bounds = Rect()
+            node.getBoundsInScreen(bounds)
+            if (bounds.width() !in minSize..maxSize ||
+                bounds.height() !in minSize..maxSize
+            ) return@mapNotNull null
+            val ratio = bounds.width().toFloat() / bounds.height().toFloat()
+            if (ratio !in 0.65f..1.55f) return@mapNotNull null
+            bounds
+        }.sortedBy { it.width().toLong() * it.height().toLong() }
+
+        val unique = ArrayList<Rect>()
+        for (candidate in candidates) {
+            val duplicate = unique.any { existing ->
+                val overlap = Rect(existing)
+                if (!overlap.intersect(candidate)) {
+                    false
+                } else {
+                    val overlapArea = overlap.width().toLong() * overlap.height().toLong()
+                    val smallerArea = minOf(
+                        existing.width().toLong() * existing.height().toLong(),
+                        candidate.width().toLong() * candidate.height().toLong()
+                    )
+                    smallerArea > 0L && overlapArea.toDouble() / smallerArea.toDouble() >= 0.75
+                }
+            }
+            if (!duplicate) unique.add(Rect(candidate))
+            if (unique.size >= 8) break
+        }
+        return unique
+    }
+
     /**
      * Summarizes only roles and labels explicitly exposed by Android Accessibility.
      * It does not guess the meaning of unlabeled image-only icons.
@@ -1521,6 +1569,10 @@ class IdraakAccessibilityService : AccessibilityService() {
             guarded("accessibility.read_screen_text", "") { it.readVisibleText() }
         fun readScreenUiSummary(): String =
             guarded("accessibility.read_screen_ui_summary", "") { it.readVisibleUiSummary() }
+        fun readUnlabeledIconBounds(): List<Rect> =
+            guarded("accessibility.read_unlabeled_icon_bounds", emptyList()) {
+                it.readVisibleUnlabeledIconBounds()
+            }
         fun clickText(text: String): Boolean =
             guarded("accessibility.click_text", false) { it.clickVisibleText(text.trim()) }
         fun setText(fieldLabel: String, value: String): Boolean =
