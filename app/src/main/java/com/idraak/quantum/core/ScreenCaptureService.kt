@@ -284,6 +284,7 @@ class ScreenCaptureService : Service() {
         @Suppress("DEPRECATION")
         (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
 
+        ScreenTextStore.publishIconSummary("")
         MobileClipIconUnderstanding.analyze(
             applicationContext,
             frame,
