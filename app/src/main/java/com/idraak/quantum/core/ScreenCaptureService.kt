@@ -247,7 +247,7 @@ class ScreenCaptureService : Service() {
             applicationContext,
             frame,
             onText = { text ->
-                if (!stopping.get()) ScreenTextStore.publishRtl(text)
+                if (!stopping.get() && text.isNotBlank()) ScreenTextStore.publishRtl(text)
                 rtlOcrInFlight.set(false)
             },
             onFailure = { error ->
