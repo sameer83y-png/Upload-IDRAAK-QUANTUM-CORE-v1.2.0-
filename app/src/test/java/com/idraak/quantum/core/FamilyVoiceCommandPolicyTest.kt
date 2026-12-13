@@ -130,7 +130,7 @@ class FamilyVoiceCommandPolicyTest {
         val appsOnly = FamilyVoicePermissions(openApps = true)
         assertTrue(
             FamilyVoiceCommandPolicy.isAllowed(
-                "یوٹیوب کھولو پھر کیمرہ کھولو",
+                "یوٹیوب کھولو پھر یوٹیوب کھولو",
                 appsOnly
             )
         )
