@@ -148,6 +148,11 @@ class OnDeviceVoiceController(
                 // That shutdown path is expected and must not create a false issue report.
                 if (running.get() && !destroyRequested.get()) {
                     IdraakDiagnostics.recordNonFatal(appContext, "voice.offline_recognition", error)
+                    if (challengeAudio != null) {
+                        // Any failure in a challenge-protected turn fails closed. Never
+                        // fall through to an unchallenged command-capture retry.
+                        try { onChallengeRejected?.invoke() } catch (_: Exception) { }
+                    }
                     onStatus("آف لائن وائس شروع نہیں ہو سکی: " + (error.message ?: "دوبارہ کوشش کریں۔"))
                 }
             } finally {
