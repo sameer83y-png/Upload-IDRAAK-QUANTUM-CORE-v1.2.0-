@@ -78,6 +78,7 @@ class MainActivity : FragmentActivity() {
     // Keep the command result visible after Urdu speech finishes.
     @Volatile private var responseHudState = "idle"
     private var startBackgroundAfterPermission = false
+    private var notificationPermissionRequestInProgress = false
     private var pendingContactCommand: String? = null
     private var isLocked = false
     private var appLockStatusView: TextView? = null
@@ -1252,6 +1253,7 @@ class MainActivity : FragmentActivity() {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
+            notificationPermissionRequestInProgress = true
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4202)
         } else {
             // Also re-arm reminders that were held while notification permission was unavailable.
@@ -1295,7 +1297,7 @@ class MainActivity : FragmentActivity() {
         )
 
     private fun refreshBackgroundVoiceState() {
-        if (isLocked) return
+        if (isLocked || notificationPermissionRequestInProgress || startBackgroundAfterPermission) return
         val notificationVisible =
             com.idraak.quantum.core.IdraakWakeWordService.canShowForegroundNotification(this)
         if (isBackgroundVoiceEnabled() && !notificationVisible) {
@@ -1450,10 +1452,22 @@ class MainActivity : FragmentActivity() {
             return
         }
         if (requestCode == 4202) {
-            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            notificationPermissionRequestInProgress = false
+            val granted = grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            if (granted) {
                 ReminderPermissionRecovery.restorePendingIfAllowed(this)
+                refreshBackgroundVoiceState()
+            } else if (isBackgroundVoiceEnabled()) {
+                getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                    .edit().putBoolean("voice_background_enabled", false).commit()
+                IdraakDiagnostics.recordEvent(
+                    applicationContext,
+                    "background_voice_start_denied_notification_permission"
+                )
+                responseView.text =
+                    "پس منظر وائس شروع نہیں ہوئی کیونکہ ongoing notification کی اجازت نہیں ملی۔"
             }
-            if (shouldStartBackgroundVoice()) startBackgroundVoice()
             return
         }
         if (requestCode == REQUEST_CONTACTS) {
