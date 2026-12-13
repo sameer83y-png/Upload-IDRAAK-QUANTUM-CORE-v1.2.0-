@@ -166,7 +166,7 @@ dependencies {
     // Local Urdu/Arabic OCR using official Tesseract LSTM language data.
     implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     // CPU-only on-device MobileCLIP-S0 image/text inference.
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
     implementation(files(sherpaAarFile))
     // Offline text frontend required by Piper-based Urdu neural TTS models.
     implementation("com.github.csukuangfj.piper-phonemize:piper-phonemize:v1.6.1")
