@@ -100,6 +100,36 @@ class IdraakCommandProcessor(
         )
     }
 
+    /**
+     * Screen reading runs only for explicit user requests and uses local sources.
+     * No visual-language model is claimed; unlabeled icons are not guessed.
+     */
+    private fun handleScreenUnderstanding(command: String): String? {
+        val normalized = command.lowercase(Locale.ROOT)
+            .replace(Regex("\\s+"), " ").trim()
+        val requests = listOf(
+            "what is on screen", "what's on screen", "what do you see",
+            "read the screen", "read screen", "describe this screen",
+            "screen par kya hai", "screen pe kya hai", "screen padho",
+            "screen ka text padho", "yahan kya dikh raha hai",
+            "اسکرین پر کیا ہے", "اسکرین پہ کیا ہے", "اسکرین پڑھو",
+            "اسکرین کا متن پڑھو", "موجودہ اسکرین سمجھاؤ", "یہاں کیا دکھ رہا ہے",
+            "اسکرین بتاؤ"
+        )
+        if (requests.none { normalized.contains(it) }) return null
+
+        val context = ScreenContextProvider.currentScreenContext()
+        if (context.isBlank()) {
+            return if (ScreenContextProvider.hasActivePixelCapture()) {
+                "اسکرین کا قابلِ مطالعہ متن نہیں ملا۔ ممکن ہے ایپ نے Accessibility labels نہ دیے ہوں یا متن تصویر کی شکل میں ہو۔"
+            } else {
+                "اسکرین پڑھنے کے لیے پہلے Settings میں Live Screen Understanding شروع کریں اور Android کی screen-capture اجازت دیں۔ زیادہ UI labels کے لیے Accessibility بھی فعال کریں۔"
+            }
+        }
+        return "موجودہ اسکرین سے یہ معلومات ملی ہیں۔ یہ labels اور پہچانا ہوا متن ہے، icons کی AI تشریح نہیں:\n" +
+            context.take(1500)
+    }
+
     private fun processSingle(rawCommand: String): IdraakProcessingResult {
         val command = rawCommand.trim()
         if (command.isBlank()) return IdraakProcessingResult(true, "براہ کرم اپنا حکم واضح بتائیں۔")
@@ -117,6 +147,14 @@ class IdraakCommandProcessor(
                 ActionRecoveryPolicy.responseForExecutionFailure(command, failure)
             )
         }
+        val screenResponse = try {
+            handleScreenUnderstanding(command)
+        } catch (error: Exception) {
+            recordDiagnostic("processor.screen_understanding", error)
+            "اسکرین کی معلومات ابھی دستیاب نہیں۔"
+        }
+        if (screenResponse != null) return completed(command, screenResponse)
+
         if (direct != null) {
             if (ActionRecoveryPolicy.isExecutionFailure(direct)) {
                 notifyExecutionState("error", command)
