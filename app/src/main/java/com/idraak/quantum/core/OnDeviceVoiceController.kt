@@ -23,7 +23,10 @@ class OnDeviceVoiceController(
     private val onStatus: (String) -> Unit,
     private val onComplete: (() -> Unit)? = null,
     private val initialAudio: FloatArray? = null,
-    private val onAudioCaptured: ((FloatArray) -> Boolean)? = null
+    private val onAudioCaptured: ((FloatArray) -> Boolean)? = null,
+    private val challengeAudio: FloatArray? = null,
+    private val expectedChallenge: String? = null,
+    private val onChallengeRejected: (() -> Unit)? = null
 ) {
     private val appContext = context.applicationContext
     private val running = AtomicBoolean(false)
@@ -62,7 +65,41 @@ class OnDeviceVoiceController(
                 }
                 if (!running.get()) return@Thread
 
-                onStatus("آف لائن وائس تیار ہے۔ اپنی پسند کی زبان میں بولیں۔")
+                val challengeSamples = challengeAudio
+                if (challengeSamples != null) {
+                    val expected = expectedChallenge
+                    val speakerAccepted = try {
+                        challengeSamples.size >= MIN_SAMPLES &&
+                            (onAudioCaptured?.invoke(challengeSamples) ?: true)
+                    } catch (error: Exception) {
+                        IdraakDiagnostics.recordNonFatal(appContext, "voice.challenge_speaker_verification", error)
+                        false
+                    }
+                    if (!speakerAccepted || expected.isNullOrBlank()) {
+                        IdraakDiagnostics.recordEvent(appContext, "voice.challenge_speaker_rejected")
+                        onStatus("آواز کی تصدیق نہیں ہوئی۔ دوبارہ Idraak کہیں۔")
+                        onChallengeRejected?.invoke()
+                        return@Thread
+                    }
+
+                    val challengeStream = activeRecognizer.createStream()
+                    val challengeText = try {
+                        challengeStream.acceptWaveform(challengeSamples, SAMPLE_RATE)
+                        activeRecognizer.decode(challengeStream)
+                        activeRecognizer.getResult(challengeStream).text.trim()
+                    } finally {
+                        challengeStream.release()
+                    }
+                    if (!VoiceChallengePolicy.matches(expected, challengeText)) {
+                        IdraakDiagnostics.recordEvent(appContext, "voice.challenge_phrase_rejected")
+                        onStatus("چیلنج کے الفاظ درست نہیں ملے۔ دوبارہ Idraak کہیں۔")
+                        onChallengeRejected?.invoke()
+                        return@Thread
+                    }
+                    IdraakDiagnostics.recordEvent(appContext, "voice.challenge_response_accepted")
+                }
+
+                onStatus("آف لائن وائس تیار ہے۔ اب اپنا حکم بتائیں۔")
                 val samples = recordUntilSilence(initialAudio)
                 if (!running.get()) return@Thread
                 IdraakDiagnostics.recordEvent(
