@@ -1392,7 +1392,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                     }
                 }
                 status.text = if (historyCleanupFailed) {
-                    "Selection saved: new notifications from removed apps are blocked, but their previously stored history could not be erased. Clear notification history in Diagnostics."
+                    "Selection saved: new notifications from removed apps are blocked, but their previously stored history could not be erased. Use CLEAR SAVED NOTIFICATION HISTORY above to remove the remaining stored records."
                 } else {
                     "Notification access: " +
                         (if (isNotificationAccessEnabled()) "ENABLED" else "NOT ENABLED") +
