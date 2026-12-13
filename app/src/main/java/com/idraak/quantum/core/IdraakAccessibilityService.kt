@@ -286,6 +286,39 @@ class IdraakAccessibilityService : AccessibilityService() {
         return completed
     }
 
+    /**
+     * Summarizes only roles and labels explicitly exposed by Android Accessibility.
+     * It does not guess the meaning of unlabeled image-only icons.
+     */
+    private fun readVisibleUiSummary(): String {
+        val root = rootInActiveWindow ?: return ""
+        val output = LinkedHashSet<String>()
+        for (node in allNodes(root)) {
+            if (!AccessibilityMatchPolicy.isSafeReadableNode(
+                    node.isVisibleToUser, node.isPassword
+                )
+            ) continue
+            val rawLabel = listOfNotNull(
+                node.text?.toString(), node.contentDescription?.toString(), node.hintText?.toString()
+            ).map { it.trim() }.filter { it.isNotBlank() }.distinct().joinToString(" / ")
+            val label = NotificationPrivacyPolicy.sanitize(rawLabel)?.take(180).orEmpty()
+            if (label.isBlank()) continue
+            val className = node.className?.toString().orEmpty()
+            val role = when {
+                className.contains("ImageButton", true) -> "image button"
+                className.contains("CheckBox", true) -> "checkbox"
+                className.contains("Switch", true) -> "switch"
+                className.contains("EditText", true) -> "text field"
+                className.contains("Button", true) || node.isClickable -> "interactive control"
+                className.contains("ImageView", true) -> "image"
+                else -> "text/element"
+            }
+            output.add("$role: $label")
+            if (output.size >= 40 || output.sumOf { it.length } >= 2600) break
+        }
+        return output.joinToString("\n").take(2600)
+    }
+
     private fun readVisibleText(): String {
         val root = rootInActiveWindow ?: return ""
         val output = LinkedHashSet<String>()
@@ -1486,6 +1519,8 @@ class IdraakAccessibilityService : AccessibilityService() {
             }
         fun readScreenText(): String =
             guarded("accessibility.read_screen_text", "") { it.readVisibleText() }
+        fun readScreenUiSummary(): String =
+            guarded("accessibility.read_screen_ui_summary", "") { it.readVisibleUiSummary() }
         fun clickText(text: String): Boolean =
             guarded("accessibility.click_text", false) { it.clickVisibleText(text.trim()) }
         fun setText(fieldLabel: String, value: String): Boolean =
