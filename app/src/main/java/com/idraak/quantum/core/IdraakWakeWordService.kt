@@ -149,7 +149,7 @@ class IdraakWakeWordService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             getSharedPreferences("idraak_settings", MODE_PRIVATE)
-                .edit().putBoolean("voice_background_enabled", false).apply()
+                .edit().putBoolean("voice_background_enabled", false).commit()
             stopAssistant()
             return START_NOT_STICKY
         }
@@ -168,14 +168,14 @@ class IdraakWakeWordService : Service() {
         if (active) return START_STICKY
         if (!OwnerVoiceProfileStore(this).hasProfile()) {
             getSharedPreferences("idraak_settings", MODE_PRIVATE)
-                .edit().putBoolean("voice_background_enabled", false).apply()
+                .edit().putBoolean("voice_background_enabled", false).commit()
             IdraakDiagnostics.recordEvent(applicationContext, "voice_service_start_blocked_owner_profile_missing")
             stopSelf()
             return START_NOT_STICKY
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             getSharedPreferences("idraak_settings", MODE_PRIVATE)
-                .edit().putBoolean("voice_background_enabled", false).apply()
+                .edit().putBoolean("voice_background_enabled", false).commit()
             IdraakDiagnostics.recordEvent(applicationContext, "voice_service_start_rejected_microphone_permission_missing")
             stopSelf()
             return START_NOT_STICKY
@@ -194,7 +194,7 @@ class IdraakWakeWordService : Service() {
             releaseCpuWakeLock()
             try { stopForeground(true) } catch (_: Exception) { }
             getSharedPreferences("idraak_settings", MODE_PRIVATE)
-                .edit().putBoolean("voice_background_enabled", false).apply()
+                .edit().putBoolean("voice_background_enabled", false).commit()
             IdraakDiagnostics.recordNonFatal(applicationContext, "voice.foreground_start", error)
             IdraakDiagnostics.recordEvent(applicationContext, "voice_service_start_failed_foreground")
             stopSelf()
@@ -916,7 +916,7 @@ class IdraakWakeWordService : Service() {
         // microphone without silently changing the user's background-listening choice.
         if (clearPreference) {
             getSharedPreferences("idraak_settings", MODE_PRIVATE)
-                .edit().putBoolean("voice_background_enabled", false).apply()
+                .edit().putBoolean("voice_background_enabled", false).commit()
         }
         IdraakDiagnostics.recordEvent(applicationContext, "voice_service_stopped")
         // A stopped service must not retain a previously verified Family identity.
