@@ -24,6 +24,7 @@ import android.util.DisplayMetrics
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import com.idraak.quantum.MainActivity
+import com.idraak.quantum.IdraakDiagnostics
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** User-started, session-scoped MediaProjection capture service. */
@@ -135,15 +136,23 @@ class ScreenCaptureService : Service() {
             val plane = image.planes.firstOrNull() ?: return
             val pixelStride = plane.pixelStride
             val rowStride = plane.rowStride
-            if (pixelStride <= 0 || rowStride <= 0) return
-            val paddedWidth = rowStride / pixelStride
-            val bitmap = Bitmap.createBitmap(paddedWidth, image.height, Bitmap.Config.ARGB_8888)
-            plane.buffer.rewind()
-            bitmap.copyPixelsFromBuffer(plane.buffer)
-            val cropped = if (paddedWidth != image.width) {
-                Bitmap.createBitmap(bitmap, 0, 0, image.width, image.height).also { bitmap.recycle() }
-            } else bitmap
-
+            if (pixelStride < 4 || rowStride <= 0) return
+            val width = image.width
+            val height = image.height
+            val buffer = plane.buffer
+            val pixels = IntArray(width * height)
+            for (y in 0 until height) {
+                val rowOffset = y * rowStride
+                for (x in 0 until width) {
+                    val offset = rowOffset + x * pixelStride
+                    val red = buffer.get(offset).toInt() and 0xff
+                    val green = buffer.get(offset + 1).toInt() and 0xff
+                    val blue = buffer.get(offset + 2).toInt() and 0xff
+                    val alpha = buffer.get(offset + 3).toInt() and 0xff
+                    pixels[y * width + x] = android.graphics.Color.argb(alpha, red, green, blue)
+                }
+            }
+            val cropped = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
             val largest = maxOf(cropped.width, cropped.height)
             val finalFrame = if (largest > MAX_FRAME_DIMENSION) {
                 val scale = MAX_FRAME_DIMENSION.toFloat() / largest.toFloat()
