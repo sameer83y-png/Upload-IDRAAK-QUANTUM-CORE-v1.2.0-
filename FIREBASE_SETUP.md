@@ -51,7 +51,7 @@ Firebase Cloud Functions deployment generally requires the project's billing pla
 
 Only technical crash, non-fatal issue, Android process-exit and suspected-ANR reports are eligible. Failed-command history, command text, conversations, contacts, notifications, local memories and credentials are not uploaded. The server requires an anonymous Firebase Auth session and valid App Check token, checks the package id, limits each installation identity to eight reports per UTC day, stores reports server-side, then sends the owner email.
 
-Firestore client reads and writes are denied. Reports are retained in Firestore until a retention/TTL policy is configured by the project owner. Email delivery failure does not delete the stored report; the document's `emailStatus` is marked `failed`.
+Firestore client reads and writes are denied. Diagnostic reports and daily quota records carry an `expiresAt` timestamp (90 days for reports, 3 days for quota records). Enable Firestore TTL on the `expiresAt` field for both `diagnosticReports` and `_diagnosticQuotas` to enforce automatic cleanup. Email delivery failure does not delete the stored report; the document's `emailStatus` is marked `failed`.
 
 ## 6. Verification still required
 
