@@ -123,11 +123,30 @@ internal class OwnerVoiceVerifier(context: Context) {
         }
         prepare()
         val vectors = samples.map { computeEmbedding(it) }
+        // Compare the three independently recorded enrollment samples. A large spread
+        // means the enrollment is inconsistent (noise, another speaker, or poor capture);
+        // do not silently create a weak profile from it.
+        val pairwiseSimilarities = buildList {
+            for (first in vectors.indices) {
+                for (second in first + 1 until vectors.size) {
+                    add(cosineSimilarity(vectors[first], vectors[second]))
+                }
+            }
+        }
+        val minimumConsistency = pairwiseSimilarities.minOrNull()
+            ?: throw IllegalStateException("Owner voice calibration could not be calculated.")
+        require(minimumConsistency >= MIN_ENROLLMENT_CONSISTENCY) {
+            "تینوں آواز کے نمونے ایک دوسرے سے کافی مطابقت نہیں رکھتے۔ پرسکون جگہ پر دوبارہ تین نمونے ریکارڈ کریں۔"
+        }
         val averaged = FloatArray(OwnerVoiceProfileStore.EMBEDDING_DIMENSION)
         vectors.forEach { vector ->
             for (i in averaged.indices) averaged[i] += vector[i] / vectors.size
         }
-        profileStore.save(normalize(averaged))
+        // Keep a safety margin below the weakest enrollment-to-enrollment similarity.
+        // The bounded threshold is device/user-specific, not a claim of liveness detection.
+        val calibratedThreshold = (minimumConsistency - CALIBRATION_MARGIN)
+            .coerceIn(MIN_CALIBRATED_THRESHOLD, MAX_CALIBRATED_THRESHOLD)
+        profileStore.save(normalize(averaged), calibratedThreshold)
     }
 
     @Synchronized
@@ -143,7 +162,7 @@ internal class OwnerVoiceVerifier(context: Context) {
         if (released) return OwnerVoiceVerificationResult.UNAVAILABLE
 
         val saved = try {
-            profileStore.load()
+            profileStore.loadCalibrated()
         } catch (error: Exception) {
             com.idraak.quantum.IdraakDiagnostics.recordNonFatal(
                 appContext, "voice.owner_profile_read", error
@@ -158,7 +177,7 @@ internal class OwnerVoiceVerifier(context: Context) {
         return try {
             prepare()
             val candidate = computeEmbedding(samples)
-            if (cosineSimilarity(saved, candidate) >= MATCH_THRESHOLD) {
+            if (cosineSimilarity(saved.embedding, candidate) >= saved.matchThreshold) {
                 OwnerVoiceVerificationResult.MATCH
             } else {
                 OwnerVoiceVerificationResult.MISMATCH
@@ -217,6 +236,10 @@ internal class OwnerVoiceVerifier(context: Context) {
         private const val VERIFICATION_DURATION_MS = 2_500
         private const val MIN_VERIFICATION_SAMPLES = SAMPLE_RATE * 2
         private const val MATCH_THRESHOLD = 0.6f
+        private const val MIN_ENROLLMENT_CONSISTENCY = 0.65f
+        private const val CALIBRATION_MARGIN = 0.05f
+        private const val MIN_CALIBRATED_THRESHOLD = 0.55f
+        private const val MAX_CALIBRATED_THRESHOLD = 0.80f
         private const val FAMILY_MATCH_MARGIN = 0.05f
         private const val SPEECH_RMS_THRESHOLD = 0.012
 
