@@ -53,12 +53,15 @@ object ScreenTextStore {
     /** Returns the latest bounded OCR text and on-device icon categories. */
     @Synchronized
     fun latestText(): String? {
-        val combined = listOf(currentText, rtlText, iconSummary)
+        val combined = listOf(currentText, rtlText)
             .filter { it.isNotBlank() }
             .joinToString("\n")
             .take(MAX_TEXT_CHARS)
         return combined.takeIf { it.isNotBlank() }
     }
+
+    @Synchronized
+    fun latestIconSummary(): String? = iconSummary.takeIf { it.isNotBlank() }
 
     @Synchronized
     internal fun clear() {
