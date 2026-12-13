@@ -256,8 +256,17 @@ class PluginManagerActivity : FragmentActivity() {
             .setMessage("Allow Idraak to add $appName to your personal app connector list? Idraak will use only supported Android app entry points. This does not grant access to private data or enable hidden actions.")
             .setNegativeButton("CANCEL", null)
             .setPositiveButton("CONNECT") { _, _ ->
-                AppPluginRegistry.connect(this, appPackage)
-                toast("$appName connected.")
+                try {
+                    AppPluginRegistry.connect(this, appPackage)
+                    toast("$appName connected.")
+                } catch (error: Exception) {
+                    IdraakDiagnostics.recordNonFatal(
+                        applicationContext,
+                        "plugins.connector_connect_save",
+                        error
+                    )
+                    toast("Could not save the connection for $appName.")
+                }
                 render()
             }
             .show()
@@ -269,8 +278,17 @@ class PluginManagerActivity : FragmentActivity() {
             .setMessage("Remove this app from Idraak's connector list? You can connect it again later.")
             .setNegativeButton("KEEP", null)
             .setPositiveButton("DISCONNECT") { _, _ ->
-                AppPluginRegistry.disconnect(this, appPackage)
-                toast("$appName disconnected.")
+                try {
+                    AppPluginRegistry.disconnect(this, appPackage)
+                    toast("$appName disconnected.")
+                } catch (error: Exception) {
+                    IdraakDiagnostics.recordNonFatal(
+                        applicationContext,
+                        "plugins.connector_disconnect_save",
+                        error
+                    )
+                    toast("Could not save the disconnection for $appName.")
+                }
                 render()
             }
             .show()
