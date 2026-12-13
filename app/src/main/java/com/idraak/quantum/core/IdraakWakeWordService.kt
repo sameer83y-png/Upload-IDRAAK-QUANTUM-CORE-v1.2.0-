@@ -68,13 +68,14 @@ class IdraakWakeWordService : Service() {
     private val captureGeneration = AtomicLong(0L)
     private val interruptCapturePending = AtomicBoolean(false)
     private val presenceHandoffRequested = AtomicBoolean(false)
+    private val challengeInProgress = AtomicBoolean(false)
     @Volatile private var userPresentReceiverRegistered = false
     private val userPresentReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != Intent.ACTION_USER_PRESENT || stopping.get() || !active) return
             val optedIn = getSharedPreferences("idraak_settings", MODE_PRIVATE)
                 .getBoolean("voice_background_enabled", false)
-            if (!optedIn || speechPending.get() || voiceController != null) return
+            if (!optedIn || speechPending.get() || voiceController != null || challengeInProgress.get()) return
             if (!presenceHandoffRequested.compareAndSet(false, true)) return
             IdraakDiagnostics.recordEvent(applicationContext, "voice_user_unlocked_presence_check_requested")
             // The service is already running as a user-enabled microphone foreground
@@ -390,8 +391,11 @@ class IdraakWakeWordService : Service() {
                         kws = null
 
                         presenceHandoffRequested.set(false)
+                        challengeInProgress.set(true)
                         val challenge = VoiceChallengePolicy.create()
                         if (!speakChallengeAndWait(challenge)) {
+                            challengeInProgress.set(false)
+                            conversationalCapture = false
                             commandHandoffStarted = true
                             updateNotification("Urdu voice challenge could not be spoken. Listening remains active.")
                             restartRequested.set(true)
@@ -407,13 +411,19 @@ class IdraakWakeWordService : Service() {
                             )
                             null
                         }
-                        if (stopping.get()) return
+                        if (stopping.get()) {
+                            challengeInProgress.set(false)
+                            return
+                        }
                         if (challengeAudio == null) {
+                            challengeInProgress.set(false)
+                            conversationalCapture = false
                             commandHandoffStarted = true
                             updateNotification("Voice challenge could not be recorded. Say Idraak to try again.")
                             restartRequested.set(true)
                             return
                         }
+                        challengeInProgress.set(false)
                         commandHandoffStarted = true
                         conversationalCapture = true
                         IdraakDiagnostics.recordEvent(applicationContext, "wake_word_challenge_pending")
@@ -623,9 +633,10 @@ class IdraakWakeWordService : Service() {
     }
 
     private fun beginPresenceChallengeCapture() {
-        if (stopping.get() || !active) return
+        if (stopping.get() || !active || !challengeInProgress.compareAndSet(false, true)) return
         val challenge = VoiceChallengePolicy.create()
         if (!speakChallengeAndWait(challenge)) {
+            challengeInProgress.set(false)
             conversationalCapture = false
             updateNotification("Urdu voice challenge unavailable. Say Idraak to continue.")
             restartRequested.set(true)
@@ -638,14 +649,19 @@ class IdraakWakeWordService : Service() {
             IdraakDiagnostics.recordNonFatal(applicationContext, "voice.presence_challenge_capture", error)
             null
         }
-        if (stopping.get()) return
+        if (stopping.get()) {
+            challengeInProgress.set(false)
+            return
+        }
         if (challengeAudio == null) {
+            challengeInProgress.set(false)
             conversationalCapture = false
             updateNotification("Voice challenge could not be recorded. Say Idraak to try again.")
             restartRequested.set(true)
             restartWakeWordListening()
             return
         }
+        challengeInProgress.set(false)
         conversationalCapture = true
         captureCommand(challengeAudio = challengeAudio, expectedChallenge = challenge)
     }
