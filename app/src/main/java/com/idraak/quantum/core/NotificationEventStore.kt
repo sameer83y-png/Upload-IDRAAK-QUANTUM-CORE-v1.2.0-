@@ -163,6 +163,45 @@ class NotificationEventStore(context: Context) :
     fun clearAll(): Int =
         writableDatabase.delete("notification_events", null, null)
 
+    /**
+     * Revoking an app from the allowlist also erases its previously captured history.
+     * Package names are encrypted, so matching is performed after decryption in one
+     * transaction. A key/decryption failure aborts the operation instead of partially
+     * applying a privacy revocation.
+     */
+    fun removePackages(packageNames: Set<String>): Int {
+        val revoked = packageNames.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        if (revoked.isEmpty()) return 0
+
+        val db = writableDatabase
+        db.beginTransaction()
+        return try {
+            val ids = mutableListOf<Long>()
+            db.rawQuery(
+                "SELECT id, package_name FROM notification_events",
+                null
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    if (decrypt(cursor.getString(1)) in revoked) {
+                        ids += cursor.getLong(0)
+                    }
+                }
+            }
+            var removed = 0
+            ids.forEach { id ->
+                removed += db.delete(
+                    "notification_events",
+                    "id = ?",
+                    arrayOf(id.toString())
+                )
+            }
+            db.setTransactionSuccessful()
+            removed
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     private fun readEvents(
         selection: String,
         args: Array<String>,
