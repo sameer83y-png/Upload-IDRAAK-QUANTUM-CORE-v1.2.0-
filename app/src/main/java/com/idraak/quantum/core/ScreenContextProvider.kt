@@ -2,7 +2,7 @@ package com.idraak.quantum.core
 
 /**
  * Bounded local-only context for explicit requests to read or describe the screen.
- * Pixel OCR combines Latin ML Kit with local Tesseract Urdu/Arabic models; Accessibility may add labels.
+ * Pixel OCR combines Latin ML Kit with local Tesseract Urdu/Arabic models; MobileCLIP-S0 compares unlabeled image controls against local icon categories.
  */
 object ScreenContextProvider {
     private const val MAX_CONTEXT_CHARS = 5_000
@@ -21,7 +21,7 @@ object ScreenContextProvider {
                 append(accessibleText).append("\n\n")
             }
             if (ocrText.isNotBlank()) {
-                append("Text recognized from screen pixels (Latin, Urdu and Arabic OCR):\n")
+                append("Text recognized from screen pixels (Latin, Urdu and Arabic OCR), followed by any possible icon categories from MobileCLIP-S0:\n")
                 append(ocrText)
             }
         }.trim().take(MAX_CONTEXT_CHARS)
