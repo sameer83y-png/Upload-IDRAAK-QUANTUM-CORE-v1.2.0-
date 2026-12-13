@@ -42,8 +42,10 @@ object AppPluginRegistry {
             }
             valid
         } catch (error: Exception) {
+            // Never turn a registry read/cleanup failure into an empty grant list:
+            // connect() could otherwise overwrite existing user-approved packages.
             IdraakDiagnostics.recordNonFatal(appContext, "plugins.registry_read_or_cleanup", error)
-            emptySet()
+            throw error
         }
     }
 
