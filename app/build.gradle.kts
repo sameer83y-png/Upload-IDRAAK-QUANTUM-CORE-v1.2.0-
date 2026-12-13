@@ -177,3 +177,26 @@ dependencies {
 tasks.named("preBuild").configure {
     dependsOn(downloadSherpaAar)
 }
+
+/*
+ * Official release APKs must be signed with the owner-managed release keystore.
+ * Debug builds remain unaffected. Never allow an unsigned/implicitly debug-signed
+ * release package to be mistaken for an update artifact.
+ */
+tasks.configureEach {
+    val releasePackagingTask =
+        name.contains("Release", ignoreCase = true) &&
+            (name.startsWith("package", ignoreCase = true) ||
+                name.startsWith("bundle", ignoreCase = true))
+    if (releasePackagingTask) {
+        doFirst {
+            if (!hasReleaseSigning || !releaseKeystoreFile.isFile) {
+                throw GradleException(
+                    "Official release packaging is blocked: configure IDRAAK_KEYSTORE_BASE64, " +
+                        "IDRAAK_KEYSTORE_PASSWORD, IDRAAK_KEY_ALIAS, and IDRAAK_KEY_PASSWORD. " +
+                        "Use the same release keystore for every update."
+                )
+            }
+        }
+    }
+}
