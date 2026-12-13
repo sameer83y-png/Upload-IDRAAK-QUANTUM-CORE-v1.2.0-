@@ -1142,9 +1142,12 @@ class IdraakWakeWordService : Service() {
         val monitor = VoiceBargeInMonitor(applicationContext) { samples ->
             handleAutomaticBargeIn(samples)
         }
-        if (monitor.start()) {
-            bargeInMonitor = monitor
-        } else {
+        // Publish the monitor before starting its worker. A quiet-room/user-speech
+        // race can otherwise let the callback finish before this field is assigned,
+        // leaving a stale monitor reference after automatic interruption.
+        bargeInMonitor = monitor
+        if (!monitor.start()) {
+            if (bargeInMonitor === monitor) bargeInMonitor = null
             monitor.stop()
             updateNotification("Speaking. Automatic interruption is unavailable; use the notification Stop speech action.")
         }
