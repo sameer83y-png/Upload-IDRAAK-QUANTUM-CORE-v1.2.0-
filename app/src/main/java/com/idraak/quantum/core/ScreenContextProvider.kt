@@ -22,8 +22,12 @@ object ScreenContextProvider {
                 append(accessibleText).append("\n\n")
             }
             if (ocrText.isNotBlank()) {
-                append("Text recognized from screen pixels (Latin, Urdu and Arabic OCR), followed by any possible icon categories from MobileCLIP-S0:\n")
-                append(ocrText)
+                append("Text recognized from screen pixels (Latin, Urdu and Arabic OCR):\n")
+                append(ocrText).append("\n\n")
+            }
+            if (iconSummary.isNotBlank()) {
+                append("Possible icon categories from the local MobileCLIP-S0 model (not app-brand confirmation):\n")
+                append(iconSummary)
             }
         }.trim().take(MAX_CONTEXT_CHARS)
     }
