@@ -1291,7 +1291,9 @@ class MainActivity : FragmentActivity() {
             notificationGranted = Build.VERSION.SDK_INT < 33 ||
                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
                 PackageManager.PERMISSION_GRANTED,
-            ownerProfileAvailable = com.idraak.quantum.core.OwnerVoiceProfileStore(this).hasProfile()
+            ownerProfileAvailable = com.idraak.quantum.core.OwnerVoiceProfileStore(this).hasProfile(),
+            notificationVisible = com.idraak.quantum.core.IdraakWakeWordService
+                .canShowForegroundNotification(this)
         )
 
     private fun startBackgroundVoice() {
