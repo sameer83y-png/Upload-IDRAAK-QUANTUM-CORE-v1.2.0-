@@ -996,7 +996,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         root.addView(Button(this).apply {
             text = "STOP BACKGROUND LISTENING"
             setOnClickListener {
-                preferences.edit().putBoolean("voice_background_enabled", false).apply()
+                preferences.edit().putBoolean("voice_background_enabled", false).commit()
                 // This is a stop request, not a new foreground-service start.
                 // Calling startForegroundService(ACTION_STOP) can trigger Android's
                 // foreground-start deadline even though this branch immediately stops.
@@ -1037,14 +1037,14 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             preferences.edit()
                 .putBoolean("voice_background_enabled", true)
                 .putBoolean("voice_microphone_prompted", true)
-                .apply()
+                .commit()
             val intent = Intent(this, com.idraak.quantum.core.IdraakWakeWordService::class.java)
                 .setAction(com.idraak.quantum.core.IdraakWakeWordService.ACTION_START)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
             else startService(intent)
             backgroundVoiceStatus?.text = "Background listening start requested. Check the ongoing Android notification for microphone status and Stop."
         } catch (error: Exception) {
-            preferences.edit().putBoolean("voice_background_enabled", false).apply()
+            preferences.edit().putBoolean("voice_background_enabled", false).commit()
             IdraakDiagnostics.recordNonFatal(applicationContext, "settings.background_voice_start", error)
             backgroundVoiceStatus?.text = "Background listening could not start: " +
                 (error.message ?: "Android restriction")
@@ -1112,7 +1112,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                 preferences.edit()
                     .putBoolean("voice_background_enabled", false)
                     .putBoolean("voice_microphone_prompted", true)
-                    .apply()
+                    .commit()
                 backgroundVoiceStatus?.text =
                     "Background listening was not started because the required microphone or notification permission was denied."
             }
