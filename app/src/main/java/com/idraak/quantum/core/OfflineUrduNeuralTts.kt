@@ -51,7 +51,9 @@ class OfflineUrduNeuralTts(context: Context) {
     fun prepare(onProgress: (Int) -> Unit = {}) {
         try {
             checkNotCancelled()
-            downloadRoot.mkdirs()
+            check(downloadRoot.mkdirs() || downloadRoot.isDirectory) {
+                "اردو وائس ماڈل کی ڈائریکٹری نہیں بن سکی۔"
+            }
             recoverPreviousModel()
             if (isModelReady()) return
             downloadModel(onProgress)
@@ -255,8 +257,12 @@ class OfflineUrduNeuralTts(context: Context) {
 
     private fun extractModel() {
         checkNotCancelled()
-        extractRoot.deleteRecursively()
-        extractRoot.mkdirs()
+        check(!extractRoot.exists() || extractRoot.deleteRecursively()) {
+            "پچھلی اردو وائس extraction directory صاف نہیں ہو سکی۔"
+        }
+        check(extractRoot.mkdirs() || extractRoot.isDirectory) {
+            "اردو وائس extraction directory نہیں بن سکی۔"
+        }
         var expanded = 0L
         try {
             BufferedInputStream(archive.inputStream()).use { buffered ->
