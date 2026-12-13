@@ -11,7 +11,7 @@ internal object VoiceChallengePolicy {
     private val random = SecureRandom()
     private val firstWords = listOf("لال", "سبز", "نیلا", "سفید", "کالا", "پیلا", "نرم", "تیز")
     private val secondWords = listOf("کتاب", "دروازہ", "چاند", "پانی", "پرندہ", "پہاڑ", "چراغ", "دریا")
-    private val thirdWords = listOf("دیکھو", "سنو", "یاد", "بتاؤ", "کھولو", "بولو", "لکھو", "چنو")
+    private val thirdWords = listOf("دیکھو", "سنو", "کھولو", "بولو", "پڑھو", "چنو", "لاؤ", "رکھو", "پکڑو", "گنو", "بتاؤ", "لکھو", "ہٹاؤ", "اٹھاؤ", "دکھاؤ", "دہراؤ")
 
     @Synchronized
     fun create(): String =
@@ -22,7 +22,7 @@ internal object VoiceChallengePolicy {
     fun matches(expected: String, actual: String): Boolean {
         val expectedWords = normalize(expected)
         val actualWords = normalize(actual)
-        return expectedWords.isNotEmpty() && actualWords == expectedWords
+        return expectedWords.isNotEmpty() && actualWords.contains(expectedWords)
     }
 
     private fun normalize(value: String): String =
