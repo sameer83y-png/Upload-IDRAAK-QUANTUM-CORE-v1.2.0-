@@ -297,7 +297,9 @@ class ScreenCaptureService : Service() {
             },
             onFailure = { error ->
                 iconAnalysisInFlight.set(false)
-                if (!stopping.get()) {
+                if (!stopping.get() &&
+                    error.message != "MobileCLIP model retry is temporarily delayed."
+                ) {
                     IdraakDiagnostics.recordNonFatal(
                         applicationContext,
                         "screen_capture.mobileclip_icon_understanding",
