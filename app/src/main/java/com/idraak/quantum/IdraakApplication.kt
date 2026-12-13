@@ -24,6 +24,7 @@ class IdraakApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         IdraakDiagnostics.install(this)
+        FirebaseRemoteDiagnostics.initialize(this)
         IdraakDiagnostics.recordEvent(this, "application_started")
         IdraakDiagnostics.inspectPreviousProcessExits(this)
         IdraakAnrWatchdog.start(this)
@@ -391,6 +392,7 @@ object IdraakDiagnostics {
         writeAtomically(directory.resolve(latestName), report)
         appendHistory(directory.resolve(historyName), report)
         trimArchive(archive)
+        FirebaseRemoteDiagnostics.enqueue(context, type, report)
     }
 
     private fun writeAtomically(file: File, content: String) {
