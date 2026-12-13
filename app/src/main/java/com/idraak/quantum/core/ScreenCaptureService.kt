@@ -70,6 +70,9 @@ class ScreenCaptureService : Service() {
         }
 
         try {
+            if (!canShowForegroundNotification(this)) {
+                throw SecurityException("The screen-capture privacy notification is disabled.")
+            }
             val notification = buildNotification()
             if (Build.VERSION.SDK_INT >= 29) {
                 startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
