@@ -107,7 +107,7 @@ object MobileClipIconUnderstanding {
             onFailure(error)
             return
         }
-        val boundsCopy = screenBounds.take(6).map(::Rect)
+        val boundsCopy = screenBounds.take(4).map(::Rect)
 
         worker.execute {
             try {
@@ -349,11 +349,9 @@ object MobileClipIconUnderstanding {
         val cropLeft = (left + (width - side) / 2).coerceIn(0, frame.width - side)
         val cropTop = (top + (height - side) / 2).coerceIn(0, frame.height - side)
         val square = Bitmap.createBitmap(frame, cropLeft, cropTop, side, side)
-        return try {
-            Bitmap.createScaledBitmap(square, IMAGE_SIZE, IMAGE_SIZE, true)
-        } finally {
-            if (!square.isRecycled) square.recycle()
-        }
+        val scaled = Bitmap.createScaledBitmap(square, IMAGE_SIZE, IMAGE_SIZE, true)
+        if (scaled !== square && !square.isRecycled) square.recycle()
+        return scaled
     }
 
     private fun readFloatVector(tensor: OnnxTensor): FloatArray {
