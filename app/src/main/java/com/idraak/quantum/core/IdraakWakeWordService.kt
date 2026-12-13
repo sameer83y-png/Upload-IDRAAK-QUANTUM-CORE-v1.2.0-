@@ -1101,17 +1101,19 @@ class IdraakWakeWordService : Service() {
         private const val CHANNEL_ID = "idraak_background_voice"
 
         /** Background microphone capture is allowed only while its ongoing notification can be shown. */
-        fun canShowForegroundNotification(context: Context): Boolean = try {
-            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-                ?: return false
-            val permissionGranted = Build.VERSION.SDK_INT < 33 ||
-                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
-                PackageManager.PERMISSION_GRANTED
-            permissionGranted &&
-                manager.areNotificationsEnabled() &&
-                manager.getNotificationChannel(CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE
-        } catch (_: Exception) {
-            false
+        fun canShowForegroundNotification(context: Context): Boolean {
+            return try {
+                val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                    ?: return false
+                val permissionGranted = Build.VERSION.SDK_INT < 33 ||
+                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                    PackageManager.PERMISSION_GRANTED
+                permissionGranted &&
+                    manager.areNotificationsEnabled() &&
+                    manager.getNotificationChannel(CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE
+            } catch (_: Exception) {
+                false
+            }
         }
         private const val NOTIFICATION_ID = 7301
         private const val OWNER_NOTICE_NOTIFICATION_ID = 7302
