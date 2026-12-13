@@ -508,17 +508,20 @@ class IdraakCommandProcessor(
         val command = raw.trim()
         val lower = command.lowercase(Locale.ROOT)
 
-        val pendingClick = PendingSensitiveClickConfirmation.peek()
-        if (pendingClick != null) {
+        val pendingConfirmation = PendingSensitiveClickConfirmation.peekConfirmation()
+        if (pendingConfirmation != null) {
+            val pendingClick = pendingConfirmation.target
             if (lower in listOf("yes", "confirm", "do it", "ہاں", "جی ہاں", "تصدیق کرتا ہوں", "کر دو")) {
                 PendingSensitiveClickConfirmation.clear()
                 if (!IdraakAccessibilityService.isConnected()) {
                     return "Accessibility ابھی فعال نہیں؛ پہلے اسے فعال کریں، پھر دوبارہ کہیں۔"
                 }
-                return if (IdraakAccessibilityService.clickText(pendingClick)) {
+                val screenToken = pendingConfirmation.screenToken
+                    ?: return "پچھلی تصدیق اسکرین کے ساتھ منسلک نہیں تھی۔ مطلوبہ عمل دوبارہ کہیں تاکہ نئی تصدیق لی جا سکے۔"
+                return if (IdraakAccessibilityService.clickTextIfScreenUnchanged(pendingClick, screenToken)) {
                     "ٹھیک ہے، “$pendingClick” پر عمل کر دیا۔"
                 } else {
-                    "یہ بٹن اس وقت نہیں ملا؛ اسکرین دیکھ کر دوبارہ کوشش کرتے ہیں۔"
+                    "اسکرین بدل چکی ہے یا بٹن کی حالت تبدیل ہو گئی ہے۔ پرانی تصدیق استعمال نہیں کی؛ مطلوبہ عمل دوبارہ کہیں۔"
                 }
             }
             if (lower in listOf("no", "cancel", "نہیں", "منسوخ", "رہنے دو", "چھوڑ دو")) {
@@ -1030,7 +1033,9 @@ class IdraakCommandProcessor(
                 return "اس عمل کے لیے Idraak Accessibility فعال کریں۔"
             }
             if (AccessibilityActionPolicy.requiresConfirmation(socialActionTarget)) {
-                PendingSensitiveClickConfirmation.set(socialActionTarget)
+                val screenToken = IdraakAccessibilityService.currentScreenToken()
+                    ?: return "موجودہ اسکرین کی تصدیق نہیں ہو سکی؛ حساس بٹن نہیں دبایا گیا۔ دوبارہ کوشش کریں۔"
+                PendingSensitiveClickConfirmation.set(socialActionTarget, screenToken)
                 return "یہ عمل آپ کے اکاؤنٹ یا مواد کو بدل سکتا ہے۔ کیا میں “$socialActionTarget” دباؤں؟ تصدیق کے لیے “ہاں” کہیں، یا روکنے کے لیے “نہیں”۔"
             }
             return if (IdraakAccessibilityService.clickText(socialActionTarget)) {
@@ -1052,7 +1057,9 @@ class IdraakCommandProcessor(
         if (clickTarget.isNotBlank()) {
             if (!IdraakAccessibilityService.isConnected()) return "اسکرین کنٹرول کے لیے Idraak Accessibility فعال کریں۔"
             if (AccessibilityActionPolicy.requiresConfirmation(clickTarget)) {
-                PendingSensitiveClickConfirmation.set(clickTarget)
+                val screenToken = IdraakAccessibilityService.currentScreenToken()
+                    ?: return "موجودہ اسکرین کی تصدیق نہیں ہو سکی؛ حساس بٹن نہیں دبایا گیا۔ دوبارہ کوشش کریں۔"
+                PendingSensitiveClickConfirmation.set(clickTarget, screenToken)
                 return "یہ عمل آپ کے اکاؤنٹ یا مواد کو بدل سکتا ہے۔ کیا میں “$clickTarget” دباؤں؟ تصدیق کے لیے “ہاں” کہیں، یا روکنے کے لیے “نہیں”۔"
             }
             return if (IdraakAccessibilityService.clickText(clickTarget)) "اسکرین پر “$clickTarget” ٹیپ کر دیا۔"
