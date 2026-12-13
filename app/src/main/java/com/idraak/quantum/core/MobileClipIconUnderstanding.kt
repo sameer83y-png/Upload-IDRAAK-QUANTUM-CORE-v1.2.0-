@@ -97,9 +97,14 @@ object MobileClipIconUnderstanding {
         onResult: (String) -> Unit,
         onFailure: (Throwable) -> Unit
     ) {
-        if (screenBounds.isEmpty() || screenWidth <= 0 || screenHeight <= 0 ||
-            !busy.compareAndSet(false, true)
-        ) return
+        if (screenBounds.isEmpty() || screenWidth <= 0 || screenHeight <= 0) {
+            onResult("")
+            return
+        }
+        if (!busy.compareAndSet(false, true)) {
+            onResult("")
+            return
+        }
 
         val ownedFrame = try {
             frame.copy(Bitmap.Config.ARGB_8888, false)
