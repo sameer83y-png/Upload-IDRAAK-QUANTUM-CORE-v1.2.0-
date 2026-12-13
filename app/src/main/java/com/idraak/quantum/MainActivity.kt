@@ -1296,7 +1296,7 @@ class MainActivity : FragmentActivity() {
     private fun startBackgroundVoice() {
         if (!com.idraak.quantum.core.OwnerVoiceProfileStore(this).hasProfile()) {
             getSharedPreferences("idraak_settings", MODE_PRIVATE)
-                .edit().putBoolean("voice_background_enabled", false).apply()
+                .edit().putBoolean("voice_background_enabled", false).commit()
             startBackgroundAfterPermission = false
             AlertDialog.Builder(this)
                 .setTitle("OWNER VOICE REQUIRED")
@@ -1314,7 +1314,7 @@ class MainActivity : FragmentActivity() {
             .edit()
             .putBoolean("voice_background_enabled", true)
             .putBoolean("voice_microphone_prompted", true)
-            .apply()
+            .commit()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             startBackgroundAfterPermission = true
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MICROPHONE)
@@ -1328,7 +1328,7 @@ class MainActivity : FragmentActivity() {
             responseView.text = "پس منظر آواز فعال کرنے کی درخواست بھیج دی گئی۔ نوٹیفکیشن میں مائیکروفون کی حالت دیکھیں۔"
         } catch (error: Exception) {
             getSharedPreferences("idraak_settings", MODE_PRIVATE)
-                .edit().putBoolean("voice_background_enabled", false).apply()
+                .edit().putBoolean("voice_background_enabled", false).commit()
             IdraakDiagnostics.recordNonFatal(applicationContext, "voice.background_start", error)
             IdraakDiagnostics.recordEvent(applicationContext, "background_voice_start_request_failed")
             responseView.text = "پس منظر وائس شروع نہیں ہو سکی: " + (error.message ?: "Android restriction")
@@ -1338,7 +1338,7 @@ class MainActivity : FragmentActivity() {
     private fun stopBackgroundVoice() {
         try {
             getSharedPreferences("idraak_settings", MODE_PRIVATE)
-                .edit().putBoolean("voice_background_enabled", false).apply()
+                .edit().putBoolean("voice_background_enabled", false).commit()
             stopService(Intent(this, com.idraak.quantum.core.IdraakWakeWordService::class.java))
             responseView.text = "پس منظر میں سننا بند کرنے کی درخواست بھیج دی گئی۔"
         } catch (error: Exception) {
@@ -1387,7 +1387,7 @@ class MainActivity : FragmentActivity() {
             } else {
                 if (startBackgroundAfterPermission) {
                     getSharedPreferences("idraak_settings", MODE_PRIVATE)
-                        .edit().putBoolean("voice_background_enabled", false).apply()
+                        .edit().putBoolean("voice_background_enabled", false).commit()
                     IdraakDiagnostics.recordEvent(
                         applicationContext,
                         "background_voice_start_denied_microphone_permission"
