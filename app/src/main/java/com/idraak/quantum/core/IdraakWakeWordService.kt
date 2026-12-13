@@ -33,6 +33,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * User-started foreground microphone service. It listens only for the configured wake phrase,
@@ -58,6 +59,8 @@ class IdraakWakeWordService : Service() {
     @Volatile private var ttsInitialized = false
     @Volatile private var pendingSpeech: String? = null
     private val speechPending = AtomicBoolean(false)
+    // Invalidates neural audio already being generated when the user interrupts speech.
+    private val speechGeneration = AtomicLong(0L)
     private val restartRequested = AtomicBoolean(false)
     private val neuralWorker = Executors.newSingleThreadExecutor()
     @Volatile private var neuralTts: OfflineUrduNeuralTts? = null
@@ -151,6 +154,10 @@ class IdraakWakeWordService : Service() {
             // stopAssistant() durably clears the opt-in before releasing the microphone.
             stopAssistant()
             return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_INTERRUPT_SPEECH) {
+            interruptSpeechAndListen()
+            return START_STICKY
         }
         if (!VoiceBackgroundPolicy.shouldAcceptServiceStart(
                 getSharedPreferences("idraak_settings", MODE_PRIVATE)
@@ -772,6 +779,7 @@ class IdraakWakeWordService : Service() {
                 if (neural.isModelReady()) {
                     pendingSpeech = null
                     speechPending.set(true)
+                    val generation = speechGeneration.incrementAndGet()
                     try {
                         neuralWorker.execute {
                             try {
@@ -779,9 +787,14 @@ class IdraakWakeWordService : Service() {
                                     message,
                                     preferences.getFloat("voice_speech_rate", 1.0f)
                                 )
-                                if (!stopping.get()) playNeuralAudio(audio)
-                                if (!stopping.get()) finishSpeechAndResumeListening()
+                                if (!stopping.get() && speechGeneration.get() == generation) {
+                                    playNeuralAudio(audio, generation)
+                                }
+                                if (!stopping.get() && speechGeneration.get() == generation) {
+                                    finishSpeechAndResumeListening()
+                                }
                             } catch (error: Exception) {
+                                if (speechGeneration.get() != generation) return@execute
                                 IdraakDiagnostics.recordNonFatal(applicationContext, "voice.neural_tts_generation", error)
                                 neuralFailedForSession = true
                                 if (!stopping.get()) speakWithDeviceTts(message)
@@ -839,7 +852,8 @@ class IdraakWakeWordService : Service() {
         }
     }
 
-    private fun playNeuralAudio(audio: OfflineUrduNeuralTts.FloatAudio) {
+    private fun playNeuralAudio(audio: OfflineUrduNeuralTts.FloatAudio, generation: Long) {
+        if (speechGeneration.get() != generation || stopping.get()) return
         val minimum = AudioTrack.getMinBufferSize(
             audio.sampleRate,
             AudioFormat.CHANNEL_OUT_MONO,
@@ -867,7 +881,7 @@ class IdraakWakeWordService : Service() {
         try {
             track.play()
             var offset = 0
-            while (offset < audio.samples.size && !stopping.get()) {
+            while (offset < audio.samples.size && !stopping.get() && speechGeneration.get() == generation) {
                 val written = track.write(
                     audio.samples,
                     offset,
@@ -877,7 +891,9 @@ class IdraakWakeWordService : Service() {
                 check(written > 0) { "Neural audio playback stopped." }
                 offset += written
             }
-            while (!stopping.get() && track.playbackHeadPosition < audio.samples.size) {
+            while (!stopping.get() && speechGeneration.get() == generation &&
+                track.playbackHeadPosition < audio.samples.size
+            ) {
                 Thread.sleep(20)
             }
         } finally {
@@ -893,6 +909,29 @@ class IdraakWakeWordService : Service() {
         val message = pendingSpeech ?: return
         pendingSpeech = null
         speak(message)
+    }
+
+    /**
+     * Explicit notification action for user-initiated barge-in. Android does not expose
+     * reliable speech-onset detection while this service owns TTS output, so this stops
+     * playback first and then hands the microphone to command capture.
+     */
+    private fun interruptSpeechAndListen() {
+        if (stopping.get() || !active || !speechPending.get()) return
+        speechGeneration.incrementAndGet()
+        pendingSpeech = null
+        speechPending.set(false)
+        try { tts?.stop() } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "voice.interrupt_device_tts", error)
+        }
+        try { neuralTrack?.pause() } catch (_: Exception) { }
+        try { neuralTrack?.flush() } catch (_: Exception) { }
+        try { neuralTrack?.stop() } catch (_: Exception) { }
+        IdraakDiagnostics.recordEvent(applicationContext, "voice_speech_interrupted_by_user")
+        updateNotification("Speech stopped. Listening for your command.")
+        if (restartRequested.compareAndSet(true, false)) {
+            if (conversationalCapture) captureCommand() else restartWakeWordListening()
+        }
     }
 
     private fun finishSpeechAndResumeListening() {
@@ -951,6 +990,7 @@ class IdraakWakeWordService : Service() {
         speechPending.set(false)
         tts?.stop()
         try { neuralTrack?.stop() } catch (_: Exception) { }
+        speechGeneration.incrementAndGet()
         neuralWorker.shutdownNow()
         if (neuralWorker.isTerminated) releaseNeuralEngine()
         val verifier = ownerVoiceVerifier
@@ -1023,6 +1063,10 @@ class IdraakWakeWordService : Service() {
             .setContentText("Listening for 'Idraak' • Microphone active")
             .setContentIntent(open)
             .setOngoing(true)
+            .addAction(android.R.drawable.ic_media_play, "Interrupt speech", PendingIntent.getService(
+                this, 3, Intent(this, IdraakWakeWordService::class.java).setAction(ACTION_INTERRUPT_SPEECH),
+                PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
+            ))
             .addAction(android.R.drawable.ic_media_pause, "Stop listening", stop)
             .build()
     }
@@ -1076,6 +1120,9 @@ class IdraakWakeWordService : Service() {
             .setContentTitle("Idraak voice assistant")
             .setContentText(message.take(120))
             .setOngoing(true)
+            .addAction(android.R.drawable.ic_media_play, "Interrupt speech",
+                PendingIntent.getService(this, 3, Intent(this, IdraakWakeWordService::class.java).setAction(ACTION_INTERRUPT_SPEECH),
+                    PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0))
             .addAction(android.R.drawable.ic_media_pause, "Stop listening",
                 PendingIntent.getService(this, 1, Intent(this, IdraakWakeWordService::class.java).setAction(ACTION_STOP),
                     PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0))
@@ -1098,6 +1145,7 @@ class IdraakWakeWordService : Service() {
     companion object {
         const val ACTION_START = "com.idraak.quantum.action.START_WAKE_WORD"
         const val ACTION_STOP = "com.idraak.quantum.action.STOP_WAKE_WORD"
+        const val ACTION_INTERRUPT_SPEECH = "com.idraak.quantum.action.INTERRUPT_SPEECH"
         private const val CHANNEL_ID = "idraak_background_voice"
 
         /** Background microphone capture is allowed only while its ongoing notification can be shown. */
