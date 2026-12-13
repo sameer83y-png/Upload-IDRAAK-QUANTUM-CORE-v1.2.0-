@@ -401,7 +401,7 @@ class ScreenCaptureService : Service() {
         private const val NOTIFICATION_ID = 7311
         private const val MIN_FRAME_INTERVAL_MS = 900L
         private const val MIN_RTL_OCR_INTERVAL_MS = 2_700L
-        private const val MIN_ICON_ANALYSIS_INTERVAL_MS = 10_000L
+        private const val MIN_ICON_ANALYSIS_INTERVAL_MS = 12_000L
         private const val MAX_FRAME_DIMENSION = 1280
 
         @JvmStatic
