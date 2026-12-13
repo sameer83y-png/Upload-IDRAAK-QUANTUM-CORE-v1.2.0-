@@ -166,8 +166,8 @@ internal class VoiceBargeInMonitor(
         private const val FRAME_SAMPLES = SAMPLE_RATE / 10
         private const val MAX_CAPTURE_SECONDS = 3
         private const val SPEECH_RMS_THRESHOLD = 0.025
-        private const val REQUIRED_VOICED_FRAMES = 4
-        private const val TRAILING_FRAMES = 2
+        private const val REQUIRED_VOICED_FRAMES = 5
+        private const val TRAILING_FRAMES = 5
         private const val MIN_TRIGGER_SAMPLES = SAMPLE_RATE / 2
     }
 }
