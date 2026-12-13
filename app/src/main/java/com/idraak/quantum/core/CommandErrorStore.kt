@@ -1,8 +1,16 @@
 package com.idraak.quantum.core
 
 import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 data class CommandErrorEntry(
     val command: String,
@@ -38,7 +46,7 @@ class CommandErrorStore(context: Context) {
                     .put("created_at", System.currentTimeMillis())
             )
             while (entries.length() > MAX_ENTRIES) entries.remove(0)
-            preferences.edit().putString(KEY_ENTRIES, entries.toString()).apply()
+            writeArray(entries)
             // Keep the central/exportable diagnostics feed privacy-safe.
             // Raw command and error text remain only in the local Failed Commands view;
             // they must never be copied into all_reports.log, which users may share.
@@ -80,7 +88,7 @@ class CommandErrorStore(context: Context) {
     @Synchronized
     fun clear() {
         try {
-            preferences.edit().remove(KEY_ENTRIES).apply()
+            check(preferences.edit().remove(KEY_ENTRIES).commit()) { "Could not durably clear failed-command history." }
         } catch (error: Exception) {
             com.idraak.quantum.IdraakDiagnostics.recordNonFatal(
                 appContext, "diagnostics.command_error_store_clear", error
@@ -91,7 +99,15 @@ class CommandErrorStore(context: Context) {
 
     private fun readArray(): JSONArray =
         try {
-            JSONArray(preferences.getString(KEY_ENTRIES, "[]") ?: "[]")
+            val stored = preferences.getString(KEY_ENTRIES, null) ?: return JSONArray()
+            if (stored.startsWith(ENCRYPTED_PREFIX)) {
+                JSONArray(decrypt(stored))
+            } else {
+                // Upgrade the existing plaintext preference once, without losing entries.
+                JSONArray(stored).also { legacy ->
+                    if (legacy.length() > 0) writeArray(legacy)
+                }
+            }
         } catch (error: Exception) {
             com.idraak.quantum.IdraakDiagnostics.recordNonFatal(
                 appContext, "diagnostics.command_error_store_read", error
@@ -99,9 +115,60 @@ class CommandErrorStore(context: Context) {
             JSONArray()
         }
 
+    private fun writeArray(entries: JSONArray) {
+        val encrypted = encrypt(entries.toString())
+        check(preferences.edit().putString(KEY_ENTRIES, encrypted).commit()) {
+            "Could not durably save encrypted failed-command history."
+        }
+    }
+
+    private fun encrypt(plainText: String): String {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val encrypted = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
+        return ENCRYPTED_PREFIX + Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)
+    }
+
+    private fun decrypt(storedValue: String): String {
+        val payload = Base64.decode(storedValue.removePrefix(ENCRYPTED_PREFIX), Base64.NO_WRAP)
+        require(payload.size > GCM_IV_BYTES + GCM_TAG_BYTES) {
+            "Encrypted failed-command history is malformed."
+        }
+        val iv = payload.copyOfRange(0, GCM_IV_BYTES)
+        val encrypted = payload.copyOfRange(GCM_IV_BYTES, payload.size)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+        return cipher.doFinal(encrypted).toString(Charsets.UTF_8)
+    }
+
+    private fun getOrCreateKey(): SecretKey {
+        val store = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
     companion object {
         private const val KEY_ENTRIES = "entries"
         private const val MAX_ENTRIES = 100
         private const val MAX_TEXT = 1500
+        private const val ENCRYPTED_PREFIX = "enc:v1:"
+        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        private const val KEY_ALIAS = "idraak_command_errors_aes_v1"
+        private const val TRANSFORMATION = "AES/GCM/NoPadding"
+        private const val GCM_IV_BYTES = 12
+        private const val GCM_TAG_BITS = 128
+        private const val GCM_TAG_BYTES = 16
     }
 }
