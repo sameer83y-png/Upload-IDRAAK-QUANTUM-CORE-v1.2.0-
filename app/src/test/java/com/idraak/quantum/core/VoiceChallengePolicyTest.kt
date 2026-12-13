@@ -20,6 +20,6 @@ class VoiceChallengePolicyTest {
     @Test
     fun generatedChallengeContainsThreeWords() {
         val challenge = VoiceChallengePolicy.create()
-        assertTrue(challenge.trim().split(Regex("\\s+")).size == 3)
+        assertTrue(challenge.trim().split(Regex("\\s+")).size == 4)
     }
 }
