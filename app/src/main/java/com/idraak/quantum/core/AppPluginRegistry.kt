@@ -36,7 +36,9 @@ object AppPluginRegistry {
             }
             val valid = ConnectedPackagePolicy.retainInstalled(saved, installed)
             if (valid != saved) {
-                preferences.edit().putStringSet(KEY_CONNECTED_PACKAGES, valid).apply()
+                check(preferences.edit().putStringSet(KEY_CONNECTED_PACKAGES, valid).commit()) {
+                    "Could not durably remove unavailable app connections."
+                }
             }
             valid
         } catch (error: Exception) {
@@ -53,8 +55,10 @@ object AppPluginRegistry {
         try {
             val updated = connectedPackages(appContext).toMutableSet()
             updated.add(packageName)
-            appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit().putStringSet(KEY_CONNECTED_PACKAGES, updated).apply()
+            check(
+                appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit().putStringSet(KEY_CONNECTED_PACKAGES, updated).commit()
+            ) { "Could not durably save the app connection." }
         } catch (error: Exception) {
             IdraakDiagnostics.recordNonFatal(appContext, "plugins.registry_connect", error)
             throw error
@@ -66,8 +70,10 @@ object AppPluginRegistry {
         try {
             val updated = connectedPackages(appContext).toMutableSet()
             updated.remove(packageName)
-            appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit().putStringSet(KEY_CONNECTED_PACKAGES, updated).apply()
+            check(
+                appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit().putStringSet(KEY_CONNECTED_PACKAGES, updated).commit()
+            ) { "Could not durably save the app connection." }
         } catch (error: Exception) {
             IdraakDiagnostics.recordNonFatal(appContext, "plugins.registry_disconnect", error)
             throw error
