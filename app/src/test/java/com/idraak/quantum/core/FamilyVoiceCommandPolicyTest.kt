@@ -100,6 +100,49 @@ class FamilyVoiceCommandPolicyTest {
     }
 
     @Test
+    fun androidPermissionAndSystemSettingsRemainOwnerOnlyEvenWithAllFamilyGrants() {
+        val allFamilyPermissions = FamilyVoicePermissions(
+            openApps = true,
+            calls = true,
+            alarmsAndReminders = true,
+            volumeControl = true,
+            conversations = true
+        )
+        listOf(
+            "Accessibility settings کھولو",
+            "Notification Access settings کھولو",
+            "App permissions کھولو",
+            "WiFi settings کھولو",
+            "Bluetooth settings کھولو",
+            "Display settings کھولو",
+            "Sound settings کھولو",
+            "Battery settings کھولو"
+        ).forEach { command ->
+            assertFalse(
+                "Family member must not control system permission/settings: $command",
+                FamilyVoiceCommandPolicy.isAllowed(command, allFamilyPermissions)
+            )
+        }
+    }
+
+    @Test
+    fun mixedSequenceIsDeniedWhenAnyStepLacksItsOwnPermission() {
+        val appsOnly = FamilyVoicePermissions(openApps = true)
+        assertTrue(
+            FamilyVoiceCommandPolicy.isAllowed(
+                "یوٹیوب کھولو پھر کیمرہ کھولو",
+                appsOnly
+            )
+        )
+        assertFalse(
+            FamilyVoiceCommandPolicy.isAllowed(
+                "یوٹیوب کھولو پھر آواز بڑھاؤ",
+                appsOnly
+            )
+        )
+    }
+
+    @Test
     fun blankAndUnsupportedCommandsFailClosed() {
         val allFamilyPermissions = FamilyVoicePermissions(
             openApps = true,
