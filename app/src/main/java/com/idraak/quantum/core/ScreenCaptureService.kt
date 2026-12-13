@@ -209,6 +209,7 @@ class ScreenCaptureService : Service() {
         }
     }
 
+    @Suppress("DEPRECATION")
     private fun stopCapture(stopProjection: Boolean = true) {
         if (!stopping.compareAndSet(false, true)) return
         try {
@@ -233,7 +234,6 @@ class ScreenCaptureService : Service() {
             if (Build.VERSION.SDK_INT >= 24) {
                 runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
             } else {
-                @Suppress("DEPRECATION")
                 runCatching { stopForeground(true) }
             }
             IdraakDiagnostics.recordEvent(applicationContext, "screen_capture_stopped")
