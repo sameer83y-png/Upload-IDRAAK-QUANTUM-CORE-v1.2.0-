@@ -389,30 +389,38 @@ class IdraakWakeWordService : Service() {
                         activeSpotter.release()
                         kws = null
 
-                        // Keep speech immediately following the wake phrase as pre-roll.
-                        // The complete command audio is checked against the encrypted owner
-                        // profile before Whisper transcription or command execution.
-                        val verificationAudio = try {
+                        presenceHandoffRequested.set(false)
+                        val challenge = VoiceChallengePolicy.create()
+                        if (!speakChallengeAndWait(challenge)) {
+                            updateNotification("Urdu voice challenge could not be spoken. Listening remains active.")
+                            restartRequested.set(true)
+                            return
+                        }
+                        val challengeAudio = try {
                             OwnerVoiceVerifier.captureVerificationSample(this)
                         } catch (error: Exception) {
                             IdraakDiagnostics.recordNonFatal(
                                 applicationContext,
-                                "voice.owner_verification_capture",
+                                "voice.challenge_capture",
                                 error
                             )
                             null
                         }
                         if (stopping.get()) return
-                        // Preserve any command words spoken immediately after the wake phrase.
-                        // The full utterance is checked against the owner profile inside
-                        // OnDeviceVoiceController before Whisper receives it.
-                        presenceHandoffRequested.set(false)
+                        if (challengeAudio == null) {
+                            updateNotification("Voice challenge could not be recorded. Say Idraak to try again.")
+                            restartRequested.set(true)
+                            return
+                        }
                         commandHandoffStarted = true
                         conversationalCapture = true
-                        IdraakDiagnostics.recordEvent(applicationContext, "wake_word_owner_check_pending")
+                        IdraakDiagnostics.recordEvent(applicationContext, "wake_word_challenge_pending")
                         IdraakDiagnostics.recordEvent(applicationContext, "wake_word_command_handoff_started")
                         try {
-                            captureCommand(verificationAudio)
+                            captureCommand(
+                                challengeAudio = challengeAudio,
+                                expectedChallenge = challenge
+                            )
                         } catch (error: Exception) {
                             commandHandoffStarted = false
                             throw error
@@ -452,9 +460,9 @@ class IdraakWakeWordService : Service() {
             !stopping.get() && active && voiceController == null
         ) {
             conversationalCapture = true
-            updateNotification("فون کھل گیا ہے۔ بات کریں، Idraak آواز پہچاننے کی کوشش کرے گا۔")
+            updateNotification("فون کھل گیا ہے۔ آواز کی تصدیق کے لیے بولیں۔")
             try {
-                captureCommand()
+                beginPresenceChallengeCapture()
             } catch (error: Exception) {
                 IdraakDiagnostics.recordNonFatal(applicationContext, "voice.user_present_capture", error)
                 stopAssistant()
@@ -552,9 +560,65 @@ class IdraakWakeWordService : Service() {
         try { stream.release() } catch (_: Exception) { }
     }
 
-    private fun captureCommand(initialAudio: FloatArray? = null) {
+    private fun speakChallengeAndWait(challenge: String): Boolean {
+        if (stopping.get() || !ttsInitialized || !ttsReady) return false
+        val engine = tts ?: return false
+        val latch = CountDownLatch(1)
+        if (progressSpeechLatch != null) return false
+        progressSpeechLatch = latch
+        updateNotification("آواز کی تصدیق کے لیے یہ الفاظ دہرائیں: $challenge")
+        return try {
+            val result = engine.speak(
+                "براہ کرم یہ الفاظ دہرائیں: $challenge",
+                TextToSpeech.QUEUE_FLUSH,
+                null,
+                "idraak-execution-progress"
+            )
+            result != TextToSpeech.ERROR && latch.await(CHALLENGE_TTS_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "voice.challenge_tts", error)
+            false
+        } finally {
+            if (progressSpeechLatch === latch) progressSpeechLatch = null
+        }
+    }
+
+    private fun beginPresenceChallengeCapture() {
+        if (stopping.get() || !active) return
+        val challenge = VoiceChallengePolicy.create()
+        if (!speakChallengeAndWait(challenge)) {
+            conversationalCapture = false
+            updateNotification("Urdu voice challenge unavailable. Say Idraak to continue.")
+            restartRequested.set(true)
+            restartWakeWordListening()
+            return
+        }
+        val challengeAudio = try {
+            OwnerVoiceVerifier.captureVerificationSample(this)
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "voice.presence_challenge_capture", error)
+            null
+        }
+        if (stopping.get()) return
+        if (challengeAudio == null) {
+            conversationalCapture = false
+            updateNotification("Voice challenge could not be recorded. Say Idraak to try again.")
+            restartRequested.set(true)
+            restartWakeWordListening()
+            return
+        }
+        conversationalCapture = true
+        captureCommand(challengeAudio = challengeAudio, expectedChallenge = challenge)
+    }
+
+    private fun captureCommand(
+        initialAudio: FloatArray? = null,
+        challengeAudio: FloatArray? = null,
+        expectedChallenge: String? = null
+    ) {
         if (stopping.get()) return
         val captureSession = captureGeneration.incrementAndGet()
+        val challengeRejected = AtomicBoolean(false)
         // Speaker identity is valid for one captured utterance only. Clear it before
         // opening a new microphone session so an interrupted/empty previous capture
         // can never lend its Family permissions to a later command.
@@ -578,7 +642,15 @@ class IdraakWakeWordService : Service() {
                     if (!stopping.get()) captureCommand()
                     return@onComplete
                 }
-                if (captureGeneration.get() != captureSession) return@OnDeviceVoiceController
+                if (captureGeneration.get() != captureSession) return@onComplete
+                if (challengeRejected.get()) {
+                    voiceController?.destroy()
+                    voiceController = null
+                    conversationalCapture = false
+                    restartRequested.set(true)
+                    if (!speechPending.get()) restartWakeWordListening()
+                    return@onComplete
+                }
                 IdraakDiagnostics.recordEvent(applicationContext, "voice_command_capture_completed")
                 voiceController?.destroy()
                 voiceController = null
@@ -594,6 +666,12 @@ class IdraakWakeWordService : Service() {
                 }
             },
             initialAudio = initialAudio,
+            challengeAudio = challengeAudio,
+            expectedChallenge = expectedChallenge,
+            onChallengeRejected = {
+                challengeRejected.set(true)
+                updateNotification("آواز یا چیلنج کی تصدیق نہیں ہوئی۔ دوبارہ Idraak کہیں۔")
+            },
             onAudioCaptured = { samples ->
                 val verification = if (stopping.get()) {
                     OwnerVoiceVerificationResult.UNAVAILABLE
@@ -1309,6 +1387,7 @@ class IdraakWakeWordService : Service() {
         private const val OWNER_NOTICE_NOTIFICATION_ID = 7302
         private const val OWNER_NOTICE_CHANNEL_ID = "idraak_owner_voice_notice"
         private const val OWNER_NOTICE_COOLDOWN_MS = 15_000L
+        private const val CHALLENGE_TTS_TIMEOUT_SECONDS = 10L
         private const val SAMPLE_RATE = 16000
     }
 }
