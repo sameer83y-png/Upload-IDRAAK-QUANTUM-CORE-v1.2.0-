@@ -161,6 +161,8 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("com.google.android.material:material:1.12.0")
+    // Bundled on-device Latin-script OCR model; no cloud text recognition.
+    implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation(files(sherpaAarFile))
     // Offline text frontend required by Piper-based Urdu neural TTS models.
     implementation("com.github.csukuangfj.piper-phonemize:piper-phonemize:v1.6.1")
