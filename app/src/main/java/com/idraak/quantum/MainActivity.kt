@@ -64,6 +64,7 @@ class MainActivity : FragmentActivity() {
     private val learnedCommandStore by lazy { LearnedCommandStore(applicationContext) }
     private val codingEngine by lazy { CodeLearningEngine() }
     private val geminiExecutor = Executors.newSingleThreadExecutor()
+    private val commandExecutor = Executors.newSingleThreadExecutor()
     private lateinit var actionExecutor: AndroidActionExecutor
     private lateinit var responseView: TextView
     private lateinit var commandInput: EditText
@@ -1523,49 +1524,98 @@ class MainActivity : FragmentActivity() {
             return
         }
 
-        val processor = IdraakCommandProcessor(applicationContext, { state, detail ->
-            runOnUiThread {
-                if (!isFinishing && !isDestroyed) {
-                    responseHudState = state
-                    launcherSurface?.setState(state, detail)
+        try {
+            commandExecutor.execute {
+                val processor = try {
+                    IdraakCommandProcessor(applicationContext, { state, detail ->
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) {
+                                responseHudState = state
+                                launcherSurface?.setState(state, detail)
+                            }
+                        }
+                    }, familySpeakerId, familySpeakerName)
+                } catch (error: Exception) {
+                    IdraakDiagnostics.recordNonFatal(
+                        applicationContext,
+                        "main.command_processor_create",
+                        error
+                    )
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            responseHudState = "error"
+                            launcherSurface?.setState("error", command)
+                            responseView.text =
+                                "کمانڈ پروسیس نہیں ہو سکی: " + (error.localizedMessage ?: "unknown error")
+                        }
+                    }
+                    return@execute
+                }
+
+                try {
+                    val processed = processor.process(command)
+                    if (processed.response.startsWith("رابطے تلاش کرنے کے لیے Idraak کو Contacts permission دیں") &&
+                        checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        processor.close()
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) {
+                                pendingContactCommand = command
+                                requestPermissions(
+                                    arrayOf(Manifest.permission.READ_CONTACTS),
+                                    REQUEST_CONTACTS
+                                )
+                            }
+                        }
+                        return@execute
+                    }
+
+                    // Handled commands record their exchange inside the processor.
+                    // Unknown commands need their clarification response recorded here.
+                    if (!processed.handled) {
+                        processor.recordExchange(command, processed.response)
+                    }
+                    processor.close()
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed || !::responseView.isInitialized) return@runOnUiThread
+                        responseView.text = processed.response
+                        speakUrdu(processed.response)
+                    }
+                } catch (error: Exception) {
+                    try {
+                        processor.close()
+                    } catch (closeError: Exception) {
+                        IdraakDiagnostics.recordNonFatal(
+                            applicationContext,
+                            "main.command_processor_close",
+                            closeError
+                        )
+                    }
+                    IdraakDiagnostics.recordNonFatal(
+                        applicationContext,
+                        "main.command_processing",
+                        error
+                    )
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed && ::responseView.isInitialized) {
+                            responseHudState = "error"
+                            launcherSurface?.setState("error", command)
+                            responseView.text =
+                                "کمانڈ پروسیس نہیں ہو سکی: " + (error.localizedMessage ?: "unknown error")
+                        }
+                    }
                 }
             }
-        }, familySpeakerId, familySpeakerName)
-        val processed = try {
-            processor.process(command)
         } catch (error: Exception) {
-            IdraakDiagnostics.recordNonFatal(applicationContext, "main.command_processing", error)
-            processor.close()
+            IdraakDiagnostics.recordNonFatal(
+                applicationContext,
+                "main.command_executor_rejected",
+                error
+            )
             responseHudState = "error"
             launcherSurface?.setState("error", command)
-            responseView.text = "کمانڈ پروسیس نہیں ہو سکی: " + (error.localizedMessage ?: "unknown error")
-            return
+            responseView.text = "کمانڈ شروع نہیں ہو سکی۔ دوبارہ کوشش کریں۔"
         }
-
-        if (processed.response.startsWith("رابطے تلاش کرنے کے لیے Idraak کو Contacts permission دیں") &&
-            checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            processor.close()
-            pendingContactCommand = command
-            requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), REQUEST_CONTACTS)
-            return
-        }
-
-        if (processed.handled) {
-            responseView.text = processed.response
-            speakUrdu(processed.response)
-            processor.close()
-            return
-        }
-
-        // Offline-first mode: unknown commands stay on-device and ask for clarification.
-        // Gemini integration is intentionally deferred; a previously saved API key must
-        // never trigger a network request from the offline command flow.
-
-        processor.recordExchange(command, processed.response)
-        responseView.text = processed.response
-        speakUrdu(processed.response)
-        processor.close()
     }
 
     /** Learns only explicit aliases that point to a command already supported offline. */
@@ -1899,6 +1949,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onDestroy() {
         geminiExecutor.shutdownNow()
+        commandExecutor.shutdownNow()
         voiceController?.destroy()
         ownerVoiceVerifier.release()
         speechOutput?.stop()
