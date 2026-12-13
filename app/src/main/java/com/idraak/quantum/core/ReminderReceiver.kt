@@ -250,7 +250,8 @@ class ReminderReceiver : BroadcastReceiver() {
                     microphoneGranted = microphoneGranted,
                     ownerProfileAvailable = ownerProfileAvailable,
                     notificationPermissionRequired = notificationPermissionRequired,
-                    notificationGranted = notificationGranted
+                    notificationGranted = notificationGranted,
+                    notificationVisible = IdraakWakeWordService.canShowForegroundNotification(context)
                 )
             ) {
                 try {
