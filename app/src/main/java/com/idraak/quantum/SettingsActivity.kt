@@ -50,6 +50,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
     private var voiceDiscoveryEngine: TextToSpeech? = null
     private var backgroundVoiceStatus: TextView? = null
     private var controllerSetupStatus: TextView? = null
+    private var notificationAccessStatusView: TextView? = null
 
     private var settingsAuthorized = false
     private var reauthenticationRequired = false
@@ -76,6 +77,11 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             // Returning from Android App Settings may grant notifications without a permission callback.
             ReminderPermissionRecovery.restorePendingIfAllowed(this)
             if (::permissionStatus.isInitialized) updatePermissionStatus()
+            notificationAccessStatusView?.text = if (isNotificationAccessEnabled()) {
+                "Notification access: ENABLED"
+            } else {
+                "Notification access: NOT ENABLED — open Android Notification Access settings to reconnect."
+            }
             refreshControllerSetupStatus()
             resumePendingControllerSetup()
         }
@@ -1231,6 +1237,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
                 "Notification access: NOT ENABLED"
             }
         }
+        notificationAccessStatusView = status
         root.addView(status, matchWrap())
         root.addView(TextView(this).apply {
             text = "Only apps you select below will be added to local notification history. Idraak applies best-effort filters for credentials and financial details, but no text filter can guarantee that every sensitive message is detected. Stored entries remain on this phone and can be cleared here."
