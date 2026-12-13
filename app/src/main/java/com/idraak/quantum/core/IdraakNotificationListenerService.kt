@@ -35,7 +35,8 @@ class IdraakNotificationListenerService : NotificationListenerService() {
                     appLabel = appLabel,
                     title = title,
                     body = body,
-                    postedAt = sbn.postTime
+                    postedAt = sbn.postTime,
+                    notificationKey = sbn.key
                 )
             } finally {
                 // NotificationListenerService can receive frequent updates; do not
