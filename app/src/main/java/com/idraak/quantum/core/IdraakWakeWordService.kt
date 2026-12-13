@@ -392,6 +392,7 @@ class IdraakWakeWordService : Service() {
                         presenceHandoffRequested.set(false)
                         val challenge = VoiceChallengePolicy.create()
                         if (!speakChallengeAndWait(challenge)) {
+                            commandHandoffStarted = true
                             updateNotification("Urdu voice challenge could not be spoken. Listening remains active.")
                             restartRequested.set(true)
                             return
@@ -408,6 +409,7 @@ class IdraakWakeWordService : Service() {
                         }
                         if (stopping.get()) return
                         if (challengeAudio == null) {
+                            commandHandoffStarted = true
                             updateNotification("Voice challenge could not be recorded. Say Idraak to try again.")
                             restartRequested.set(true)
                             return
@@ -465,6 +467,15 @@ class IdraakWakeWordService : Service() {
                 beginPresenceChallengeCapture()
             } catch (error: Exception) {
                 IdraakDiagnostics.recordNonFatal(applicationContext, "voice.user_present_capture", error)
+                stopAssistant()
+            }
+        } else if (commandHandoffStarted && voiceController == null &&
+            restartRequested.compareAndSet(true, false) && !stopping.get() && active
+        ) {
+            try {
+                Thread({ listenForWakeWord() }, "idraak-wake-challenge-retry").start()
+            } catch (error: Exception) {
+                IdraakDiagnostics.recordNonFatal(applicationContext, "voice.challenge_retry", error)
                 stopAssistant()
             }
         }
@@ -574,9 +585,15 @@ class IdraakWakeWordService : Service() {
                 null,
                 "idraak-execution-progress"
             )
-            result != TextToSpeech.ERROR && latch.await(CHALLENGE_TTS_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            val completed = result != TextToSpeech.ERROR &&
+                latch.await(CHALLENGE_TTS_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            if (!completed) {
+                try { engine.stop() } catch (_: Exception) { }
+            }
+            completed
         } catch (error: Exception) {
             IdraakDiagnostics.recordNonFatal(applicationContext, "voice.challenge_tts", error)
+            try { engine.stop() } catch (_: Exception) { }
             false
         } finally {
             if (progressSpeechLatch === latch) progressSpeechLatch = null
@@ -619,6 +636,7 @@ class IdraakWakeWordService : Service() {
         if (stopping.get()) return
         val captureSession = captureGeneration.incrementAndGet()
         val challengeRejected = AtomicBoolean(false)
+        val speakerRejected = AtomicBoolean(false)
         // Speaker identity is valid for one captured utterance only. Clear it before
         // opening a new microphone session so an interrupted/empty previous capture
         // can never lend its Family permissions to a later command.
@@ -643,7 +661,7 @@ class IdraakWakeWordService : Service() {
                     return@onComplete
                 }
                 if (captureGeneration.get() != captureSession) return@onComplete
-                if (challengeRejected.get()) {
+                if (challengeRejected.get() || speakerRejected.get()) {
                     voiceController?.destroy()
                     voiceController = null
                     conversationalCapture = false
@@ -702,6 +720,7 @@ class IdraakWakeWordService : Service() {
                         } else {
                             activeFamilySpeakerId = null
                             activeFamilySpeakerName = null
+                            speakerRejected.set(true)
                             IdraakDiagnostics.recordEvent(applicationContext, "wake_phrase_rejected_unknown_speaker")
                             updateNotification("Unknown speaker. Voice command blocked.")
                             speak("بھائی، آپ کون ہیں؟")
@@ -711,6 +730,7 @@ class IdraakWakeWordService : Service() {
                     OwnerVoiceVerificationResult.INSUFFICIENT_AUDIO -> {
                         activeFamilySpeakerId = null
                         activeFamilySpeakerName = null
+                        speakerRejected.set(true)
                         IdraakDiagnostics.recordEvent(applicationContext, "wake_phrase_owner_check_insufficient_audio")
                         updateNotification("آواز واضح نہیں ملی۔ دوبارہ بولیں۔")
                         false
@@ -718,6 +738,7 @@ class IdraakWakeWordService : Service() {
                     OwnerVoiceVerificationResult.UNAVAILABLE -> {
                         activeFamilySpeakerId = null
                         activeFamilySpeakerName = null
+                        speakerRejected.set(true)
                         IdraakDiagnostics.recordEvent(applicationContext, "wake_phrase_owner_check_unavailable")
                         updateNotification("Voice verification unavailable. Command blocked.")
                         false
