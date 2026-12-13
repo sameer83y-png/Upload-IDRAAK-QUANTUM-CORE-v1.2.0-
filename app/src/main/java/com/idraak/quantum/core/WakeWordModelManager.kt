@@ -32,7 +32,7 @@ class WakeWordModelManager(context: Context) {
     fun prepare(): ModelFiles {
         return try {
             checkNotCancelled()
-            root.mkdirs()
+            check(root.mkdirs() || root.isDirectory) { "Could not create the wake-word model directory." }
             recoverPreviousModel()
 
             // Reuse a cached model only when all required model files are present.
@@ -176,8 +176,12 @@ class WakeWordModelManager(context: Context) {
 
     private fun extract() {
         val staging = File(root, "extracting")
-        staging.deleteRecursively()
-        staging.mkdirs()
+        check(!staging.exists() || staging.deleteRecursively()) {
+            "Could not clear the previous wake-word extraction directory."
+        }
+        check(staging.mkdirs() || staging.isDirectory) {
+            "Could not create the wake-word extraction directory."
+        }
         var total = 0L
         try {
             BufferedInputStream(archive.inputStream()).use { input ->
