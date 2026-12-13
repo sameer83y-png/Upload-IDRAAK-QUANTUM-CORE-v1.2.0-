@@ -93,6 +93,7 @@ class IdraakWakeWordService : Service() {
     @Volatile private var bargeInMonitor: VoiceBargeInMonitor? = null
     @Volatile private var neuralFailedForSession = false
     @Volatile private var progressSpeechLatch: CountDownLatch? = null
+    private val progressSpeechFailed = AtomicBoolean(false)
     @Volatile private var lastOwnerNoticeAt = 0L
 
     override fun onCreate() {
@@ -118,6 +119,7 @@ class IdraakWakeWordService : Service() {
                             if (!VoiceUtterancePolicy.shouldResumeListening(utteranceId)) {
                                 // Progress speech runs inside command execution. It must not
                                 // release the final-reply speech latch or restart microphone capture.
+                                progressSpeechFailed.set(false)
                                 progressSpeechLatch?.countDown()
                                 return
                             }
@@ -127,6 +129,8 @@ class IdraakWakeWordService : Service() {
                         @Deprecated("Deprecated in Java")
                         override fun onError(utteranceId: String?) {
                             if (!VoiceUtterancePolicy.shouldResumeListening(utteranceId)) {
+                                progressSpeechFailed.set(true)
+                                progressSpeechFailed.set(true)
                                 progressSpeechLatch?.countDown()
                                 return
                             }
@@ -609,6 +613,7 @@ class IdraakWakeWordService : Service() {
         val engine = tts ?: return false
         val latch = CountDownLatch(1)
         if (progressSpeechLatch != null) return false
+        progressSpeechFailed.set(false)
         progressSpeechLatch = latch
         return try {
             val result = engine.speak(
@@ -618,7 +623,8 @@ class IdraakWakeWordService : Service() {
                 "idraak-execution-progress"
             )
             val completed = result != TextToSpeech.ERROR &&
-                latch.await(CHALLENGE_TTS_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                latch.await(CHALLENGE_TTS_TIMEOUT_SECONDS, TimeUnit.SECONDS) &&
+                !progressSpeechFailed.get()
             if (!completed) {
                 try { engine.stop() } catch (_: Exception) { }
             }
