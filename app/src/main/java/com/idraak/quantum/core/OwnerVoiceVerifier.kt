@@ -251,7 +251,7 @@ internal class OwnerVoiceVerifier(context: Context) {
         const val REQUIRED_ENROLLMENT_SAMPLES = 3
         private const val ENROLLMENT_DURATION_MS = 4_000
         private const val VERIFICATION_DURATION_MS = 2_500
-        private const val CHALLENGE_DURATION_MS = 4_000
+        private const val CHALLENGE_DURATION_MS = 5_000
         private const val MIN_VERIFICATION_SAMPLES = SAMPLE_RATE * 2
         private const val MATCH_THRESHOLD = 0.6f
         private const val MIN_ENROLLMENT_CONSISTENCY = 0.65f
