@@ -82,6 +82,7 @@ class ReminderReceiver : BroadcastReceiver() {
             )
         }
 
+        @Synchronized
         fun restorePending(context: Context) {
             val appContext = context.applicationContext
             val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -212,6 +213,7 @@ class ReminderReceiver : BroadcastReceiver() {
             return generator.generateKey()
         }
 
+        @Synchronized
         private fun removeStored(context: Context, id: Int) {
             try {
                 val appContext = context.applicationContext
