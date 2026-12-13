@@ -66,6 +66,8 @@ object UrduArabicOcr {
                 }
                 if (hasArabicScript && recognized.length >= 2 && confidence >= 25) {
                     onText(recognized.take(6_000))
+                } else {
+                    onText("")
                 }
             } catch (error: Exception) {
                 onFailure(error)
