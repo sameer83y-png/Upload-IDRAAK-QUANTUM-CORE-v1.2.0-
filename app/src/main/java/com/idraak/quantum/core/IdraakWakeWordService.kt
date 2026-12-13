@@ -7,7 +7,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
@@ -64,6 +67,24 @@ class IdraakWakeWordService : Service() {
     // Prevent an interrupted recognizer's late completion callback from racing a new capture.
     private val captureGeneration = AtomicLong(0L)
     private val interruptCapturePending = AtomicBoolean(false)
+    private val presenceHandoffRequested = AtomicBoolean(false)
+    @Volatile private var userPresentReceiverRegistered = false
+    private val userPresentReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != Intent.ACTION_USER_PRESENT || stopping.get() || !active) return
+            val optedIn = getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                .getBoolean("voice_background_enabled", false)
+            if (!optedIn || speechPending.get() || voiceController != null) return
+            if (!presenceHandoffRequested.compareAndSet(false, true)) return
+            IdraakDiagnostics.recordEvent(applicationContext, "voice_user_unlocked_presence_check_requested")
+            // The service is already running as a user-enabled microphone foreground
+            // service. Stop only its wake-word recorder; the worker releases it before
+            // opening the one-shot speaker-identification capture.
+            try { recorder?.stop() } catch (error: Exception) {
+                IdraakDiagnostics.recordNonFatal(applicationContext, "voice.user_present_handoff", error)
+            }
+        }
+    }
     private val restartRequested = AtomicBoolean(false)
     private val neuralWorker = Executors.newSingleThreadExecutor()
     @Volatile private var neuralTts: OfflineUrduNeuralTts? = null
@@ -76,6 +97,7 @@ class IdraakWakeWordService : Service() {
     override fun onCreate() {
         super.onCreate()
         createChannel()
+        registerUserPresentReceiver()
         tts = TextToSpeech(applicationContext) { status ->
             ttsInitialized = true
             if (status == TextToSpeech.SUCCESS) {
@@ -331,7 +353,7 @@ class IdraakWakeWordService : Service() {
             updateNotification("Idraak is listening for its wake phrase")
             val buffer = ShortArray(SAMPLE_RATE / 10)
             var consecutiveEmptyReads = 0
-            while (!stopping.get()) {
+            while (!stopping.get() && !presenceHandoffRequested.get()) {
                 val count = audio.read(buffer, 0, buffer.size)
                 when (AudioReadPolicy.classify(count)) {
                     AudioReadPolicy.Outcome.FAILURE ->
@@ -384,6 +406,7 @@ class IdraakWakeWordService : Service() {
                         // Preserve any command words spoken immediately after the wake phrase.
                         // The full utterance is checked against the owner profile inside
                         // OnDeviceVoiceController before Whisper receives it.
+                        presenceHandoffRequested.set(false)
                         commandHandoffStarted = true
                         conversationalCapture = true
                         IdraakDiagnostics.recordEvent(applicationContext, "wake_word_owner_check_pending")
@@ -401,7 +424,7 @@ class IdraakWakeWordService : Service() {
         } catch (error: Exception) {
             // Stopping the service intentionally interrupts AudioRecord.read(). That shutdown
             // signal is expected and must not create a false diagnostic issue.
-            if (!stopping.get()) {
+            if (!stopping.get() && !presenceHandoffRequested.get()) {
                 IdraakDiagnostics.recordNonFatal(applicationContext, "voice.wake_word_loop", error)
                 updateNotification("Voice service stopped: " + (error.message ?: "microphone error"))
             }
@@ -418,13 +441,47 @@ class IdraakWakeWordService : Service() {
             kws?.let { try { it.release() } catch (_: Exception) { } }
             wakeStream = null
             spotter = null
-            if (!stopping.get() && active && voiceController == null && !commandHandoffStarted) {
+            if (!stopping.get() && active && voiceController == null && !commandHandoffStarted && !presenceHandoffRequested.get()) {
                 // Stop only when wake-word setup failed before a command recognizer
                 // successfully took ownership. A completed capture may already have
                 // scheduled the next wake-word worker.
                 stopAssistant()
             }
         }
+        if (presenceHandoffRequested.compareAndSet(true, false) &&
+            !stopping.get() && active && voiceController == null
+        ) {
+            conversationalCapture = true
+            updateNotification("فون کھل گیا ہے۔ بات کریں، Idraak آواز پہچاننے کی کوشش کرے گا۔")
+            try {
+                captureCommand()
+            } catch (error: Exception) {
+                IdraakDiagnostics.recordNonFatal(applicationContext, "voice.user_present_capture", error)
+                stopAssistant()
+            }
+        }
+    }
+
+    private fun registerUserPresentReceiver() {
+        if (userPresentReceiverRegistered) return
+        try {
+            val filter = IntentFilter(Intent.ACTION_USER_PRESENT)
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(userPresentReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                registerReceiver(userPresentReceiver, filter)
+            }
+            userPresentReceiverRegistered = true
+        } catch (error: Exception) {
+            IdraakDiagnostics.recordNonFatal(applicationContext, "voice.user_present_receiver", error)
+        }
+    }
+
+    private fun unregisterUserPresentReceiver() {
+        if (!userPresentReceiverRegistered) return
+        userPresentReceiverRegistered = false
+        try { unregisterReceiver(userPresentReceiver) } catch (_: Exception) { }
     }
 
     private fun createValidatedWakeStream(
@@ -1215,6 +1272,7 @@ class IdraakWakeWordService : Service() {
     }
 
     override fun onDestroy() {
+        unregisterUserPresentReceiver()
         // A normal system stop (including App Lock pausing the microphone) is not
         // an explicit opt-out. Keep the user's background-listening preference.
         stopAssistant(clearPreference = false)
