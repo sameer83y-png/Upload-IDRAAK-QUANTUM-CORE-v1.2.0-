@@ -184,6 +184,32 @@ class VoiceBackgroundPolicyTest {
     }
 
     @Test
+    fun disabledForegroundNotificationBlocksBackgroundListeningOnAndroid9Too() {
+        assertFalse(
+            VoiceBackgroundPolicy.shouldAutoStart(
+                enabled = true,
+                unlocked = true,
+                microphoneGranted = true,
+                microphonePrompted = true,
+                notificationPermissionRequired = false,
+                notificationGranted = false,
+                notificationVisible = false
+            )
+        )
+        assertFalse(
+            VoiceBackgroundPolicy.shouldResumeAfterBoot(
+                apiLevel = 28,
+                enabled = true,
+                microphoneGranted = true,
+                ownerProfileAvailable = true,
+                notificationPermissionRequired = false,
+                notificationGranted = false,
+                notificationVisible = false
+            )
+        )
+    }
+
+    @Test
     fun missingAndroid13NotificationPermissionBlocksOnlyWhenRequired() {
         assertFalse(
             VoiceBackgroundPolicy.shouldAutoStart(
