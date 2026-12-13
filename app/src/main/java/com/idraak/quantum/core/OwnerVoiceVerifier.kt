@@ -257,7 +257,6 @@ internal class OwnerVoiceVerifier(context: Context) {
         private const val CALIBRATION_MARGIN = 0.05f
         private const val MIN_FAMILY_CALIBRATED_THRESHOLD = 0.50f
         private const val MAX_FAMILY_CALIBRATED_THRESHOLD = 0.80f
-        private const val CALIBRATION_MARGIN = 0.05f
         private const val MIN_CALIBRATED_THRESHOLD = 0.55f
         private const val MAX_CALIBRATED_THRESHOLD = 0.80f
         private const val FAMILY_MATCH_MARGIN = 0.05f
