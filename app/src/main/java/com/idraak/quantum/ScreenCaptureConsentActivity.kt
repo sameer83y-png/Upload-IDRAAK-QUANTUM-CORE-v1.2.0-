@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
@@ -27,7 +29,12 @@ class ScreenCaptureConsentActivity : Activity() {
     }
 
     private fun requestScreenCaptureConsent() {
-        if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+        ensureCaptureNotificationChannel()
+        val channelEnabled = if (Build.VERSION.SDK_INT >= 26) {
+            getSystemService(NotificationManager::class.java)
+                .getNotificationChannel("idraak_screen_capture")?.importance != NotificationManager.IMPORTANCE_NONE
+        } else true
+        if (!NotificationManagerCompat.from(this).areNotificationsEnabled() || !channelEnabled) {
             Toast.makeText(this, "Screen capture needs Idraak's visible notification. Enable notifications, then try again.", Toast.LENGTH_LONG).show()
             try {
                 val settingsIntent = if (Build.VERSION.SDK_INT >= 26) {
@@ -47,6 +54,23 @@ class ScreenCaptureConsentActivity : Activity() {
             IdraakDiagnostics.recordNonFatal(applicationContext, "screen_capture.consent", error)
             Toast.makeText(this, "Android screen-capture permission could not be opened.", Toast.LENGTH_LONG).show()
             finish()
+        }
+    }
+
+    private fun ensureCaptureNotificationChannel() {
+        if (Build.VERSION.SDK_INT < 26) return
+        val manager = getSystemService(NotificationManager::class.java)
+        if (manager.getNotificationChannel("idraak_screen_capture") == null) {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    "idraak_screen_capture",
+                    "Screen understanding",
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = "Visible notification while Idraak screen capture is active."
+                    setShowBadge(false)
+                }
+            )
         }
     }
 
