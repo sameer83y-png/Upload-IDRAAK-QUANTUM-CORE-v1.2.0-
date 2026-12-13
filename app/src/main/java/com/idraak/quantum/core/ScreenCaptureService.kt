@@ -23,6 +23,7 @@ import android.os.IBinder
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import com.idraak.quantum.MainActivity
 import com.idraak.quantum.IdraakDiagnostics
 import java.util.concurrent.atomic.AtomicBoolean
@@ -248,5 +249,13 @@ class ScreenCaptureService : Service() {
         private const val NOTIFICATION_ID = 7311
         private const val MIN_FRAME_INTERVAL_MS = 900L
         private const val MAX_FRAME_DIMENSION = 1280
+
+        @JvmStatic
+        fun canShowForegroundNotification(context: Context): Boolean {
+            if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+            if (Build.VERSION.SDK_INT < 26) return true
+            val manager = context.getSystemService(NotificationManager::class.java)
+            return manager.getNotificationChannel(CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE
+        }
     }
 }
