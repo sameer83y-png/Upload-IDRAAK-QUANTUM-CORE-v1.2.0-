@@ -122,7 +122,7 @@ class MainActivity : FragmentActivity() {
         }
         // Re-arm an explicitly enabled background listener after Settings or a
         // temporary private-screen flow has released the microphone.
-        if (!isLocked && shouldStartBackgroundVoice()) startBackgroundVoice()
+        refreshBackgroundVoiceState()
     }
 
     override fun onStop() {
@@ -482,9 +482,7 @@ class MainActivity : FragmentActivity() {
         buildDashboard()
         IdraakDiagnostics.recordEvent(applicationContext, "main_dashboard_initialized")
         requestNotificationPermissionIfNeeded()
-        if (shouldStartBackgroundVoice()) {
-            startBackgroundVoice()
-        }
+        refreshBackgroundVoiceState()
         checkForUpdatesAutomatically()
     }
 
@@ -1295,6 +1293,26 @@ class MainActivity : FragmentActivity() {
             notificationVisible = com.idraak.quantum.core.IdraakWakeWordService
                 .canShowForegroundNotification(this)
         )
+
+    private fun refreshBackgroundVoiceState() {
+        if (isLocked) return
+        val notificationVisible =
+            com.idraak.quantum.core.IdraakWakeWordService.canShowForegroundNotification(this)
+        if (isBackgroundVoiceEnabled() && !notificationVisible) {
+            getSharedPreferences("idraak_settings", MODE_PRIVATE)
+                .edit().putBoolean("voice_background_enabled", false).commit()
+            stopService(Intent(this, com.idraak.quantum.core.IdraakWakeWordService::class.java))
+            IdraakDiagnostics.recordEvent(
+                applicationContext,
+                "background_voice_stopped_notification_no_longer_visible"
+            )
+            if (::responseView.isInitialized) {
+                responseView.text = "Background listening stopped because its ongoing notification is disabled. Enable Idraak notifications before starting it again."
+            }
+            return
+        }
+        if (shouldStartBackgroundVoice()) startBackgroundVoice()
+    }
 
     private fun startBackgroundVoice() {
         if (!com.idraak.quantum.core.OwnerVoiceProfileStore(this).hasProfile()) {
