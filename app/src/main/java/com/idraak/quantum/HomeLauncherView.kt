@@ -238,8 +238,9 @@ class HomeLauncherView(context: Context) : View(context) {
         val color = when (state) {
             "speaking" -> Color.rgb(55, 220, 255)
             "listening" -> Color.rgb(65, 255, 165)
-            "processing" -> Color.rgb(70, 150, 255)
-            "error" -> Color.rgb(255, 90, 105)
+            "processing", "thinking" -> Color.rgb(70, 150, 255)
+            "happy" -> Color.rgb(255, 205, 75)
+            "sad", "error" -> Color.rgb(255, 90, 105)
             else -> Color.rgb(55, 220, 255)
         }
 
