@@ -80,28 +80,38 @@ class HomeLauncherView(context: Context) : View(context) {
     }
 
     private fun avatarFrameIndex(mode: String, selectedSet: String): Int {
-        return if (selectedSet == "set2") {
-            // Set 2 is the natural-gesture sheet: hand gesture 1/2, body,
-            // head, welcoming, and pointing. Keep each gesture tied to a
-            // meaningful state instead of pretending it is a facial expression.
-            when (mode) {
+        // Combined is a true 12-frame sequence: six expressions followed by
+        // six natural gestures. Select the matching authored expression pose.
+        if (selectedSet == "combined") {
+            return when (mode) {
+                "speaking" -> 2
+                "happy" -> 4
+                "greeting" -> 6
+                "sad" -> 8
+                "thinking" -> 10
+                else -> 0
+            }
+        }
+        if (selectedSet == "set2") {
+            // Natural-movement set: gestures are tied to assistant state.
+            return when (mode) {
                 "speaking" -> 1
                 "happy" -> 2
-                "greeting" -> 4
+                "greeting" -> 5
                 "sad" -> 3
-                "thinking" -> 5
+                "thinking" -> 4
                 else -> 0
             }
-        } else {
-            // Set 1 and Combined use the six expression poses.
-            when (mode) {
-                "speaking" -> 1
-                "happy" -> 2
-                "greeting" -> 3
-                "sad" -> 4
-                "thinking" -> 5
-                else -> 0
-            }
+        }
+        // Set 1: normal, speaking, happy/laughing, greeting/wave,
+        // sad/concerned, and thinking.
+        return when (mode) {
+            "speaking" -> 1
+            "happy" -> 2
+            "greeting" -> 3
+            "sad" -> 4
+            "thinking" -> 5
+            else -> 0
         }
     }
 
@@ -158,13 +168,14 @@ class HomeLauncherView(context: Context) : View(context) {
             val selectedSet = themePreferences.getString("avatar_animation_set", "combined")
                 ?.takeIf { it in setOf("set1", "set2", "combined", "portrait") } ?: "combined"
             val frameIndex = avatarFrameIndex(currentMode, selectedSet)
-            // The portrait asset is a continuous 12-frame movement loop. The
-            // square sets are six distinct expression/gesture poses, selected
-            // from the current voice/UI state instead of cycling emotions at random.
+            // Portrait loops continuously. Set 1/Set 2 contain six states;
+            // Combined contains twelve (six expressions + six movement poses).
+            val frameCount = if (selectedSet == "combined") 12L else 6L
             val elapsed = if (selectedSet == "portrait") {
                 (SystemClock.uptimeMillis() - movieStartedAt) % duration
             } else {
-                ((duration.toLong() * frameIndex) / 6L + 1L).coerceAtMost(duration.toLong() - 1L)
+                ((duration.toLong() * frameIndex) / frameCount + 1L)
+                    .coerceAtMost(duration.toLong() - 1L)
             }
             movie.setTime(elapsed.toInt())
             val scale = min(w / movie.width(), h / movie.height())
