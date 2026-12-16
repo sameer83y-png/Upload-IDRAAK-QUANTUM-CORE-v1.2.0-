@@ -6,7 +6,6 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
-import android.graphics.Movie
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
@@ -15,11 +14,8 @@ import android.view.View
 import kotlin.math.min
 
 /**
- * Clean, text-free Idraak home surface.
- *
- * When the original avatar GIF is added as res/raw/idraak_avatar_animation.gif,
- * it is played here without an extra dashboard or text overlay. Until then the
- * existing supplied portrait JPG remains the safe fallback.
+ * Clean, text-free Idraak home surface using the installed static portrait artwork.
+ * No GIF or external animation asset is required.
  */
 class HomeLauncherView(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -37,21 +33,7 @@ class HomeLauncherView(context: Context) : View(context) {
     // reflected when the launcher becomes visible again.
     private val themeBackground: Int
         get() = themePreferences.getInt("background", Color.rgb(5, 10, 23))
-    private var avatarMovie: Movie? = loadAvatarMovie()
-    private var movieStartedAt = SystemClock.uptimeMillis()
-    private var backgroundBitmap: Bitmap? = if (avatarMovie == null) loadBackground() else null
-    private val avatarPreferenceListener =
-        android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == "avatar_animation_set") {
-                avatarMovie = loadAvatarMovie()
-                movieStartedAt = SystemClock.uptimeMillis()
-                invalidate()
-            }
-        }
-
-    init {
-        themePreferences.registerOnSharedPreferenceChangeListener(avatarPreferenceListener)
-    }
+    private var backgroundBitmap: Bitmap? = loadBackground()
 
     // Retained for command-state compatibility; spoken progress is not painted on the home.
     @Volatile private var currentMode: String = "idle"
@@ -76,63 +58,6 @@ class HomeLauncherView(context: Context) : View(context) {
             "thinking", "processing", "executing", "working", "analyzing" -> "thinking"
             "listening", "listening_for_command" -> "listening"
             else -> "idle"
-        }
-    }
-
-    private fun avatarFrameIndex(mode: String, selectedSet: String): Int {
-        // Combined is a true 12-frame sequence: six expressions followed by
-        // six natural gestures. Select the matching authored expression pose.
-        if (selectedSet == "combined") {
-            return when (mode) {
-                "speaking" -> 2
-                "happy" -> 4
-                "greeting" -> 6
-                "sad" -> 8
-                "thinking" -> 10
-                else -> 0
-            }
-        }
-        if (selectedSet == "set2") {
-            // Natural-movement set: gestures are tied to assistant state.
-            return when (mode) {
-                "speaking" -> 1
-                "happy" -> 2
-                "greeting" -> 5
-                "sad" -> 3
-                "thinking" -> 4
-                else -> 0
-            }
-        }
-        // Set 1: normal, speaking, happy/laughing, greeting/wave,
-        // sad/concerned, and thinking.
-        return when (mode) {
-            "speaking" -> 1
-            "happy" -> 2
-            "greeting" -> 3
-            "sad" -> 4
-            "thinking" -> 5
-            else -> 0
-        }
-    }
-
-    private fun loadAvatarMovie(): Movie? {
-        val selectedSet = themePreferences.getString("avatar_animation_set", "combined")
-            ?.takeIf { it in setOf("set1", "set2", "combined", "portrait") } ?: "combined"
-        val id = resources.getIdentifier(
-            "idraak_avatar_$selectedSet",
-            "raw",
-            context.packageName
-        )
-        if (id == 0) return null
-        return try {
-            resources.openRawResource(id).use { Movie.decodeStream(it) }
-        } catch (error: Exception) {
-            IdraakDiagnostics.recordNonFatal(
-                context.applicationContext,
-                "launcher.avatar_animation_load",
-                error
-            )
-            null
         }
     }
 
@@ -162,38 +87,6 @@ class HomeLauncherView(context: Context) : View(context) {
         if (w <= 0f || h <= 0f) return
 
         canvas.drawColor(themeBackground)
-        val movie = avatarMovie
-        if (movie != null && movie.width() > 0 && movie.height() > 0) {
-            val duration = movie.duration().takeIf { it > 0 } ?: 1000
-            val selectedSet = themePreferences.getString("avatar_animation_set", "combined")
-                ?.takeIf { it in setOf("set1", "set2", "combined", "portrait") } ?: "combined"
-            val frameIndex = avatarFrameIndex(currentMode, selectedSet)
-            // Portrait loops continuously. Set 1/Set 2 contain six states;
-            // Combined contains twelve (six expressions + six movement poses).
-            val frameCount = if (selectedSet == "combined") 12L else 6L
-            val elapsed = if (selectedSet == "portrait") {
-                (SystemClock.uptimeMillis() - movieStartedAt) % duration
-            } else {
-                ((duration.toLong() * frameIndex) / frameCount + 1L)
-                    .coerceAtMost(duration.toLong() - 1L)
-            }
-            movie.setTime(elapsed.toInt())
-            val scale = min(w / movie.width(), h / movie.height())
-            val drawWidth = movie.width() * scale
-            val drawHeight = movie.height() * scale
-            val left = (w - drawWidth) / 2f
-            val top = (h - drawHeight) / 2f
-            canvas.save()
-            canvas.translate(left, top)
-            canvas.scale(scale, scale)
-            movie.draw(canvas, 0f, 0f, paint)
-            canvas.restore()
-            drawVoiceIndicator(canvas, w, h)
-            // GIF playback is independent of voice state; keep natural idle animation alive.
-            postInvalidateDelayed(33L)
-            return
-        }
-
         val image = backgroundBitmap
         if (image != null && !image.isRecycled) {
             // Preserve the complete supplied portrait artwork; never crop the avatar.
@@ -298,14 +191,8 @@ class HomeLauncherView(context: Context) : View(context) {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        // A view can be detached and reattached by a parent without being recreated.
-        // Reload released assets so the same instance remains visually complete.
-        themePreferences.registerOnSharedPreferenceChangeListener(avatarPreferenceListener)
-        if (avatarMovie == null && backgroundBitmap == null) {
-            avatarMovie = loadAvatarMovie()
-            if (avatarMovie == null) backgroundBitmap = loadBackground()
-            movieStartedAt = SystemClock.uptimeMillis()
-        }
+        // Reload the static artwork if this view instance was detached and released.
+        if (backgroundBitmap == null) backgroundBitmap = loadBackground()
     }
 
     override fun onDetachedFromWindow() {
@@ -316,8 +203,6 @@ class HomeLauncherView(context: Context) : View(context) {
             if (!bitmap.isRecycled) bitmap.recycle()
         }
         backgroundBitmap = null
-        avatarMovie = null
-        themePreferences.unregisterOnSharedPreferenceChangeListener(avatarPreferenceListener)
         super.onDetachedFromWindow()
     }
 }
