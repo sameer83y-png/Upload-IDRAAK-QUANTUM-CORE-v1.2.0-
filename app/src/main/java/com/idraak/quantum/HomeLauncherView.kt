@@ -57,8 +57,52 @@ class HomeLauncherView(context: Context) : View(context) {
     @Volatile private var currentMode: String = "idle"
 
     fun setState(nextMode: String, text: String) {
-        currentMode = nextMode.lowercase().take(20)
+        // The command processor reports lifecycle states (executing/completed/error),
+        // while voice callbacks report speaking/listening. Normalize both vocabularies
+        // into the six authored avatar poses; never cycle through emotions at random.
+        currentMode = normalizeAvatarMode(nextMode, text)
         invalidate()
+    }
+
+    private fun normalizeAvatarMode(mode: String, detail: String): String {
+        val value = mode.trim().lowercase(java.util.Locale.ROOT)
+            .replace('-', '_').replace(' ', '_')
+        return when (value) {
+            "speaking", "speak", "tts", "talking" -> "speaking"
+            "happy", "laughing", "joy", "success", "successful", "completed",
+            "complete", "command_completed", "done" -> "happy"
+            "greeting", "greet", "wave", "welcoming", "welcome" -> "greeting"
+            "sad", "concerned", "error", "failed", "failure", "rejected" -> "sad"
+            "thinking", "processing", "executing", "working", "analyzing" -> "thinking"
+            "listening", "listening_for_command" -> "listening"
+            else -> "idle"
+        }
+    }
+
+    private fun avatarFrameIndex(mode: String, selectedSet: String): Int {
+        return if (selectedSet == "set2") {
+            // Set 2 is the natural-gesture sheet: hand gesture 1/2, body,
+            // head, welcoming, and pointing. Keep each gesture tied to a
+            // meaningful state instead of pretending it is a facial expression.
+            when (mode) {
+                "speaking" -> 1
+                "happy" -> 2
+                "greeting" -> 4
+                "sad" -> 3
+                "thinking" -> 5
+                else -> 0
+            }
+        } else {
+            // Set 1 and Combined use the six expression poses.
+            when (mode) {
+                "speaking" -> 1
+                "happy" -> 2
+                "greeting" -> 3
+                "sad" -> 4
+                "thinking" -> 5
+                else -> 0
+            }
+        }
     }
 
     private fun loadAvatarMovie(): Movie? {
@@ -113,14 +157,7 @@ class HomeLauncherView(context: Context) : View(context) {
             val duration = movie.duration().takeIf { it > 0 } ?: 1000
             val selectedSet = themePreferences.getString("avatar_animation_set", "combined")
                 ?.takeIf { it in setOf("set1", "set2", "combined", "portrait") } ?: "combined"
-            val frameIndex = when (currentMode) {
-                "speaking" -> 1
-                "happy", "laughing", "joy" -> 2
-                "greeting", "wave", "welcoming" -> 3
-                "sad", "concerned", "error" -> 4
-                "thinking", "processing" -> 5
-                else -> 0
-            }
+            val frameIndex = avatarFrameIndex(currentMode, selectedSet)
             // The portrait asset is a continuous 12-frame movement loop. The
             // square sets are six distinct expression/gesture poses, selected
             // from the current voice/UI state instead of cycling emotions at random.
