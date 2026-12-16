@@ -1765,6 +1765,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             selectedLabel.text = "Selected character animation: " + when (selected) {
                 "set1" -> "SET 1 — Expressions"
                 "set2" -> "SET 2 — Natural movements"
+                "portrait" -> "PORTRAIT — Full-body movement"
                 else -> "COMBINED — Both sets"
             }
         }
@@ -1775,7 +1776,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             setPadding(dp(0), dp(18), dp(0), dp(4))
         }, matchWrap())
         root.addView(TextView(this).apply {
-            text = "Choose either animation set, or combine both. The selected set is saved on this device."
+            text = "Choose Expressions, Natural Movements, the combined set, or the full-body portrait loop. The selected set is saved on this device."
             textSize = 10f
             setTextColor(Color.LTGRAY)
             setPadding(dp(4), dp(2), dp(4), dp(6))
@@ -1805,6 +1806,7 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         addChoice("USE SET 1 — EXPRESSIONS", "set1")
         addChoice("USE SET 2 — MOVEMENTS", "set2")
         addChoice("USE BOTH — COMBINED", "combined")
+        addChoice("USE PORTRAIT — FULL BODY", "portrait")
     }
 
     private fun addThemeButton(root: LinearLayout, label: String, accent: Int, background: Int) {
