@@ -63,7 +63,7 @@ class HomeLauncherView(context: Context) : View(context) {
 
     private fun loadAvatarMovie(): Movie? {
         val selectedSet = themePreferences.getString("avatar_animation_set", "combined")
-            ?.takeIf { it in setOf("set1", "set2", "combined") } ?: "combined"
+            ?.takeIf { it in setOf("set1", "set2", "combined", "portrait") } ?: "combined"
         val id = resources.getIdentifier(
             "idraak_avatar_$selectedSet",
             "raw",
@@ -111,7 +111,24 @@ class HomeLauncherView(context: Context) : View(context) {
         val movie = avatarMovie
         if (movie != null && movie.width() > 0 && movie.height() > 0) {
             val duration = movie.duration().takeIf { it > 0 } ?: 1000
-            val elapsed = (SystemClock.uptimeMillis() - movieStartedAt) % duration
+            val selectedSet = themePreferences.getString("avatar_animation_set", "combined")
+                ?.takeIf { it in setOf("set1", "set2", "combined", "portrait") } ?: "combined"
+            val frameIndex = when (currentMode) {
+                "speaking" -> 1
+                "happy", "laughing", "joy" -> 2
+                "greeting", "wave", "welcoming" -> 3
+                "sad", "concerned", "error" -> 4
+                "thinking", "processing" -> 5
+                else -> 0
+            }
+            // The portrait asset is a continuous 12-frame movement loop. The
+            // square sets are six distinct expression/gesture poses, selected
+            // from the current voice/UI state instead of cycling emotions at random.
+            val elapsed = if (selectedSet == "portrait") {
+                (SystemClock.uptimeMillis() - movieStartedAt) % duration
+            } else {
+                ((duration.toLong() * frameIndex) / 6L + 1L).coerceAtMost(duration.toLong() - 1L)
+            }
             movie.setTime(elapsed.toInt())
             val scale = min(w / movie.width(), h / movie.height())
             val drawWidth = movie.width() * scale
