@@ -1762,11 +1762,20 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
         }
         fun refreshSelectionLabel() {
             val selected = preferences.getString("avatar_animation_set", "combined")
-            selectedLabel.text = "Selected character animation: " + when (selected) {
+                ?.takeIf { it in setOf("set1", "set2", "combined", "portrait") } ?: "combined"
+            val label = when (selected) {
                 "set1" -> "SET 1 — Expressions"
                 "set2" -> "SET 2 — Natural movements"
                 "portrait" -> "PORTRAIT — Full-body movement"
                 else -> "COMBINED — Both sets"
+            }
+            val resourceId = resources.getIdentifier(
+                "idraak_avatar_$selected", "raw", packageName
+            )
+            selectedLabel.text = if (resourceId != 0) {
+                "Selected character animation: $label"
+            } else {
+                "Selected: $label — animation file is not installed yet; static artwork is shown."
             }
         }
         root.addView(TextView(this).apply {
@@ -1787,6 +1796,19 @@ class SettingsActivity : androidx.fragment.app.FragmentActivity() {
             root.addView(Button(this).apply {
                 text = label
                 setOnClickListener {
+                    val resourceId = resources.getIdentifier(
+                        "idraak_avatar_$value", "raw", packageName
+                    )
+                    if (resourceId == 0) {
+                        selectedLabel.text =
+                            "Animation asset for $label is not installed. The current artwork remains unchanged."
+                        android.widget.Toast.makeText(
+                            this@SettingsActivity,
+                            "This animation file has not been added to the app yet.",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                        return@setOnClickListener
+                    }
                     val saved = saveSetting("settings.avatar_animation_save") {
                         preferences.edit().putString("avatar_animation_set", value).apply()
                     }
